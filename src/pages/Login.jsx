@@ -1,12 +1,296 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useData } from '../context/DataContext';
+import { getCachedTheme, resolveLogoTheme } from '../utils/logoTheme';
+import DotField from '../components/DotField';
+import ScoreRings from '../components/ScoreRings';
 import '../styles/Login.css';
 
+const API_URL = "/api"; // Production: Aynı domain üzerinden
+
+/* ---------- Küçük SVG ikon seti (emoji yerine, her ekranda aynı görünür) ---------- */
+const Icon = ({ name, size = 20 }) => {
+  const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  switch (name) {
+    case 'user': return <svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></svg>;
+    case 'lock': return <svg {...p}><rect x="4" y="10.5" width="16" height="10.5" rx="3" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>;
+    case 'mail': return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>;
+    case 'phone': return <svg {...p}><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></svg>;
+    case 'building': return <svg {...p}><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" /><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4" /></svg>;
+    case 'id': return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="9" cy="11" r="2" /><path d="M6.5 16c.6-1.3 1.5-2 2.5-2s1.9.7 2.5 2M14 10h4M14 13.5h3" /></svg>;
+    case 'eye': return <svg {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
+    case 'eye-off': return <svg {...p}><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.1 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
+    case 'arrow': return <svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+    case 'back': return <svg {...p}><path d="M19 12H5M11 18l-6-6 6-6" /></svg>;
+    case 'caps': return <svg {...p}><path d="M12 4 4 12h4v4h8v-4h4z" /><path d="M8 20h8" /></svg>;
+    case 'alert': return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16h.01" /></svg>;
+    case 'check': return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16 9.5" /></svg>;
+    case 'leaf': return <svg {...p}><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15" /><path d="M5 19c3-4 6-7 10-9" /></svg>;
+    case 'drop': return <svg {...p}><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11Z" /></svg>;
+    case 'grain': return <svg {...p}><path d="M12 21V8M12 8c0-2.5 1.5-4.5 4-5 0 2.5-1.5 4.5-4 5ZM12 8c0-2.5-1.5-4.5-4-5 0 2.5 1.5 4.5 4 5ZM12 14c0-2.5 1.5-4.5 4-5 0 2.5-1.5 4.5-4 5ZM12 14c0-2.5-1.5-4.5-4-5 0 2.5 1.5 4.5 4 5Z" /></svg>;
+    case 'list': return <svg {...p}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></svg>;
+    case 'trend': return <svg {...p}><path d="m3 7 6 6 4-4 8 8" /><path d="M21 11v6h-6" /></svg>;
+    case 'tag': return <svg {...p}><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>;
+    case 'box': return <svg {...p}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="m3 7.5 9 4.5 9-4.5M12 12v9" /></svg>;
+    case 'key': return <svg {...p}><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l3 3M15 8l2 2" /></svg>;
+    default: return null;
+  }
+};
+
+/* ---------- Yazılan giriş bilgisini tanır (sadece gösterim, gönderilen veri değişmez) ---------- */
+function detectIdentity(value) {
+  const t = value.trim();
+  if (!t) return null;
+  if (t.includes('@')) return { icon: 'mail', label: 'E-posta', who: 'Müşteri' };
+  const compact = t.replace(/[\s().-]/g, '');
+  if (/^\+?\d+$/.test(compact)) {
+    const d = compact.replace(/^\+/, '');
+    if (d.startsWith('0') || d.startsWith('90') || (d.length === 10 && d.startsWith('5'))) return { icon: 'phone', label: 'Telefon', who: 'Müşteri' };
+    if (d.length === 11) return { icon: 'id', label: 'T.C. Kimlik', who: 'Müşteri' };
+    if (d.length === 10) return { icon: 'building', label: 'VKN', who: 'Müşteri' };
+    return { icon: 'id', label: 'Numara', who: 'Müşteri' };
+  }
+  return { icon: 'user', label: 'Kullanıcı adı', who: 'Personel' };
+}
+
+// "bugün 14:20", "dün 09:05", "12 Mart"
+function formatUpdated(date) {
+  if (!date) return null;
+  const d = new Date(date);
+  if (isNaN(d)) return null;
+  const now = new Date();
+  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const dayDiff = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (dayDiff === 0) return `bugün ${time}`;
+  if (dayDiff === 1) return `dün ${time}`;
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
+}
+
+const initials = (name) => (name || 'B').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
+
+/* Logo rozeti: beyaz daire içinde logo; logo yoksa site adının baş harfleri */
+function LogoBadge({ logo, name, size = 44 }) {
+  return (
+    <span className="lx-badge" style={{ width: size, height: size }}>
+      {logo
+        ? <img src={logo} alt={name} />
+        : <span className="lx-badge-mono" style={{ fontSize: size * 0.42 }}>{initials(name)}</span>}
+    </span>
+  );
+}
+
+/* ---------- Kart destesi (widget dili): kartlar sırayla öne gelir, öndeki savrulup arkaya geçer ---------- */
+const ACC = 'var(--lx-accent)';
+const BLUE = 'var(--lx-ring-2)';
+const PINK = 'var(--lx-ring-3)';
+
+const Skel = ({ w }) => <i className="lx-skel" style={w ? { width: w } : undefined} />;
+const Head = ({ title, meta }) => <div className="lx-w-head"><h3 className="lx-w-title">{title}</h3>{meta}</div>;
+const Live = ({ text }) => <span className="lx-w-live"><i className="lx-pulse" />{text}</span>;
+// Parlayan ikon + büyük değer + soluk açıklama (referanstaki "7h 24m / Sleep time" satırı)
+const Stat = ({ icon, color, value, label }) => (
+  <div className="lx-w-stat" style={{ '--c': color }}>
+    <span className="lx-w-ico"><Icon name={icon} size={24} /></span>
+    <span className="lx-w-txt"><b>{value}</b><em>{label}</em></span>
+  </div>
+);
+
+function buildDeck({ today, core }) {
+  return [
+    // 1) Günün özeti
+    <>
+      <Head title={<>Bugün · {today}</>} />
+      <Stat icon="leaf" color={ACC} value={<>Güncel <small>canlı</small></>} label="Fiyat listesi" />
+      <Stat icon="tag" color={PINK} value="Size özel" label="Fiyatlarınız" />
+      <ScoreRings className="lx-w-rings" size={330}>
+        <span className={`lx-w-score${String(core.value).length > 5 ? ' is-long' : ''}`}><b>{core.value}</b><small>{core.label}</small></span>
+      </ScoreRings>
+    </>,
+    // 2) Fiyat güncellendi
+    <>
+      <Head title="Fiyat güncellendi" meta={<span className="lx-w-meta">az önce</span>} />
+      <Stat
+        icon="leaf"
+        color={ACC}
+        value={<>Domates <small>↓ düştü</small></>}
+        label={<span className="lx-w-compare"><s><Skel w="34px" /> ₺</s><Icon name="arrow" size={14} /><span><Skel w="34px" /> ₺</span></span>}
+      />
+      <svg className="lx-w-spark" viewBox="0 0 300 60" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="lx-spark-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="currentColor" stopOpacity=".3" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M0 10 L50 14 L100 8 L150 26 L200 30 L250 44 L300 48 L300 60 L0 60Z" fill="url(#lx-spark-fill)" />
+        <polyline points="0,10 50,14 100,8 150,26 200,30 250,44 300,48" fill="none" stroke="currentColor" strokeWidth="3" pathLength="100" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </>,
+    // 3) Size özel fiyat
+    <>
+      <Head title="Size özel fiyat" meta={<span className="lx-w-pill">Size özel</span>} />
+      <Stat icon="list" color={BLUE} value={<span className="lx-w-strike"><Skel w="64px" /> ₺</span>} label="Liste fiyatı" />
+      <Stat icon="check" color={ACC} value={<span className="lx-w-you"><Skel w="64px" /> ₺</span>} label="Sizin fiyatınız" />
+    </>,
+    // 4) Stok durumu
+    <>
+      <Head title="Stok durumu" meta={<Live text="Canlı" />} />
+      {[
+        { icon: 'drop', name: 'Ayran', color: BLUE, ok: true },
+        { icon: 'leaf', name: 'Domates', color: ACC, ok: true },
+        { icon: 'grain', name: 'Pirinç', color: PINK, ok: false },
+      ].map(r => (
+        <div key={r.name} className="lx-w-row" style={{ '--c': r.color }}>
+          <span className="lx-w-ico lx-w-ico--sm"><Icon name={r.icon} size={18} /></span>
+          <span className="lx-w-name">{r.name}</span>
+          <span className={`lx-w-stock${r.ok ? '' : ' is-none'}`}>{r.ok ? 'Stokta' : 'Tükendi'}</span>
+        </div>
+      ))}
+    </>,
+  ];
+}
+
+const DECK_MS = 4200;       // otomatik geçiş aralığı
+const DECK_IDLE_MS = 9000;  // kullanıcı elle değiştirdikten sonra otomatik geçişten önce bekleme
+const SWIPE_PX = 80;        // bu kadar sürüklenince kart fırlatılır
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/*
+ * Kart destesi. Kartlar kendiliğinden döner; kullanıcı da değiştirebilir:
+ *  - öndeki kartı sürükle/kaydır → o yöne fırlar, sıradaki gelir (az çekilirse yerine oturur)
+ *  - karta tıkla/dokun → sıradaki
+ *  - alttaki oklar ve noktalar, klavyede ← →
+ */
+function CardDeck({ cards }) {
+  const n = cards.length;
+  const [active, setActive] = useState(0);
+  const [leaving, setLeaving] = useState(null);   // { i, dir: 'l' | 'r' } fırlatılan kart
+  const [entering, setEntering] = useState(null); // geri gidince soldan gelen kart
+  const [paused, setPaused] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [dragX, setDragX] = useState(null);
+  const drag = useRef(null);
+  const [reduce] = useState(prefersReducedMotion);
+
+  const next = (dir = 'l', byUser = true) => {
+    setLeaving({ i: active, dir });
+    setEntering(null);
+    setActive((active + 1) % n);
+    setManual(byUser);
+  };
+  const prev = () => {
+    const i = (active - 1 + n) % n;
+    setLeaving(null);
+    setEntering(i);
+    setActive(i);
+    setManual(true);
+  };
+  const goTo = (i) => {
+    if (i === active) return;
+    if (i === (active + 1) % n) return next('l');
+    setLeaving(null);
+    setEntering(i);
+    setActive(i);
+    setManual(true);
+  };
+
+  // Otomatik geçiş (fare üstündeyken ve sürüklerken bekler)
+  useEffect(() => {
+    if (paused || reduce || dragX !== null) return;
+    const t = setTimeout(() => {
+      setLeaving({ i: active, dir: 'l' });
+      setEntering(null);
+      setActive((active + 1) % n);
+      setManual(false);
+    }, manual ? DECK_IDLE_MS : DECK_MS);
+    return () => clearTimeout(t);
+  }, [active, paused, reduce, n, manual, dragX]);
+
+  // Fırlatılan kart animasyon bitince destenin arkasına geçer
+  useEffect(() => {
+    if (leaving === null && entering === null) return;
+    const t = setTimeout(() => { setLeaving(null); setEntering(null); }, 700);
+    return () => clearTimeout(t);
+  }, [leaving, entering]);
+
+  // Sürükleme
+  const onPointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag.current = { x: e.clientX, id: e.pointerId, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    if (!d.moved && Math.abs(dx) < 6) return;
+    d.moved = true;
+    setDragX(dx);
+  };
+  const onPointerUp = (e) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    setDragX(null);
+    if (!d.moved) return next('l');                  // dokun/tıkla
+    if (Math.abs(dx) > SWIPE_PX) next(dx < 0 ? 'l' : 'r'); // yeterince çekildi: fırlat
+  };
+  const onPointerCancel = () => { drag.current = null; setDragX(null); };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); next('l'); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+  };
+
+  return (
+    <div className="lx-deck" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <div className="lx-deck-stack" tabIndex={0} role="group" aria-roledescription="kart destesi" aria-label="Canlı kartlar" onKeyDown={onKeyDown}>
+        {cards.map((card, i) => {
+          const pos = (i - active + n) % n;
+          const out = leaving?.i === i;
+          const front = pos === 0 && !out;
+          const dragging = front && dragX !== null;
+          const cls = out
+            ? `is-out is-out-${leaving.dir}`
+            : `pos-${pos}${entering === i ? ' is-enter' : ''}${dragging ? ' is-drag' : ''}`;
+          return (
+            <div
+              key={i}
+              className={`lx-deck-card ${cls}`}
+              aria-hidden={!front}
+              style={dragging ? { transform: `translateX(${dragX}px) rotate(${dragX * 0.045}deg)` } : undefined}
+              {...(front ? { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } : {})}
+            >
+              {card}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="lx-deck-nav">
+        <button type="button" className="lx-deck-btn" onClick={prev} aria-label="Önceki kart"><Icon name="back" size={16} /></button>
+        <div className="lx-deck-dots">
+          {cards.map((_, i) => (
+            <button key={i} type="button" className={i === active ? 'is-on' : ''} onClick={() => goTo(i)} aria-label={`${i + 1}. kart`} aria-current={i === active} />
+          ))}
+        </div>
+        <button type="button" className="lx-deck-btn" onClick={() => next('l')} aria-label="Sonraki kart"><Icon name="arrow" size={16} /></button>
+      </div>
+    </div>
+  );
+}
+
+const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 861px)').matches;
+
 export default function Login({ onLogin }) {
-  const { users, customers, siteSettings } = useData();
+  const { siteSettings, products, markalar, categories } = useData();
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');
+  const [shake, setShake] = useState(false); // hata olunca kartı salla
+  const [submitting, setSubmitting] = useState(false);
+  const [showLoginPass, setShowLoginPass] = useState(false);
+  const [capsOn, setCapsOn] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotError, setForgotError] = useState('');
@@ -15,9 +299,51 @@ export default function Login({ onLogin }) {
   const [resetData, setResetData] = useState({ code: '', newPass: '', confirmNewPass: '' });
   const [showPass, setShowPass] = useState({ reset: false, resetConfirm: false });
 
+  const siteName = siteSettings?.site_adi || 'Bostan Manav';
+  const logo = siteSettings?.logo || '';
+
+  // Logonun rengine göre tema (önce önbellek, sonra gerçek hesap)
+  const [theme, setTheme] = useState(() => getCachedTheme(logo));
+  useEffect(() => {
+    let alive = true;
+    resolveLogoTheme(logo).then(t => { if (alive) setTheme(t); });
+    return () => { alive = false; };
+  }, [logo]);
+
+  const identity = useMemo(() => detectIdentity(user), [user]);
+  const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  const [autoFocus] = useState(isDesktop); // mobilde klavye ekranı kapatmasın
+
+  // Gerçek veriden canlı mağaza bilgisi (veri yoksa gizlenir)
+  const stats = useMemo(() => {
+    const list = Array.isArray(products) ? products : [];
+    let latest = null;
+    for (const p of list) {
+      for (const d of [p.lastPriceChange, p.lastInfoChange, p.updatedAt]) {
+        if (d && (!latest || new Date(d) > latest)) latest = new Date(d);
+      }
+    }
+    return {
+      urun: list.length,
+      marka: Array.isArray(markalar) ? markalar.length : 0,
+      kategori: Array.isArray(categories) ? categories.filter(c => !c.parentId).length : 0,
+      updated: formatUpdated(latest),
+    };
+  }, [products, markalar, categories]);
+
+  const fmt = (n) => n.toLocaleString('tr-TR');
+
+  // Soldaki kartlar: bugünün tarihi ve halkaların ortasında gerçek ürün sayısı (yoksa 7/24)
+  const deck = useMemo(() => buildDeck({
+    today: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }),
+    core: stats.urun > 0 ? { value: stats.urun.toLocaleString('tr-TR'), label: 'ÜRÜN' } : { value: '7/24', label: 'AÇIK' },
+  }), [stats.urun]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
+    setSubmitting(true);
 
     try {
       const res = await fetch(`${API_URL}/login`, {
@@ -31,7 +357,7 @@ export default function Login({ onLogin }) {
       }
 
       const data = await res.json();
-      
+
       // Backend'den gelen veriyi frontend formatina maple
       const mappedUser = {
         id: data.user.id,
@@ -53,11 +379,11 @@ export default function Login({ onLogin }) {
 
       onLogin(mappedUser);
     } catch (err) {
-      setError(err.message);
+      setError(err.message === 'Failed to fetch' ? 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.' : err.message);
+      setShake(true);
+      setSubmitting(false);
     }
   };
-
-  const API_URL = "/api"; // Production: Aynı domain üzerinden
 
   const handleForgot = async (e) => {
     e.preventDefault();
@@ -118,144 +444,222 @@ export default function Login({ onLogin }) {
     }
   };
 
+  const backToLogin = () => { setForgot(false); setForgotStep('email'); setForgotError(''); setForgotMsg(''); };
+  const trackCaps = (e) => { if (e.getModifierState) setCapsOn(e.getModifierState('CapsLock')); };
+
+  const stepIndex = { email: 0, verify: 1, newpass: 2 }[forgotStep];
+  const hasStats = stats.urun > 0;
+
+  const statChips = hasStats ? (
+    <div className="lx-stats">
+      <span className="lx-stat"><b>{fmt(stats.urun)}</b> ürün</span>
+      {stats.marka > 0 && <span className="lx-stat"><b>{fmt(stats.marka)}</b> marka</span>}
+      {stats.kategori > 0 && <span className="lx-stat"><b>{fmt(stats.kategori)}</b> kategori</span>}
+      {stats.updated && <span className="lx-stat lx-stat--live"><i className="lx-pulse" />Liste {stats.updated} güncellendi</span>}
+    </div>
+  ) : null;
+
   return (
-    <div className="login-bg">
-      <div className="login-card">
-        <div className="login-logo">
-          {siteSettings?.logo
-            ? <img src={siteSettings.logo} alt="logo" style={{ height: '56px', width: '56px', objectFit: 'contain', borderRadius: '12px' }} />
-            : <span>🍉</span>
-          }
+    <div className="lx-root" style={theme.vars}>
+      {/* Fareye tepki veren nokta zemini */}
+      <DotField accent={theme.vars['--lx-accent']} base="196,200,207" />
+
+      <div className="lx-shell">
+        {/* Tek kart: giriş formu + canlı kartlar (referanstaki widget dili) */}
+        <div className={`lx-card${shake ? ' lx-shake' : ''}`} onAnimationEnd={e => { if (e.animationName === 'lx-shake') setShake(false); }}>
+          <div className="lx-brand-top">
+            <LogoBadge logo={logo} name={siteName} size={40} />
+            <span className="lx-brand-name">{siteName}</span>
+          </div>
+
+          <div className="lx-form-side">
+          {!forgot ? (
+            <>
+              <div className="lx-head">
+                <h1 className="lx-title">Hesabınıza giriş yapın</h1>
+                <p className="lx-sub">Hesabınızı biz tanırız; bilgilerinizi yazmanız yeterli.</p>
+              </div>
+
+              <form onSubmit={handleSubmit} className="lx-form" noValidate>
+                <div className="lx-field">
+                  <label htmlFor="lx-identity">E-posta, telefon veya kullanıcı adı</label>
+                  <div className="lx-input">
+                    <span className="lx-input-ico"><Icon name={identity ? identity.icon : 'user'} /></span>
+                    <input
+                      id="lx-identity"
+                      type="text"
+                      placeholder="Giriş bilginizi yazın"
+                      value={user}
+                      onChange={e => { setUser(e.target.value); setError(''); }}
+                      onKeyUp={trackCaps}
+                      autoFocus={autoFocus}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                    {identity?.who === 'Müşteri' && (
+                      <span className="lx-chip" key={identity.label}>{identity.label}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="lx-field">
+                  <label htmlFor="lx-pass">Şifre</label>
+                  <div className="lx-input">
+                    <span className="lx-input-ico"><Icon name="lock" /></span>
+                    <input
+                      id="lx-pass"
+                      type={showLoginPass ? 'text' : 'password'}
+                      placeholder="Şifreniz"
+                      value={pass}
+                      onChange={e => { setPass(e.target.value); setError(''); }}
+                      onKeyUp={trackCaps}
+                      onKeyDown={trackCaps}
+                      autoComplete="current-password"
+                    />
+                    <button type="button" className="lx-eye" onClick={() => setShowLoginPass(v => !v)} aria-label={showLoginPass ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                      <Icon name={showLoginPass ? 'eye-off' : 'eye'} />
+                    </button>
+                  </div>
+                  {capsOn && <span className="lx-hint lx-hint--warn"><Icon name="caps" size={14} /> Caps Lock açık</span>}
+                </div>
+
+                {error && <p className="lx-alert" role="alert"><Icon name="alert" size={18} />{error}</p>}
+
+                <button type="submit" className="lx-btn" disabled={submitting}>
+                  {submitting
+                    ? <><span className="lx-spinner" /> Giriş yapılıyor…</>
+                    : <>Giriş Yap <span className="lx-btn-arrow"><Icon name="arrow" size={18} /></span></>}
+                </button>
+
+                <button type="button" className="lx-link" onClick={() => setForgot(true)}>
+                  Şifremi unuttum
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="lx-head">
+                <button type="button" className="lx-back" onClick={backToLogin}><Icon name="back" size={18} /> Giriş ekranına dön</button>
+                <h1 className="lx-title">Şifre sıfırlama</h1>
+                <div className="lx-steps" aria-label={`Adım ${stepIndex + 1} / 3`}>
+                  {['E-posta', 'Kod', 'Yeni şifre'].map((s, i) => (
+                    <span key={s} className={`lx-step${i < stepIndex ? ' is-done' : ''}${i === stepIndex ? ' is-active' : ''}`}>
+                      <i>{i < stepIndex ? '✓' : i + 1}</i>{s}
+                    </span>
+                  ))}
+                </div>
+                <p className="lx-sub">
+                  {forgotStep === 'email' && 'Sisteme kayıtlı e-posta adresinizi girin, size 6 haneli bir kod gönderelim.'}
+                  {forgotStep === 'verify' && <><b>{forgotEmail}</b> adresine gönderilen 6 haneli kodu girin.</>}
+                  {forgotStep === 'newpass' && 'Yeni şifrenizi belirleyin.'}
+                </p>
+              </div>
+
+              <form onSubmit={handleForgot} className="lx-form">
+                {forgotStep === 'email' && (
+                  <div className="lx-field">
+                    <label htmlFor="lx-femail">E-posta adresi</label>
+                    <div className="lx-input">
+                      <span className="lx-input-ico"><Icon name="mail" /></span>
+                      <input
+                        id="lx-femail"
+                        type="email"
+                        placeholder="ornek@mail.com"
+                        value={forgotEmail}
+                        onChange={e => { setForgotEmail(e.target.value); setForgotError(''); }}
+                        autoFocus={autoFocus}
+                        autoComplete="email"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {forgotStep === 'verify' && (
+                  <div className="lx-field">
+                    <label htmlFor="lx-code">Doğrulama kodu</label>
+                    <div className="lx-input lx-input--code">
+                      <input
+                        id="lx-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="••••••"
+                        maxLength="6"
+                        value={resetData.code}
+                        onChange={e => { setResetData({ ...resetData, code: e.target.value }); setForgotError(''); }}
+                        autoFocus
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {forgotStep === 'newpass' && (
+                  <>
+                    <div className="lx-field">
+                      <label htmlFor="lx-np1">Yeni şifre</label>
+                      <div className="lx-input">
+                        <span className="lx-input-ico"><Icon name="key" /></span>
+                        <input
+                          id="lx-np1"
+                          type={showPass.reset ? 'text' : 'password'}
+                          placeholder="En az 6 karakter"
+                          value={resetData.newPass}
+                          onChange={e => { setResetData({ ...resetData, newPass: e.target.value }); setForgotError(''); }}
+                          autoComplete="new-password"
+                          autoFocus
+                          required
+                        />
+                        <button type="button" className="lx-eye" onClick={() => setShowPass(p => ({ ...p, reset: !p.reset }))} aria-label="Şifreyi göster/gizle">
+                          <Icon name={showPass.reset ? 'eye-off' : 'eye'} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="lx-field">
+                      <label htmlFor="lx-np2">Yeni şifre (tekrar)</label>
+                      <div className="lx-input">
+                        <span className="lx-input-ico"><Icon name="key" /></span>
+                        <input
+                          id="lx-np2"
+                          type={showPass.resetConfirm ? 'text' : 'password'}
+                          placeholder="Şifreyi tekrar girin"
+                          value={resetData.confirmNewPass}
+                          onChange={e => { setResetData({ ...resetData, confirmNewPass: e.target.value }); setForgotError(''); }}
+                          autoComplete="new-password"
+                          required
+                        />
+                        <button type="button" className="lx-eye" onClick={() => setShowPass(p => ({ ...p, resetConfirm: !p.resetConfirm }))} aria-label="Şifreyi göster/gizle">
+                          <Icon name={showPass.resetConfirm ? 'eye-off' : 'eye'} />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {forgotError && <p className="lx-alert" role="alert"><Icon name="alert" size={18} />{forgotError}</p>}
+                {forgotMsg && <p className="lx-alert lx-alert--ok" role="status"><Icon name="check" size={18} />{forgotMsg}</p>}
+
+                <button type="submit" className="lx-btn">
+                  {forgotStep === 'email' ? 'Kod Gönder' : (forgotStep === 'verify' ? 'Kodu Doğrula' : 'Şifreyi Güncelle')}
+                  <span className="lx-btn-arrow"><Icon name="arrow" size={18} /></span>
+                </button>
+              </form>
+            </>
+          )}
+          </div>
+
+          <aside className="lx-visual">
+            <CardDeck cards={deck} />
+          </aside>
         </div>
-        <h1 className="login-title">{siteSettings?.site_adi || 'Bostan Manav'}</h1>
-        <p className="login-sub">Yönetim ekranına veya müşteri paneline giriş yapın</p>
 
-        {!forgot ? (
-          <form onSubmit={handleSubmit} className="login-form">
-            <div className="field">
-              <label>Kullanıcı Adı / E-posta / Telefon</label>
-              <input
-                type="text"
-                placeholder="Kullanıcı adı, telefon veya e-posta"
-                value={user}
-                onChange={e => { setUser(e.target.value); setError(''); }}
-                autoFocus
-              />
-            </div>
-            <div className="field">
-              <label>Şifre</label>
-              <input
-                type="password"
-                placeholder="••••••"
-                value={pass}
-                onChange={e => { setPass(e.target.value); setError(''); }}
-              />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '10px', padding: '10px 12px', marginBottom: '4px' }}>
-              <span style={{ fontSize: '16px', lineHeight: 1 }}>⚠️</span>
-              <p style={{ margin: 0, fontSize: '12px', color: '#92400e', fontWeight: '600', lineHeight: '1.5' }}>
-                Müşteriler <strong>e-posta, telefon veya VKN/TC</strong> ile giriş yapabilir.<br/>
-                Personeller ise <strong>kullanıcı adı</strong> ile giriş yapar.
-              </p>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '10px 12px', marginBottom: '4px' }}>
-              <span style={{ fontSize: '16px', lineHeight: 1 }}>💡</span>
-              <p style={{ margin: 0, fontSize: '12px', color: '#1e40af', fontWeight: '600', lineHeight: '1.5' }}>
-                Kullanıcı adında <strong>büyük-küçük harf duyarlıdır</strong>.<br/>
-                <code style={{ background: '#dbeafe', padding: '2px 6px', borderRadius: '4px', fontFamily: 'monospace' }}>Ercan</code> ile <code style={{ background: '#dbeafe', padding: '2px 6px', borderRadius: '4px', fontFamily: 'monospace' }}>ercan</code> farklıdır!
-              </p>
-            </div>
-            {error && <p className="login-error">{error}</p>}
-            <button type="submit" className="login-btn">Giriş Yap</button>
-            <button type="button" className="forgot-link" onClick={() => setForgot(true)}>
-              Şifremi Unuttum
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleForgot} className="login-form">
-            <p className="forgot-info">
-              {forgotStep === 'email' && 'Şifrenizi sıfırlamak için sisteme kayıtlı olan e-posta adresinizi giriniz.'}
-              {forgotStep === 'verify' && `${forgotEmail} adresine gönderilen 6 haneli kodu giriniz.`}
-              {forgotStep === 'newpass' && 'Lütfen yeni şifrenizi belirleyiniz.'}
-            </p>
-
-            {forgotStep === 'email' && (
-              <div className="field">
-                <label>E-posta Adresi</label>
-                <input 
-                  type="email" 
-                  placeholder="ornek@mail.com" 
-                  value={forgotEmail}
-                  onChange={e => { setForgotEmail(e.target.value); setForgotError(''); }}
-                  autoFocus 
-                  required
-                />
-              </div>
-            )}
-
-            {forgotStep === 'verify' && (
-              <div className="field">
-                <label>Doğrulama Kodu</label>
-                <input 
-                  type="text" 
-                  placeholder="000000" 
-                  maxLength="6"
-                  style={{ textAlign: 'center', fontSize: '20px', letterSpacing: '4px' }}
-                  value={resetData.code}
-                  onChange={e => { setResetData({ ...resetData, code: e.target.value }); setForgotError(''); }}
-                  autoFocus 
-                  required
-                />
-              </div>
-            )}
-
-            {forgotStep === 'newpass' && (
-              <>
-                <div className="field">
-                  <label>Yeni Şifre</label>
-                  <div style={{ position: 'relative' }}>
-                    <input 
-                      type={showPass.reset ? 'text' : 'password'}
-                      placeholder="Yeni şifre" 
-                      value={resetData.newPass}
-                      onChange={e => { setResetData({ ...resetData, newPass: e.target.value }); setForgotError(''); }}
-                      autoFocus 
-                      required
-                    />
-                    <button type="button" onClick={() => setShowPass(p => ({ ...p, reset: !p.reset }))} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px' }}>
-                      {showPass.reset ? '🐵' : '🙈'}
-                    </button>
-                  </div>
-                </div>
-                <div className="field">
-                  <label>Yeni Şifre (Tekrar)</label>
-                  <div style={{ position: 'relative' }}>
-                    <input 
-                      type={showPass.resetConfirm ? 'text' : 'password'}
-                      placeholder="Yeni şifre tekrar" 
-                      value={resetData.confirmNewPass}
-                      onChange={e => { setResetData({ ...resetData, confirmNewPass: e.target.value }); setForgotError(''); }}
-                      required
-                    />
-                    <button type="button" onClick={() => setShowPass(p => ({ ...p, resetConfirm: !p.resetConfirm }))} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px' }}>
-                      {showPass.resetConfirm ? '🐵' : '🙈'}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            {forgotError && <p className="login-error" style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', fontWeight: '600' }}>⚠️ {forgotError}</p>}
-            {forgotMsg && <p className="login-success" style={{ color: 'var(--primary)', fontSize: '12px', marginTop: '4px', fontWeight: '600' }}>✅ {forgotMsg}</p>}
-            
-            <button type="submit" className="login-btn" style={{ marginTop: '16px' }}>
-              {forgotStep === 'email' ? 'Kod Gönder' : (forgotStep === 'verify' ? 'Kodu Doğrula' : 'Şifreyi Güncelle')}
-            </button>
-            <button type="button" className="forgot-link" onClick={() => { setForgot(false); setForgotStep('email'); setForgotError(''); setForgotMsg(''); }}>
-              ← Giriş Ekranına Dön
-            </button>
-          </form>
-        )}
+        <div className="lx-foot">
+          {statChips}
+          {isSecure && <span className="lx-secure"><Icon name="lock" size={13} /> Güvenli bağlantı</span>}
+        </div>
       </div>
     </div>
   );

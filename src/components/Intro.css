@@ -1,0 +1,83 @@
+/* Açılış animasyonu (components/Intro.jsx). Sınıflar "bx-intro" ön ekli. */
+.bx-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: #f2f3f5;
+  color: #0e0f11;
+  font-family: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity .65s ease, visibility .65s;
+}
+/* Halkaların arkasında yavaşça açılan vurgu ışığı */
+.bx-intro::before {
+  content: '';
+  position: absolute;
+  width: min(120vw, 760px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--lx-accent-soft, hsl(142 72% 50% / .12)), transparent);
+  opacity: .5;
+  animation: bx-glow 1.6s ease .2s both;
+}
+
+.bx-intro-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform .65s cubic-bezier(.6, 0, .35, 1), opacity .5s ease;
+}
+.bx-intro-rings { margin-bottom: 30px; --sr-bg: #f2f3f5; --sr-track: rgb(16 24 40 / .06); }
+.bx-intro-mono {
+  font-size: clamp(28px, 8vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #0b0b0c;
+}
+.bx-intro-logo { width: 74%; height: 74%; object-fit: contain; }
+
+.bx-intro-name {
+  font-size: clamp(26px, 6vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  animation: bx-rise .6s cubic-bezier(.2, .8, .2, 1) .8s both;
+}
+.bx-intro-tag {
+  margin-top: 6px;
+  font-size: 15px;
+  color: #6b7078;
+  animation: bx-rise .6s cubic-bezier(.2, .8, .2, 1) .95s both;
+}
+.bx-intro-hint {
+  position: absolute;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #9aa0a8;
+  animation: bx-fade .5s ease .7s both;
+}
+
+/* Çıkış: sahne içine doğru büyür, perde kalkar */
+.bx-intro.is-out { opacity: 0; visibility: hidden; pointer-events: none; }
+.bx-intro.is-out .bx-intro-stage { transform: scale(1.25); opacity: 0; }
+.bx-intro.is-skip,
+.bx-intro.is-skip .bx-intro-stage { transition-duration: .32s; }
+
+@keyframes bx-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes bx-fade { from { opacity: 0; } }
+@keyframes bx-glow { from { opacity: 0; transform: scale(.6); } }
+
+/* Açılış sürerken giriş ekranı animasyonlarını beklet; perde kalkınca oynasın */
+html[data-intro] .lx-root *,
+html[data-intro] .lx-root *::before,
+html[data-intro] .lx-root *::after {
+  animation-play-state: paused !important;
+}
