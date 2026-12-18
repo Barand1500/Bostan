@@ -257,6 +257,11 @@ function numOrNull(val) {
   return isNaN(n) ? null : n;
 }
 
+function roundNum(val, decimals = 3) {
+  const factor = Math.pow(10, decimals);
+  return Math.round(val * factor) / factor;
+}
+
 function normHdr(val) {
   return String(val || '')
     .replace(/\s+/g, ' ')
@@ -412,14 +417,16 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
         fiyat = bosInfo.fiyat;
       }
       if (fiyat === null || fiyat < 0) fiyat = 0;
+      fiyat = roundNum(fiyat, 2);
       if (fiyat === 0) zeroPriceCount++;
 
       const iskVal = cols.isk >= 0 ? numOrNull(r[cols.isk]) : null;
-      const iskontoOrani = iskVal !== null && iskVal > 0 ? String(iskVal) : null;
+      const iskontoOrani = iskVal !== null && iskVal > 0 ? String(roundNum(iskVal, 2)) : null;
       const iskontoTipi = iskontoOrani ? 'oran' : null;
 
       let stokMiktari = cols.stokMiktari >= 0 ? numOrNull(r[cols.stokMiktari]) : null;
       if (stokMiktari === null && bosInfo?.stok != null) stokMiktari = bosInfo.stok;
+      if (stokMiktari !== null) stokMiktari = roundNum(stokMiktari, 3);
 
       const birimAdi = (cols.birim >= 0 && String(r[cols.birim] ?? '').trim())
         ? normalizeUnit(r[cols.birim])
@@ -541,6 +548,7 @@ function parseSingleSheet(wb) {
     const priceIdx = cols.fiyatFlat >= 0 ? cols.fiyatFlat : cols.listeFiyati;
     let fiyat = priceIdx >= 0 ? (numOrNull(r[priceIdx]) ?? 0) : 0;
     if (fiyat < 0) fiyat = 0;
+    fiyat = roundNum(fiyat, 2);
     if (fiyat === 0) zeroPriceCount++;
 
     const birimAdi = cols.birim >= 0 && String(r[cols.birim] ?? '').trim()
@@ -570,7 +578,8 @@ function parseSingleSheet(wb) {
     const iskontoOrani = rawIsk && (iskNum === null || iskNum > 0) ? rawIsk : null;
     const iskontoTipi = iskontoOrani ? 'oran' : null;
 
-    const stokMiktari = cols.stokMiktari >= 0 ? numOrNull(r[cols.stokMiktari]) : null;
+    const rawStokMiktari = cols.stokMiktari >= 0 ? numOrNull(r[cols.stokMiktari]) : null;
+    const stokMiktari = rawStokMiktari !== null ? roundNum(rawStokMiktari, 3) : null;
     let stokDurumu = true;
     if (cols.stokDurumu >= 0 && String(r[cols.stokDurumu] ?? '').trim() !== '') {
       const sd = normHdr(r[cols.stokDurumu]);

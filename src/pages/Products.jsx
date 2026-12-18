@@ -2569,7 +2569,12 @@ export default function Products() {
                               options: { skipZeroPrice: excelSkipZero, syncStockStatus: excelSyncStock }
                             })
                           });
-                          const data = await res.json();
+                          const rawText = await res.text();
+                          let data = null;
+                          try { data = JSON.parse(rawText); } catch { /* non-JSON */ }
+                          if (!data) {
+                            throw new Error('Backend sunucusu güncel değil veya yanıt vermiyor (yeniden başlatma gerekebilir).');
+                          }
                           if (!res.ok) throw new Error(data.error || `Sunucu hatası (${res.status})`);
                           totals.added += data.added || 0;
                           totals.updated += data.updated || 0;
