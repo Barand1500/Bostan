@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import * as XLSX from 'xlsx';
 import { useData } from '../context/DataContext';
+import { parseExcelArrayBuffer, downloadSampleTemplate } from '../utils/excelParser';
 import PageHeader from '../components/PageHeader';
 import SectionHelpButton from '../components/SectionHelpButton';
 import '../styles/ExcelTable.css';
@@ -122,7 +122,7 @@ const formatIskontoDisplay = (expr, tipi) => {
 };
 
 export default function Products() {
-  const { categories, products, addProduct, updateProduct, deleteProduct, addCategory, updateCategory, deleteCategory, units, addUnit, updateUnit, deleteUnit, markalar, addMarka, updateMarka, deleteMarka, kdvOranlari, addKdvOrani, updateKdvOrani, deleteKdvOrani, refetchKdvOranlari, refetchProducts, uploadingImage, siteSettings } = useData();
+  const { categories, products, addProduct, updateProduct, deleteProduct, addCategory, updateCategory, deleteCategory, units, addUnit, updateUnit, deleteUnit, markalar, addMarka, updateMarka, deleteMarka, kdvOranlari, addKdvOrani, updateKdvOrani, deleteKdvOrani, refetchKdvOranlari, refetchProducts, fetchData, uploadingImage, siteSettings } = useData();
 
   // Para birimleri
   const [paraBirimleri, setParaBirimleri] = useState([{ id: 1, ad: 'Türk Lirası', kisa_ad: 'TRY', sembol: '₺' }]);
@@ -135,7 +135,7 @@ export default function Products() {
   // Geçerli resim kaynağı kontrolü (bozuk/geçersiz gorsel_yolu için)
   const validImg = (src) => src && (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('/') || src.startsWith('blob:'));
 
-  const [newRow, setNewRow] = useState({ name: '', price: '', birim_id: null, categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', kdv_dahil: 0, iskonto_tipi: 'oran', iskonto_orani: '' });
+  const [newRow, setNewRow] = useState({ name: '', price: '', birim_id: null, categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '', stok_miktari: '', aciklama: '', kdv_dahil: 0, iskonto_tipi: 'oran', iskonto_orani: '' });
   const [editing, setEditing] = useState(null); // { id, field }
   const [confirm, setConfirm] = useState(null);
   const [search, setSearch] = useState('');
@@ -389,6 +389,11 @@ export default function Products() {
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [excelStep, setExcelStep] = useState('guide'); // 'guide' | 'preview' | 'done'
   const [excelRows, setExcelRows] = useState([]);
+  const [excelMeta, setExcelMeta] = useState(null);
+  const [excelSkipZero, setExcelSkipZero] = useState(false);
+  const [excelSyncStock, setExcelSyncStock] = useState(true);
+  const [excelProgress, setExcelProgress] = useState('');
+  const [excelSummary, setExcelSummary] = useState(null);
   const [excelError, setExcelError] = useState('');
   const [excelLoading, setExcelLoading] = useState(false);
 
@@ -449,8 +454,25 @@ export default function Products() {
     const pb = paraBirimleri.find(x => x.id === (newRow.para_birimi_id || 1));
     const kdvItem = kdvOranlari.find(k => k.id === newRow.kdv_id);
     const iskOrani = newRow.iskonto_orani ? parseFloat(newRow.iskonto_orani) : null;
-    await addProduct({ ...newRow, birim_id: newRow.birim_id || units[0]?.id || 1, price: parseFloat(newRow.price), pbSembol: pb?.sembol || '₺', pbKisaAd: pb?.kisa_ad || 'TRY', pbKur: parseFloat(pb?.kur) || 1, kdv_orani: kdvItem?.oran ?? null, kdv_dahil: newRow.kdv_dahil, stok_kodu: newRow.stok_kodu || null, iskonto_orani: iskOrani, iskonto_tipi: iskOrani ? newRow.iskonto_tipi : null });
-    setNewRow({ name: '', price: '', birim_id: null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', kdv_dahil: 0, iskonto_tipi: 'oran', iskonto_orani: '' });
+    await addProduct({
+      ...newRow,
+      birim_id: newRow.birim_id || units[0]?.id || 1,
+      price: parseFloat(newRow.price),
+      pbSembol: pb?.sembol || '₺',
+      pbKisaAd: pb?.kisa_ad || 'TRY',
+      pbKur: parseFloat(pb?.kur) || 1,
+      kdv_orani: kdvItem?.oran ?? null,
+      kdv_dahil: newRow.kdv_dahil,
+      stok_kodu: newRow.stok_kodu || null,
+      barkod: newRow.barkod?.trim() || null,
+      koli_ici_adet: newRow.koli_ici_adet !== '' ? parseFloat(newRow.koli_ici_adet) : null,
+      adet_gr: newRow.adet_gr !== '' ? parseFloat(newRow.adet_gr) : null,
+      stok_miktari: newRow.stok_miktari !== '' ? parseFloat(newRow.stok_miktari) : null,
+      aciklama: newRow.aciklama?.trim() || null,
+      iskonto_orani: iskOrani,
+      iskonto_tipi: iskOrani ? newRow.iskonto_tipi : null
+    });
+    setNewRow({ name: '', price: '', birim_id: null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '', stok_miktari: '', aciklama: '', kdv_dahil: 0, iskonto_tipi: 'oran', iskonto_orani: '' });
     setCatDrop(false);
     await refetchProducts();
   };
@@ -681,8 +703,14 @@ export default function Products() {
   const fmtPrice = (n, sembol) => Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' ' + (sembol || '₺');
 
   // Sayfalama hesaplama
+  const searchLower = search.trim().toLocaleLowerCase('tr-TR');
   const filteredProducts = products
-    .filter(p => p.name?.toLowerCase().includes(search.toLowerCase()))
+    .filter(p => !searchLower || (
+      p.name?.toLocaleLowerCase('tr-TR').includes(searchLower) ||
+      p.stokKodu?.toLocaleLowerCase('tr-TR').includes(searchLower) ||
+      p.barkod?.toLocaleLowerCase('tr-TR').includes(searchLower) ||
+      p.markaAd?.toLocaleLowerCase('tr-TR').includes(searchLower)
+    ))
     .sort((a, b) => b.id - a.id);
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -1101,7 +1129,7 @@ export default function Products() {
             <h2 className="toolbar-title">Stok Listesi <span className="count-badge" style={{ marginLeft: '8px', verticalAlign: 'middle' }}>{products.length} Ürün</span></h2>
           </div>
           <div className="toolbar-right" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
-            <button onClick={() => { setShowExcelModal(true); setExcelStep('guide'); setExcelRows([]); setExcelError(''); }} style={{
+            <button onClick={() => { setShowExcelModal(true); setExcelStep('guide'); setExcelRows([]); setExcelMeta(null); setExcelSummary(null); setExcelProgress(''); setExcelError(''); }} style={{
               display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 12px',
               borderRadius: '10px', border: '1.5px solid #22c55e', background: 'rgba(34,197,94,0.07)',
               color: '#16a34a', fontWeight: '700', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0
@@ -1353,6 +1381,7 @@ export default function Products() {
                 <th style={{ width: '130px' }}>Fiyat</th>
                 <th style={{ width: '120px' }}>KDV <button className="mini-add-btn" onClick={() => { clearTimeout(pmTooltipTimer.current); setPmTooltip(null); openModal('kdv'); }} {...makeMiniAddHandlers('KDV oranı ekle')}>+</button></th>
                 <th style={{ width: '120px' }}>Birim <button className="mini-add-btn" onClick={() => { clearTimeout(pmTooltipTimer.current); setPmTooltip(null); openModal('units'); }} {...makeMiniAddHandlers('Birim ekle')}>+</button></th>
+                <th style={{ width: '110px' }}>Ambalaj</th>
                 <th style={{ width: '230px' }}>Kategoriler <button className="mini-add-btn" onClick={() => { clearTimeout(pmTooltipTimer.current); setPmTooltip(null); openModal('categories'); }} {...makeMiniAddHandlers('Kategori ekle')}>+</button></th>
                 <th style={{ width: '150px' }}>Marka <button className="mini-add-btn" onClick={() => { clearTimeout(pmTooltipTimer.current); setPmTooltip(null); openModal('markalar'); }} {...makeMiniAddHandlers('Marka ekle')}>+</button></th>
                 <th style={{ width: '110px' }}>İskonto</th>
@@ -1378,8 +1407,12 @@ export default function Products() {
                   </div>
                 </td>
                 <td>
-                  <input type="text" className="lite-input" placeholder="Stok Kodu / Barkod..." value={newRow.stok_kodu} onChange={e => setNewRow(p => ({ ...p, stok_kodu: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ marginBottom: 4, fontSize: 11, color: '#6b7280' }} />
+                  <div style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+                    <input type="text" className="lite-input" placeholder="Stok Kodu..." value={newRow.stok_kodu} onChange={e => setNewRow(p => ({ ...p, stok_kodu: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ fontSize: 11, color: '#6b7280', flex: 1, minWidth: 0 }} />
+                    <input type="text" className="lite-input" placeholder="Barkod..." value={newRow.barkod} onChange={e => setNewRow(p => ({ ...p, barkod: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ fontSize: 11, color: '#6b7280', flex: 1, minWidth: 0 }} />
+                  </div>
                   <input type="text" className="lite-input" placeholder="Ürün Adı..." value={newRow.name} onChange={e => { const el=e.target, s=el.selectionStart, n=el.selectionEnd, v=el.value.toLocaleUpperCase('tr-TR'); setNewRow({...newRow, name:v}); requestAnimationFrame(()=>{ if(document.activeElement===el) el.setSelectionRange(s,n); }); }} onKeyDown={e => e.key === 'Enter' && handleAdd()} />
+                  <input type="text" className="lite-input" placeholder="Açıklama (opsiyonel)..." value={newRow.aciklama} onChange={e => setNewRow(p => ({ ...p, aciklama: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ marginTop: 4, fontSize: 11, color: '#64748b' }} />
                 </td>
                 <td><input type="text" className="lite-input" placeholder="0.00" value={newRow.price} onChange={e => {
                   let val = e.target.value.replace(/[^0-9.]/g, '');
@@ -1417,6 +1450,12 @@ export default function Products() {
                   <select className="lite-select" value={newRow.birim_id || units[0]?.id || ''} onChange={e => setNewRow({...newRow, birim_id: parseInt(e.target.value)})}>
                     {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                   </select>
+                </td>
+                <td>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <input type="number" min="0" step="1" className="lite-input" placeholder="Koli içi" value={newRow.koli_ici_adet} onChange={e => setNewRow(p => ({ ...p, koli_ici_adet: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ fontSize: 11 }} />
+                    <input type="number" min="0" step="0.01" className="lite-input" placeholder="Adet gr" value={newRow.adet_gr} onChange={e => setNewRow(p => ({ ...p, adet_gr: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ fontSize: 11 }} />
+                  </div>
                 </td>
                 <td className={catDrop ? 'category-cell-open' : ''}>
                   <div className={`cat-drop-wrapper${catDrop ? ' open' : ''}`} ref={dropRef}>
@@ -1467,6 +1506,7 @@ export default function Products() {
                   >
                     {newRow.inStock ? 'VAR' : 'YOK'}
                   </button>
+                  <input type="number" step="0.01" className="lite-input" placeholder="Miktar" value={newRow.stok_miktari} onChange={e => setNewRow(p => ({ ...p, stok_miktari: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleAdd()} style={{ marginTop: 4, fontSize: 11, textAlign: 'center' }} />
                 </td>
                 <td style={{ textAlign: 'center' }}><button className="lite-add-btn" onClick={handleAdd} title="Ürün ekle">+</button></td>
               </tr>
@@ -1506,17 +1546,34 @@ export default function Products() {
                       </div>
                     </td>
                     <td onDoubleClick={() => setEditing({ id: p.id, field: 'name' })}>
-                      {editing?.id === p.id && editing?.field === 'stok_kodu' ? (
-                        <input autoFocus className="inline-edit" defaultValue={p.stokKodu || ''} placeholder="Stok Kodu / Barkod..." onFocus={e => e.target.select()} onBlur={async (e) => { const val = e.target.value.trim(); const result = await updateProduct(p.id, { stok_kodu: val || null }); if (result?.status === 409) alert('Bu stok kodu zaten kullanılıyor.'); setEditing(prev => (prev?.id === p.id && prev?.field === 'stok_kodu') ? null : prev); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ marginBottom: 3, fontSize: 11 }} />
-                      ) : (
-                        <div onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'stok_kodu' }); }} style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2, cursor: 'pointer', minHeight: 14 }} {...pmTooltipHandlers}>
-                          {p.stokKodu ? p.stokKodu : <span style={{ opacity: 0.4 }}>stok kodu yok</span>}
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2, flexWrap: 'wrap' }}>
+                        {editing?.id === p.id && editing?.field === 'stok_kodu' ? (
+                          <input autoFocus className="inline-edit" defaultValue={p.stokKodu || ''} placeholder="Stok Kodu..." onFocus={e => e.target.select()} onBlur={async (e) => { const val = e.target.value.trim(); const result = await updateProduct(p.id, { stok_kodu: val || null }); if (result?.status === 409) alert('Bu stok kodu zaten kullanılıyor.'); setEditing(prev => (prev?.id === p.id && prev?.field === 'stok_kodu') ? null : prev); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ fontSize: 11, maxWidth: 110 }} />
+                        ) : (
+                          <span onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'stok_kodu' }); }} style={{ fontSize: 11, color: '#9ca3af', cursor: 'pointer' }} {...pmTooltipHandlers}>
+                            {p.stokKodu ? p.stokKodu : <span style={{ opacity: 0.45 }}>kod yok</span>}
+                          </span>
+                        )}
+                        <span style={{ color: '#cbd5e1', fontSize: 10 }}>•</span>
+                        {editing?.id === p.id && editing?.field === 'barkod' ? (
+                          <input autoFocus className="inline-edit" defaultValue={p.barkod || ''} placeholder="Barkod..." onFocus={e => e.target.select()} onBlur={e => { updateProduct(p.id, { barkod: e.target.value.trim() || null }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ fontSize: 11, maxWidth: 120 }} />
+                        ) : (
+                          <span onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'barkod' }); }} style={{ fontSize: 11, color: '#94a3b8', cursor: 'pointer' }} title="Barkod — düzenlemek için çift tıklayın">
+                            {p.barkod ? `📊 ${p.barkod}` : <span style={{ opacity: 0.45 }}>barkod yok</span>}
+                          </span>
+                        )}
+                      </div>
                       {editing?.id === p.id && editing?.field === 'name' ? (
                         <input autoFocus className="inline-edit" defaultValue={p.name} onFocus={e => e.target.select()} onChange={e => { const s=e.target.selectionStart, n=e.target.selectionEnd; e.target.value=e.target.value.toLocaleUpperCase('tr-TR'); e.target.setSelectionRange(s,n); }} onBlur={(e) => handleBlur(p.id, 'name', e.target.value)} onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
                       ) : (
                         <span className="edit-txt">{p.name}</span>
+                      )}
+                      {editing?.id === p.id && editing?.field === 'aciklama' ? (
+                        <input autoFocus className="inline-edit" defaultValue={p.aciklama || ''} placeholder="Açıklama..." onFocus={e => e.target.select()} onBlur={e => { updateProduct(p.id, { aciklama: e.target.value.trim() || null }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ marginTop: 3, fontSize: 11 }} />
+                      ) : (
+                        <div onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'aciklama' }); }} style={{ fontSize: 11, color: '#64748b', marginTop: 2, cursor: 'pointer', minHeight: 14 }} title="Açıklama — düzenlemek için çift tıklayın">
+                          {p.aciklama ? p.aciklama : <span style={{ opacity: 0.35 }}>+ açıklama</span>}
+                        </div>
                       )}
                     </td>
                     <td onDoubleClick={() => setEditing({ id: p.id, field: 'price' })}>
@@ -1590,6 +1647,25 @@ export default function Products() {
                       ) : (
                         <span className="badge-unit">{p.unit}</span>
                       )}
+                    </td>
+                    {/* Ambalaj (Koli İçi / Adet Gr) */}
+                    <td>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11 }}>
+                        {editing?.id === p.id && editing?.field === 'koli_ici_adet' ? (
+                          <input autoFocus type="number" min="0" step="1" className="inline-edit" defaultValue={p.koliIciAdet ?? ''} placeholder="Koli içi" onFocus={e => e.target.select()} onBlur={e => { const v = e.target.value.trim(); updateProduct(p.id, { koli_ici_adet: v === '' ? null : parseFloat(v) }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ fontSize: 11 }} />
+                        ) : (
+                          <span onDoubleClick={() => setEditing({ id: p.id, field: 'koli_ici_adet' })} style={{ cursor: 'pointer', color: p.koliIciAdet != null ? '#334155' : '#cbd5e1', fontWeight: p.koliIciAdet != null ? 600 : 400 }} title="Koli İçi Adet — çift tıklayın">
+                            {p.koliIciAdet != null ? `Koli: ${p.koliIciAdet}` : 'Koli: —'}
+                          </span>
+                        )}
+                        {editing?.id === p.id && editing?.field === 'adet_gr' ? (
+                          <input autoFocus type="number" min="0" step="0.01" className="inline-edit" defaultValue={p.adetGr ?? ''} placeholder="Adet gr" onFocus={e => e.target.select()} onBlur={e => { const v = e.target.value.trim(); updateProduct(p.id, { adet_gr: v === '' ? null : parseFloat(v) }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ fontSize: 11 }} />
+                        ) : (
+                          <span onDoubleClick={() => setEditing({ id: p.id, field: 'adet_gr' })} style={{ cursor: 'pointer', color: p.adetGr != null ? '#64748b' : '#cbd5e1' }} title="Adet Gr — çift tıklayın">
+                            {p.adetGr != null ? `${p.adetGr} gr` : 'Gr: —'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className={isEditingCats ? 'category-cell-open' : ''} onDoubleClick={(e) => { e.stopPropagation(); setEditing({ id: p.id, field: 'categoryIds' }); setCatSearch(''); }}>
                       <div className={`cat-drop-wrapper${isEditingCats ? ' open' : ''}`} ref={isEditingCats ? editDropRef : null}>
@@ -1699,6 +1775,13 @@ export default function Products() {
                       >
                         {p.inStock ? 'VAR' : 'YOK'}
                       </button>
+                      {editing?.id === p.id && editing?.field === 'stok_miktari' ? (
+                        <input autoFocus type="number" step="0.01" className="inline-edit" defaultValue={p.stokMiktari ?? ''} placeholder="Miktar" onFocus={e => e.target.select()} onBlur={e => { const v = e.target.value.trim(); updateProduct(p.id, { stok_miktari: v === '' ? null : parseFloat(v) }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ marginTop: 3, fontSize: 11, textAlign: 'center' }} />
+                      ) : (
+                        <div onDoubleClick={() => setEditing({ id: p.id, field: 'stok_miktari' })} style={{ fontSize: 10, color: p.stokMiktari != null ? (p.stokMiktari > 0 ? '#64748b' : '#ef4444') : '#cbd5e1', marginTop: 3, cursor: 'pointer', fontWeight: 600 }} title="Stok Miktarı — çift tıklayın">
+                          {p.stokMiktari != null ? `Mik: ${p.stokMiktari}` : 'Mik: —'}
+                        </div>
+                      )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', position: 'relative' }}>
@@ -1799,7 +1882,8 @@ export default function Products() {
                 onClick={() => updateProduct(p.id, { inStock: !p.inStock })}
               >{p.inStock ? 'VAR' : 'YOK'}</button>
               <button className="mobile-edit-btn" onClick={() => {
-                setMobileEdit({ id: p.id, name: p.name, price: String(p.price), unit: p.unit || 'Kg', categoryIds: [...p.categoryIds], image: p.image || '', inStock: p.inStock, para_birimi_id: p.para_birimi_id || 1, marka_id: p.markaId || null, kdv_id: p.kdvId || null, kdv_dahil: p.kdvDahil ?? true });
+                const matchedKdv = kdvOranlari.find(k => parseFloat(k.oran) === parseFloat(p.kdvOrani));
+                setMobileEdit({ id: p.id, name: p.name, price: String(p.price), unit: p.unit || 'Kg', categoryIds: [...p.categoryIds], image: p.image || '', inStock: p.inStock, para_birimi_id: p.para_birimi_id || 1, marka_id: p.markaId || null, kdv_id: matchedKdv?.id || null, kdv_dahil: p.kdvDahil ?? true, stok_kodu: p.stokKodu || '', barkod: p.barkod || '', koli_ici_adet: p.koliIciAdet ?? '', adet_gr: p.adetGr ?? '', stok_miktari: p.stokMiktari ?? '', aciklama: p.aciklama || '' });
                 setMobileEditCatSearch('');
               }}>✏️</button>
               <button className="mobile-del-btn" onClick={() => setConfirm(p.id)}>🗑</button>
@@ -1819,7 +1903,7 @@ export default function Products() {
         />
 
         {/* FAB - Yeni Ürün Ekle */}
-        <button className="mobile-fab" onClick={() => { setShowMobileAdd(true); setNewRow({ name: '', price: '', unit: units[0]?.name || 'Kg', categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', kdv_dahil: true }); setMobileAddCatSearch(''); }}>＋</button>
+        <button className="mobile-fab" onClick={() => { setShowMobileAdd(true); setNewRow({ name: '', price: '', unit: units[0]?.name || 'Kg', birim_id: units[0]?.id || 1, categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '', stok_miktari: '', aciklama: '', kdv_dahil: true, iskonto_tipi: 'oran', iskonto_orani: '' }); setMobileAddCatSearch(''); }}>＋</button>
       </div>
 
       {/* ===================== MOBİL RESİM LIGHTBOX ===================== */}
@@ -1855,6 +1939,38 @@ export default function Products() {
               {/* Ad */}
               <label className="mobile-label">Ürün Adı</label>
               <input className="mobile-input" value={mobileEdit.name} onChange={e => { const el=e.target, s=el.selectionStart, n=el.selectionEnd, v=el.value.toLocaleUpperCase('tr-TR'); setMobileEdit(prev=>({...prev, name:v})); requestAnimationFrame(()=>{ if(document.activeElement===el) el.setSelectionRange(s,n); }); }} placeholder="Ürün adı..." />
+
+              {/* Stok Kodu + Barkod */}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Stok Kodu</label>
+                  <input className="mobile-input" value={mobileEdit.stok_kodu || ''} onChange={e => setMobileEdit(prev => ({ ...prev, stok_kodu: e.target.value }))} placeholder="Stok kodu..." />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Barkod</label>
+                  <input className="mobile-input" value={mobileEdit.barkod || ''} onChange={e => setMobileEdit(prev => ({ ...prev, barkod: e.target.value }))} placeholder="Barkod..." />
+                </div>
+              </div>
+
+              {/* Koli İçi + Adet Gr + Stok Miktarı */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Koli İçi</label>
+                  <input type="number" className="mobile-input" value={mobileEdit.koli_ici_adet ?? ''} onChange={e => setMobileEdit(prev => ({ ...prev, koli_ici_adet: e.target.value }))} placeholder="Adet" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Adet Gr</label>
+                  <input type="number" className="mobile-input" value={mobileEdit.adet_gr ?? ''} onChange={e => setMobileEdit(prev => ({ ...prev, adet_gr: e.target.value }))} placeholder="Gram" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Stok Mik.</label>
+                  <input type="number" className="mobile-input" value={mobileEdit.stok_miktari ?? ''} onChange={e => setMobileEdit(prev => ({ ...prev, stok_miktari: e.target.value }))} placeholder="0" />
+                </div>
+              </div>
+
+              {/* Açıklama */}
+              <label className="mobile-label">Açıklama</label>
+              <input className="mobile-input" value={mobileEdit.aciklama || ''} onChange={e => setMobileEdit(prev => ({ ...prev, aciklama: e.target.value }))} placeholder="Ürün açıklaması (opsiyonel)..." />
 
               {/* Fiyat + Birim + Para Birimi */}
               <div style={{ display: 'flex', gap: '10px' }}>
@@ -1951,6 +2067,12 @@ export default function Products() {
                   inStock: mobileEdit.inStock,
                   para_birimi_id: mobileEdit.para_birimi_id || 1,
                   marka_id: mobileEdit.marka_id || null,
+                  stok_kodu: mobileEdit.stok_kodu?.trim() || null,
+                  barkod: mobileEdit.barkod?.trim() || null,
+                  koli_ici_adet: mobileEdit.koli_ici_adet !== '' && mobileEdit.koli_ici_adet != null ? parseFloat(mobileEdit.koli_ici_adet) : null,
+                  adet_gr: mobileEdit.adet_gr !== '' && mobileEdit.adet_gr != null ? parseFloat(mobileEdit.adet_gr) : null,
+                  stok_miktari: mobileEdit.stok_miktari !== '' && mobileEdit.stok_miktari != null ? parseFloat(mobileEdit.stok_miktari) : null,
+                  aciklama: mobileEdit.aciklama?.trim() || null,
                   kdv_id: mobileEdit.kdv_id || null,
                   kdv_orani: _kdvItem?.oran ?? null,
                   kdv_dahil: mobileEdit.kdv_id ? (mobileEdit.kdv_dahil ?? true) : null,
@@ -1987,6 +2109,38 @@ export default function Products() {
               {/* Ad */}
               <label className="mobile-label">Ürün Adı</label>
               <input className="mobile-input" value={newRow.name} onChange={e => { const el=e.target, s=el.selectionStart, n=el.selectionEnd, v=el.value.toLocaleUpperCase('tr-TR'); setNewRow(prev=>({...prev, name:v})); requestAnimationFrame(()=>{ if(document.activeElement===el) el.setSelectionRange(s,n); }); }} placeholder="Ürün adı..." />
+
+              {/* Stok Kodu + Barkod */}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Stok Kodu</label>
+                  <input className="mobile-input" value={newRow.stok_kodu || ''} onChange={e => setNewRow(prev => ({ ...prev, stok_kodu: e.target.value }))} placeholder="Stok kodu..." />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Barkod</label>
+                  <input className="mobile-input" value={newRow.barkod || ''} onChange={e => setNewRow(prev => ({ ...prev, barkod: e.target.value }))} placeholder="Barkod..." />
+                </div>
+              </div>
+
+              {/* Koli İçi + Adet Gr + Stok Miktarı */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Koli İçi</label>
+                  <input type="number" className="mobile-input" value={newRow.koli_ici_adet ?? ''} onChange={e => setNewRow(prev => ({ ...prev, koli_ici_adet: e.target.value }))} placeholder="Adet" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Adet Gr</label>
+                  <input type="number" className="mobile-input" value={newRow.adet_gr ?? ''} onChange={e => setNewRow(prev => ({ ...prev, adet_gr: e.target.value }))} placeholder="Gram" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label className="mobile-label">Stok Mik.</label>
+                  <input type="number" className="mobile-input" value={newRow.stok_miktari ?? ''} onChange={e => setNewRow(prev => ({ ...prev, stok_miktari: e.target.value }))} placeholder="0" />
+                </div>
+              </div>
+
+              {/* Açıklama */}
+              <label className="mobile-label">Açıklama</label>
+              <input className="mobile-input" value={newRow.aciklama || ''} onChange={e => setNewRow(prev => ({ ...prev, aciklama: e.target.value }))} placeholder="Ürün açıklaması (opsiyonel)..." />
 
               {/* Fiyat + Birim + Para Birimi */}
               <div style={{ display: 'flex', gap: '10px' }}>
@@ -2075,8 +2229,25 @@ export default function Products() {
                 const _pb = paraBirimleri.find(x => x.id === (newRow.para_birimi_id || 1));
                 const _kdvItem = kdvOranlari.find(k => k.id === newRow.kdv_id);
                 const _iskOrani = newRow.iskonto_orani ? parseFloat(newRow.iskonto_orani) : null;
-                addProduct({ ...newRow, price: parseFloat(newRow.price), pbSembol: _pb?.sembol || '₺', pbKisaAd: _pb?.kisa_ad || 'TRY', pbKur: parseFloat(_pb?.kur) || 1, kdv_orani: _kdvItem?.oran ?? null, kdv_dahil: newRow.kdv_id ? (newRow.kdv_dahil ?? true) : null, stok_kodu: newRow.stok_kodu || null, iskonto_orani: _iskOrani, iskonto_tipi: _iskOrani ? newRow.iskonto_tipi : null });
-                setNewRow({ name: '', price: '', unit: units[0]?.name || 'Kg', categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', kdv_dahil: true, iskonto_tipi: 'oran', iskonto_orani: '' });
+                addProduct({
+                  ...newRow,
+                  birim_id: newRow.birim_id || units[0]?.id || 1,
+                  price: parseFloat(newRow.price),
+                  pbSembol: _pb?.sembol || '₺',
+                  pbKisaAd: _pb?.kisa_ad || 'TRY',
+                  pbKur: parseFloat(_pb?.kur) || 1,
+                  kdv_orani: _kdvItem?.oran ?? null,
+                  kdv_dahil: newRow.kdv_id ? (newRow.kdv_dahil ?? true) : null,
+                  stok_kodu: newRow.stok_kodu || null,
+                  barkod: newRow.barkod?.trim() || null,
+                  koli_ici_adet: newRow.koli_ici_adet !== '' ? parseFloat(newRow.koli_ici_adet) : null,
+                  adet_gr: newRow.adet_gr !== '' ? parseFloat(newRow.adet_gr) : null,
+                  stok_miktari: newRow.stok_miktari !== '' ? parseFloat(newRow.stok_miktari) : null,
+                  aciklama: newRow.aciklama?.trim() || null,
+                  iskonto_orani: _iskOrani,
+                  iskonto_tipi: _iskOrani ? newRow.iskonto_tipi : null
+                });
+                setNewRow({ name: '', price: '', unit: units[0]?.name || 'Kg', birim_id: units[0]?.id || 1, categoryIds: [], image: '', inStock: true, para_birimi_id: 1, marka_id: null, kdv_id: null, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '', stok_miktari: '', aciklama: '', kdv_dahil: true, iskonto_tipi: 'oran', iskonto_orani: '' });
                 setShowMobileAdd(false);
               }}>Ekle</button>
             </div>
@@ -2182,14 +2353,14 @@ export default function Products() {
       {/* EXCEL IMPORT MODAL */}
       {showExcelModal && (
         <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-          <div className="excel-import-modal" onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '520px', boxShadow: '0 25px 50px rgba(0,0,0,0.2)', overflow: 'hidden' }}>
+          <div className="excel-import-modal" onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: excelStep === 'preview' ? '920px' : '540px', boxShadow: '0 25px 50px rgba(0,0,0,0.2)', overflow: 'hidden', transition: 'max-width 0.2s ease' }}>
             {/* Header */}
             <div style={{ background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)', padding: '20px 24px 16px', borderBottom: '1px solid #bbf7d0', position: 'relative' }}>
               <div>
                 <div style={{ fontSize: '20px', fontWeight: '800', color: '#14532d' }}>📥 Excel'den Ürün Yükle</div>
-                <div style={{ fontSize: '12px', color: '#16a34a', marginTop: '2px' }}>Toplu ürün ekleme — hızlı ve kolay</div>
+                <div style={{ fontSize: '12px', color: '#16a34a', marginTop: '2px' }}>Çok sayfalı fiyat listesi (.xls) veya tek sayfalı Excel (.xlsx / .csv) desteklenir</div>
               </div>
-              <button onClick={() => setShowExcelModal(false)} style={{ position: 'absolute', top: '14px', right: '16px', background: 'rgba(0,0,0,0.06)', border: 'none', borderRadius: '20px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px', color: '#475569' }}>× <span style={{ fontSize: '10px', opacity: 0.6 }}>ESC</span></button>
+              <button onClick={() => !excelLoading && setShowExcelModal(false)} style={{ position: 'absolute', top: '14px', right: '16px', background: 'rgba(0,0,0,0.06)', border: 'none', borderRadius: '20px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px', color: '#475569' }}>× <span style={{ fontSize: '10px', opacity: 0.6 }}>ESC</span></button>
             </div>
 
             <div style={{ padding: '20px 24px' }}>
@@ -2199,30 +2370,16 @@ export default function Products() {
                   <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', background: '#f8fafc', borderRadius: '12px', padding: '14px' }}>
                     <div style={{ width: '28px', height: '28px', background: 'var(--primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '800', fontSize: '13px', flexShrink: 0 }}>1</div>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '3px' }}>Excel dosyanızı hazırlayın</div>
+                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '3px' }}>Excel dosyanızı seçin veya şablon indirin</div>
                       <div style={{ fontSize: '12px', color: '#64748b', lineHeight: '1.6' }}>
-                        Excel dosyanızın <strong>ilk satırı başlık satırı</strong> olmalıdır. <br />
-                        İlk sütun <strong>Ürün Adı</strong>, ikinci sütun <strong>Fiyat</strong> olmalıdır.<br />
-                        <span style={{ color: '#94a3b8' }}>Örnek: A1 = "Ürün Adı", B1 = "Fiyat", A2 = "Domates", B2 = "25"</span>
+                        <strong>Çok sayfalı fiyat listesi (.xls)</strong> doğrudan algılanır (marka sayfaları, alt kategoriler, stok kodu, barkod, koli içi adet, gramaj, KDV, iskonto, birim ve stok miktarı otomatik okunur).<br />
+                        Tek sayfalı dosyalarda tüm alanlar veya sadece <strong>Ürün Adı + Fiyat</strong> sütunları kullanılabilir.
                       </div>
                       <button
-                        onClick={() => {
-                          const wb = XLSX.utils.book_new();
-                          const sampleData = [
-                            ['Ürün Adı', 'Fiyat'],
-                            ['Domates', '25'],
-                            ['Biber', '30'],
-                            ['Elma', '45'],
-                            ['Patates', '18'],
-                          ];
-                          const ws = XLSX.utils.aoa_to_sheet(sampleData);
-                          ws['!cols'] = [{ wch: 25 }, { wch: 12 }];
-                          XLSX.utils.book_append_sheet(wb, ws, 'Urunler');
-                          XLSX.writeFile(wb, 'ornek_urun_sablonu.xlsx');
-                        }}
+                        onClick={downloadSampleTemplate}
                         style={{ marginTop: '10px', padding: '7px 14px', borderRadius: '8px', border: '1px solid #22c55e', background: '#f0fdf4', color: '#16a34a', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}
                       >
-                        📥 Örnek Dosya İndir
+                        📥 Örnek Şablon İndir (.xlsx)
                       </button>
                     </div>
                   </div>
@@ -2230,19 +2387,9 @@ export default function Products() {
                   <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', background: '#f8fafc', borderRadius: '12px', padding: '14px' }}>
                     <div style={{ width: '28px', height: '28px', background: 'var(--primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '800', fontSize: '13px', flexShrink: 0 }}>2</div>
                     <div>
-                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '3px' }}>Dosyayı seçin</div>
+                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '3px' }}>Otomatik eşleştirme & önizleme</div>
                       <div style={{ fontSize: '12px', color: '#64748b', lineHeight: '1.6' }}>
-                        Aşağıdaki butona tıklayarak bilgisayarınızdaki <strong>.xlsx</strong> veya <strong>.xls</strong> dosyasını seçin. Yalnızca <strong>Ürün Adı</strong> ve <strong>Fiyat</strong> bilgileri alınır, diğer sütunlar dikkate alınmaz.
-                      </div>
-                    </div>
-                  </div>
-                  {/* Adım 3 */}
-                  <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', background: '#f8fafc', borderRadius: '12px', padding: '14px' }}>
-                    <div style={{ width: '28px', height: '28px', background: 'var(--primary)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '800', fontSize: '13px', flexShrink: 0 }}>3</div>
-                    <div>
-                      <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '3px' }}>Önizleme ve onay</div>
-                      <div style={{ fontSize: '12px', color: '#64748b', lineHeight: '1.6' }}>
-                        Dosya seçildikten sonra ürünler size gösterilir. Doğru görünüyorsa <strong>Sisteme Ekle</strong> butonuna basın, hatalıysa iptal edip tekrar deneyin.
+                        Eksik markalar, kategoriler, birimler ve KDV oranları aktarım sırasında otomatik oluşturulur. Aynı stok kodlu ürünler güncellenir, yeniler eklenir.
                       </div>
                     </div>
                   </div>
@@ -2256,22 +2403,41 @@ export default function Products() {
                     const reader = new FileReader();
                     reader.onload = (ev) => {
                       try {
-                        const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-                        const ws = wb.Sheets[wb.SheetNames[0]];
-                        const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-                        if (data.length < 2) { setExcelError('Dosyada hiç veri bulunamadı.'); return; }
-                        // İlk satır başlık, diğerleri veri
-                        const rows = data.slice(1).map(r => {
-                          const name = String(r[0] || '').trim().toLocaleUpperCase('tr-TR');
-                          const price = String(r[1] || '').replace(',', '.').trim();
-                          const existing = products.find(p => p.name.toLocaleUpperCase('tr-TR') === name) || null;
-                          return { name, price, existing };
-                        }).filter(r => r.name);
-                        if (rows.length === 0) { setExcelError('Geçerli ürün satırı bulunamadı. A sütunu ürün adı, B sütunu fiyat olmalıdır.'); return; }
+                        const parsed = parseExcelArrayBuffer(ev.target.result);
+                        if (!parsed.items || parsed.items.length === 0) {
+                          setExcelError('Dosyada geçerli ürün satırı bulunamadı.');
+                          return;
+                        }
+                        const byCode = new Map();
+                        const byName = new Map();
+                        for (const p of products) {
+                          if (p.stokKodu) byCode.set(p.stokKodu.trim().toLocaleUpperCase('tr-TR'), p);
+                          if (p.name) byName.set(p.name.trim().toLocaleUpperCase('tr-TR'), p);
+                        }
+                        const rows = parsed.items.map(item => {
+                          const codeKey = item.stok_kodu ? item.stok_kodu.trim().toLocaleUpperCase('tr-TR') : null;
+                          const nameKey = item.urun_adi.trim().toLocaleUpperCase('tr-TR');
+                          let existing = codeKey ? byCode.get(codeKey) : null;
+                          if (!existing) {
+                            const cand = byName.get(nameKey);
+                            if (cand && (!codeKey || !cand.stokKodu)) existing = cand;
+                          }
+                          return { ...item, existing: existing || null };
+                        });
                         setExcelRows(rows);
+                        setExcelMeta({
+                          mode: parsed.mode,
+                          sheetCount: parsed.sheetCount,
+                          duplicateCount: parsed.duplicateCount,
+                          zeroPriceCount: parsed.zeroPriceCount,
+                          brandsCount: parsed.brands.length,
+                          categoriesCount: parsed.categories.length,
+                          unitsCount: parsed.units.length,
+                          kdvRates: parsed.kdvRates,
+                        });
                         setExcelStep('preview');
-                      } catch {
-                        setExcelError('Dosya okunamadı. Lütfen geçerli bir Excel dosyası seçin.');
+                      } catch (err) {
+                        setExcelError(err?.message || 'Dosya okunamadı. Lütfen geçerli bir Excel dosyası seçin.');
                       }
                     };
                     reader.readAsArrayBuffer(file);
@@ -2284,48 +2450,90 @@ export default function Products() {
                 </div>
               )}
 
-              {excelStep === 'preview' && (
+              {excelStep === 'preview' && (() => {
+                const effectiveRows = excelSkipZero ? excelRows.filter(r => (parseFloat(r.fiyat) || 0) > 0) : excelRows;
+                const newCount = effectiveRows.filter(r => !r.existing).length;
+                const updCount = effectiveRows.filter(r => r.existing).length;
+                const previewSlice = effectiveRows.slice(0, 100);
+                return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ fontSize: '13px', color: '#475569', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '10px 14px' }}>
-                    ✅ <strong>{excelRows.length} satır</strong> bulundu. —&nbsp;
-                    <span style={{ color: '#15803d' }}>🟢 {excelRows.filter(r => !r.existing).length} yeni kayıt</span>&nbsp;&nbsp;
-                    <span style={{ color: '#b45309' }}>🟡 {excelRows.filter(r => r.existing).length} güncellenecek kayıt</span>
+                  <div style={{ fontSize: '12px', color: '#475569', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                    <span>✅ <strong>{effectiveRows.length} ürün</strong> aktarılacak</span>
+                    <span style={{ color: '#15803d', fontWeight: 700 }}>🟢 {newCount} yeni</span>
+                    <span style={{ color: '#b45309', fontWeight: 700 }}>🟡 {updCount} güncelleme</span>
+                    {excelMeta && (
+                      <>
+                        <span style={{ color: '#64748b' }}>• {excelMeta.sheetCount} sayfa ({excelMeta.mode === 'catalog' ? 'Katalog' : excelMeta.mode === 'full' ? 'Tam Şablon' : 'Basit'})</span>
+                        {excelMeta.brandsCount > 0 && <span style={{ color: '#64748b' }}>• {excelMeta.brandsCount} marka</span>}
+                        {excelMeta.categoriesCount > 0 && <span style={{ color: '#64748b' }}>• {excelMeta.categoriesCount} kategori</span>}
+                        {excelMeta.unitsCount > 0 && <span style={{ color: '#64748b' }}>• {excelMeta.unitsCount} birim</span>}
+                        {excelMeta.duplicateCount > 0 && <span style={{ color: '#94a3b8' }}>• {excelMeta.duplicateCount} mükerrer atlandı</span>}
+                      </>
+                    )}
                   </div>
-                  <div style={{ maxHeight: '240px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+
+                  {/* Seçenekler */}
+                  <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '12px', color: '#334155', background: '#f8fafc', padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={excelSkipZero} onChange={e => setExcelSkipZero(e.target.checked)} />
+                      <span>Fiyatı 0 olanları atla {excelMeta?.zeroPriceCount ? `(${excelMeta.zeroPriceCount})` : ''}</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={excelSyncStock} onChange={e => setExcelSyncStock(e.target.checked)} />
+                      <span>Stok miktarı ≤ 0 olanları YOK yap</span>
+                    </label>
+                  </div>
+
+                  <div style={{ maxHeight: '300px', overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', minWidth: '760px' }}>
                       <thead>
-                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                          <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>#</th>
-                          <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Ürün Adı</th>
-                          <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Fiyat</th>
-                          <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Durum</th>
+                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', position: 'sticky', top: 0, zIndex: 1 }}>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>#</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Stok Kodu</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Ürün Adı</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Barkod</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Ambalaj</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Birim</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'right', fontWeight: '700', color: '#475569' }}>Fiyat</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>KDV / İsk</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Marka / Kat.</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'center', fontWeight: '700', color: '#475569' }}>Stok</th>
+                          <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: '700', color: '#475569' }}>Durum</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {excelRows.map((r, i) => {
-                          const newPrice = parseFloat(r.price) || 0;
-                          const oldPrice = r.existing ? parseFloat(r.existing.price) || 0 : null;
-                          const priceChanged = r.existing && newPrice !== oldPrice;
+                        {previewSlice.map((r, i) => {
+                          const newPrice = parseFloat(r.fiyat) || 0;
                           const fmt = (v) => Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' ₺';
+                          const stokVar = excelSyncStock && r.stok_miktari != null ? r.stok_miktari > 0 : r.stok_durumu;
                           return (
                             <tr key={i} style={{ borderBottom: '1px solid #f1f5f9', background: r.existing ? '#fffbeb' : '#fff' }}>
-                              <td style={{ padding: '7px 12px', color: '#94a3b8' }}>{i + 1}</td>
-                              <td style={{ padding: '7px 12px', color: '#0f172a', fontWeight: '600' }}>{r.name}</td>
-                              <td style={{ padding: '7px 12px' }}>
-                                {r.existing ? (
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                                    <span style={{ color: '#94a3b8', fontWeight: '600', fontSize: '12px', textDecoration: 'line-through' }}>{fmt(oldPrice)}</span>
-                                    <span style={{ color: '#64748b', fontSize: '11px' }}>→</span>
-                                    <span style={{ color: priceChanged ? '#dc2626' : '#16a34a', fontWeight: '800', fontSize: '13px' }}>{fmt(newPrice)}</span>
-                                  </span>
-                                ) : (
-                                  <span style={{ color: '#16a34a', fontWeight: '700' }}>{r.price ? fmt(newPrice) : <span style={{ color: '#94a3b8' }}>—</span>}</span>
-                                )}
+                              <td style={{ padding: '6px 8px', color: '#94a3b8' }}>{i + 1}</td>
+                              <td style={{ padding: '6px 8px', color: '#475569', fontFamily: 'monospace' }}>{r.stok_kodu || '—'}</td>
+                              <td style={{ padding: '6px 8px', color: '#0f172a', fontWeight: '600', maxWidth: '210px' }}>
+                                <div>{r.urun_adi}</div>
+                                {r.aciklama && <div style={{ fontSize: '10px', color: '#64748b', fontWeight: 400 }}>{r.aciklama}</div>}
                               </td>
-                              <td style={{ padding: '7px 12px' }}>
+                              <td style={{ padding: '6px 8px', color: '#64748b', fontFamily: 'monospace' }}>{r.barkod || '—'}</td>
+                              <td style={{ padding: '6px 8px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                                {r.koli_ici_adet != null ? `K:${r.koli_ici_adet}` : ''}{r.koli_ici_adet != null && r.adet_gr != null ? ' • ' : ''}{r.adet_gr != null ? `${r.adet_gr}gr` : ''}{r.koli_ici_adet == null && r.adet_gr == null ? '—' : ''}
+                              </td>
+                              <td style={{ padding: '6px 8px', color: '#334155' }}>{r.birim_adi}</td>
+                              <td style={{ padding: '6px 8px', textAlign: 'right', color: '#16a34a', fontWeight: '700', whiteSpace: 'nowrap' }}>{fmt(newPrice)}</td>
+                              <td style={{ padding: '6px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                {r.kdv_orani != null ? `%${r.kdv_orani}` : '—'}{r.iskonto_orani ? ` / %${r.iskonto_orani}` : ''}
+                              </td>
+                              <td style={{ padding: '6px 8px', color: '#475569', maxWidth: '150px' }}>
+                                {r.marka_adi || '—'}{r.alt_kategori ? ` › ${r.alt_kategori}` : ''}
+                              </td>
+                              <td style={{ padding: '6px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                <span style={{ color: stokVar ? '#16a34a' : '#dc2626', fontWeight: 700 }}>{stokVar ? 'VAR' : 'YOK'}</span>
+                                {r.stok_miktari != null && <span style={{ color: '#64748b', marginLeft: 3 }}>({r.stok_miktari})</span>}
+                              </td>
+                              <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
                                 {r.existing
-                                  ? <span style={{ fontSize: '11px', background: '#fef3c7', color: '#92400e', borderRadius: '5px', padding: '2px 7px', fontWeight: '700' }}>🟡 Güncellenecek</span>
-                                  : <span style={{ fontSize: '11px', background: '#dcfce7', color: '#15803d', borderRadius: '5px', padding: '2px 7px', fontWeight: '700' }}>🟢 Yeni Eklenecek</span>
+                                  ? <span style={{ fontSize: '10px', background: '#fef3c7', color: '#92400e', borderRadius: '5px', padding: '2px 6px', fontWeight: '700' }}>🟡 Güncelle</span>
+                                  : <span style={{ fontSize: '10px', background: '#dcfce7', color: '#15803d', borderRadius: '5px', padding: '2px 6px', fontWeight: '700' }}>🟢 Yeni</span>
                                 }
                               </td>
                             </tr>
@@ -2334,41 +2542,81 @@ export default function Products() {
                       </tbody>
                     </table>
                   </div>
+                  {effectiveRows.length > 100 && (
+                    <div style={{ fontSize: '11px', color: '#64748b', textAlign: 'center' }}>
+                      Önizlemede ilk 100 satır gösteriliyor. Onayladığınızda toplam <strong>{effectiveRows.length}</strong> ürünün tamamı aktarılacaktır.
+                    </div>
+                  )}
+
+                  {excelError && <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: '#dc2626' }}>⚠️ {excelError}</div>}
+
                   <div style={{ display: 'flex', gap: '10px' }}>
-                    <button onClick={() => { setExcelStep('guide'); setExcelRows([]); }} style={{ flex: 1, padding: '11px', borderRadius: '10px', border: '1.5px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>↩ Geri</button>
-                    <button disabled={excelLoading} onClick={async () => {
+                    <button disabled={excelLoading} onClick={() => { setExcelStep('guide'); setExcelRows([]); setExcelError(''); }} style={{ flex: 1, padding: '11px', borderRadius: '10px', border: '1.5px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontWeight: '700', fontSize: '13px', cursor: excelLoading ? 'not-allowed' : 'pointer' }}>↩ Geri</button>
+                    <button disabled={excelLoading || effectiveRows.length === 0} onClick={async () => {
                       setExcelLoading(true);
-                      let added = 0, updated = 0;
-                      for (const r of excelRows) {
-                        if (r.existing) {
-                          await updateProduct(r.existing.id, { price: parseFloat(r.price) || 0 });
-                          updated++;
-                        } else {
-                          await addProduct({ name: r.name, price: parseFloat(r.price) || 0, unit: 'Kg', categoryIds: [], image: '', inStock: true });
-                          added++;
+                      setExcelError('');
+                      const CHUNK = 400;
+                      const totals = { added: 0, updated: 0, skipped: 0, createdUnits: 0, createdBrands: 0, createdCategories: 0, createdKdv: 0 };
+                      try {
+                        for (let start = 0; start < effectiveRows.length; start += CHUNK) {
+                          const chunk = effectiveRows.slice(start, start + CHUNK).map(({ existing: _existing, ...item }) => item);
+                          setExcelProgress(`${Math.min(start + chunk.length, effectiveRows.length)} / ${effectiveRows.length}`);
+                          const res = await fetch('/api/urunler/toplu-import', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              items: chunk,
+                              options: { skipZeroPrice: excelSkipZero, syncStockStatus: excelSyncStock }
+                            })
+                          });
+                          const data = await res.json();
+                          if (!res.ok) throw new Error(data.error || `Sunucu hatası (${res.status})`);
+                          totals.added += data.added || 0;
+                          totals.updated += data.updated || 0;
+                          totals.skipped += data.skipped || 0;
+                          totals.createdUnits += data.createdUnits || 0;
+                          totals.createdBrands += data.createdBrands || 0;
+                          totals.createdCategories += data.createdCategories || 0;
+                          totals.createdKdv += data.createdKdv || 0;
                         }
+                        await fetchData();
+                        setExcelSummary(totals);
+                        setExcelStep('done');
+                      } catch (err) {
+                        setExcelError(err?.message || 'Toplu aktarım başarısız oldu.');
+                      } finally {
+                        setExcelLoading(false);
+                        setExcelProgress('');
                       }
-                      setExcelLoading(false);
-                      setExcelRows(prev => prev.map((r, i, arr) => ({ ...r, _added: added, _updated: updated })));
-                      setExcelStep('done');
                     }} style={{ flex: 2, padding: '11px', borderRadius: '10px', border: 'none', background: excelLoading ? '#86efac' : 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontWeight: '800', fontSize: '13px', cursor: excelLoading ? 'default' : 'pointer' }}>
-                      {excelLoading ? '⏳ İşleniyor...' : `✅ ${excelRows.length} Satırı Uygula`}
+                      {excelLoading ? `⏳ Aktarılıyor (${excelProgress})...` : `✅ ${effectiveRows.length} Ürünü Sisteme Aktar`}
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {excelStep === 'done' && (
                 <div style={{ textAlign: 'center', padding: '20px 0' }}>
                   <div style={{ fontSize: '56px', marginBottom: '12px' }}>🎉</div>
-                  <div style={{ fontSize: '18px', fontWeight: '800', color: '#14532d', marginBottom: '8px' }}>İşlem Tamamlandı!</div>
+                  <div style={{ fontSize: '18px', fontWeight: '800', color: '#14532d', marginBottom: '10px' }}>İşlem Tamamlandı!</div>
                   <div style={{ fontSize: '13px', color: '#16a34a', marginBottom: '4px' }}>
-                    🟢 {excelRows.filter(r => !r.existing).length} ürün eklendi
+                    🟢 {excelSummary?.added ?? 0} yeni ürün eklendi
                   </div>
-                  <div style={{ fontSize: '13px', color: '#b45309', marginBottom: '24px' }}>
-                    🟡 {excelRows.filter(r => r.existing).length} ürün güncellendi
+                  <div style={{ fontSize: '13px', color: '#b45309', marginBottom: '6px' }}>
+                    🟡 {excelSummary?.updated ?? 0} ürün güncellendi
                   </div>
-                  <button onClick={() => setShowExcelModal(false)} style={{ padding: '12px 32px', borderRadius: '12px', border: 'none', background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontWeight: '800', fontSize: '14px', cursor: 'pointer' }}>Tamam</button>
+                  {excelSummary?.skipped > 0 && (
+                    <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>
+                      ⚪ {excelSummary.skipped} satır atlandı
+                    </div>
+                  )}
+                  {(excelSummary?.createdBrands > 0 || excelSummary?.createdCategories > 0 || excelSummary?.createdUnits > 0 || excelSummary?.createdKdv > 0) && (
+                    <div style={{ fontSize: '12px', color: '#475569', background: '#f8fafc', borderRadius: '10px', padding: '8px 12px', margin: '10px auto 18px', maxWidth: '380px' }}>
+                      Otomatik oluşturulanlar: {excelSummary.createdBrands} marka, {excelSummary.createdCategories} kategori, {excelSummary.createdUnits} birim, {excelSummary.createdKdv} KDV oranı
+                    </div>
+                  )}
+                  <button onClick={() => setShowExcelModal(false)} style={{ marginTop: '12px', padding: '12px 32px', borderRadius: '12px', border: 'none', background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontWeight: '800', fontSize: '14px', cursor: 'pointer' }}>Tamam</button>
                 </div>
               )}
             </div>

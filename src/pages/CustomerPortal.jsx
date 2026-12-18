@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { useData } from '../context/DataContext';
 import PageHeader from '../components/PageHeader';
+import { parseMusteriGorunum, DEFAULT_MUSTERI_GORUNUM } from '../utils/musteriGorunum';
 import '../styles/ExcelTable.css';
 
 const API_URL = "/api"; // Production: Aynı domain üzerinden
@@ -164,7 +165,7 @@ const calcIskontoEfektif = (expr, tipi) => {
 };
 
 // Ürün bileşeni — memo ile gereksiz re-render önlenir
-const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, categories, markalar, iskontoSirasi, siteSettings }) => {
+const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, categories, markalar, iskontoSirasi, siteSettings, musteriGorunum = DEFAULT_MUSTERI_GORUNUM }) => {
   const [hovered, setHovered] = useState(false);
   const hoverTimerRef = useRef(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -288,6 +289,9 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
 
   const hasExtraCols = hasFiyatTipi || discount > 0 || effectiveDiscount > 0;
 
+  const effectiveBarkod = ozelFiyat?.barkod || p.barkod;
+  const gorunum = musteriGorunum || DEFAULT_MUSTERI_GORUNUM;
+
   if (viewMode === 'list') {
     return (
       <tr className="cp-list-row" style={{ borderBottom: '1px solid #e2e8f0' }} {...hoverHandlers}>
@@ -306,7 +310,10 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
         {/* Ürün Adı */}
         <td className="cp-col-name" style={{ padding: '10px 10px', minWidth: '280px', maxWidth: '400px' }}>
           <span style={{ fontWeight: '800', fontSize: '14px', color: '#0f172a', cursor: 'default' }}>{p.name}</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+          {gorunum.aciklama && p.aciklama && (
+            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', lineHeight: 1.3 }}>{p.aciklama}</div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '4px' }}>
             <span className="badge-unit" tabIndex={0} style={{ cursor: hasMultiUnit ? 'pointer' : 'default', userSelect: 'none', position: 'relative', outline: 'none' }} onClick={(e) => { if (hasMultiUnit) { e.stopPropagation(); setShowUnitDrop(v => !v); } }} onBlur={() => setTimeout(() => setShowUnitDrop(false), 120)}>
             {effectiveUnit || 'Kg'}{hasMultiUnit && ' ▾'}
             {showUnitDrop && hasMultiUnit && (
@@ -319,7 +326,32 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
               </div>
             )}
           </span>
-            {effectiveKdvOrani != null && effectiveKdvDahil != null && (
+            {gorunum.stok_kodu && p.stokKodu && (
+              <span style={{ fontSize: '10px', fontWeight: '600', padding: '1px 6px', borderRadius: '4px', background: '#f1f5f9', color: '#475569', fontFamily: 'monospace' }}>
+                Kod: {p.stokKodu}
+              </span>
+            )}
+            {gorunum.barkod && effectiveBarkod && (
+              <span style={{ fontSize: '10px', fontWeight: '600', padding: '1px 6px', borderRadius: '4px', background: '#f8fafc', color: '#64748b', border: '1px solid #e2e8f0', fontFamily: 'monospace' }}>
+                {effectiveBarkod}
+              </span>
+            )}
+            {gorunum.koli_ici_adet && p.koliIciAdet != null && p.koliIciAdet > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #dbeafe' }}>
+                Koli: {p.koliIciAdet}
+              </span>
+            )}
+            {gorunum.adet_gr && p.adetGr != null && p.adetGr > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ede9fe' }}>
+                {p.adetGr} gr
+              </span>
+            )}
+            {gorunum.stok_miktari && p.stokMiktari != null && p.stokMiktari > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                Stok: {p.stokMiktari}
+              </span>
+            )}
+            {gorunum.kdv && effectiveKdvOrani != null && effectiveKdvDahil != null && (
               <span style={{
                 fontSize: '9px', fontWeight: '700', padding: '1px 5px', borderRadius: '4px',
                 background: effectiveKdvDahil ? '#f0fdf4' : '#fef2f2',
@@ -345,18 +377,20 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
           iskontoTipi={effectiveDiscountTipi}
         />
         {/* Son Güncelleme (Liste görünümü) */}
-        <td className="cp-date-col" style={{ padding: '8px 10px', whiteSpace: 'nowrap', textAlign: 'center' }}>
-          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start', lineHeight: 1.15 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '700' }}>Fiyat:</span>
-              <span style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a' }}>{priceUpdateDate}</span>
+        {gorunum.son_guncelleme && (
+          <td className="cp-date-col" style={{ padding: '8px 10px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+            <div style={{ display: 'inline-flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start', lineHeight: 1.15 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '700' }}>Fiyat:</span>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a' }}>{priceUpdateDate}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '700' }}>Bilgi:</span>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a' }}>{infoUpdateDate}</span>
+              </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: '#64748b', fontWeight: '700' }}>Bilgi:</span>
-              <span style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a' }}>{infoUpdateDate}</span>
-            </div>
-          </div>
-        </td>
+          </td>
+        )}
       </tr>
     );
   }
@@ -388,7 +422,36 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
         )}
       </div>
       <div className="card-body">
+        {((gorunum.stok_kodu && p.stokKodu) || (gorunum.barkod && effectiveBarkod)) && (
+          <div style={{ fontSize: '10px', color: '#94a3b8', fontFamily: 'monospace', marginBottom: '3px', textAlign: 'center', wordBreak: 'break-all' }}>
+            {gorunum.stok_kodu && p.stokKodu ? p.stokKodu : ''}
+            {gorunum.stok_kodu && p.stokKodu && gorunum.barkod && effectiveBarkod ? ' • ' : ''}
+            {gorunum.barkod && effectiveBarkod ? effectiveBarkod : ''}
+          </div>
+        )}
         <strong className="card-name">{p.name}</strong>
+        {gorunum.aciklama && p.aciklama && (
+          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', textAlign: 'center', lineHeight: 1.3 }}>{p.aciklama}</div>
+        )}
+        {((gorunum.koli_ici_adet && p.koliIciAdet != null && p.koliIciAdet > 0) || (gorunum.adet_gr && p.adetGr != null && p.adetGr > 0) || (gorunum.stok_miktari && p.stokMiktari != null && p.stokMiktari > 0)) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px', marginTop: '5px' }}>
+            {gorunum.koli_ici_adet && p.koliIciAdet != null && p.koliIciAdet > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #dbeafe' }}>
+                Koli: {p.koliIciAdet}
+              </span>
+            )}
+            {gorunum.adet_gr && p.adetGr != null && p.adetGr > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#f5f3ff', color: '#6d28d9', border: '1px solid #ede9fe' }}>
+                {p.adetGr} gr
+              </span>
+            )}
+            {gorunum.stok_miktari && p.stokMiktari != null && p.stokMiktari > 0 && (
+              <span style={{ fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                Stok: {p.stokMiktari}
+              </span>
+            )}
+          </div>
+        )}
         <GridPriceSection
           price={effectivePrice}
           discountedPrice={discountedPrice}
@@ -401,7 +464,7 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
           isOzel={!!ozelFiyat}
           iskontoTipi={effectiveDiscountTipi}
         />
-        {effectiveKdvOrani != null && effectiveKdvDahil != null && (
+        {gorunum.kdv && effectiveKdvOrani != null && effectiveKdvDahil != null && (
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
             <span style={{
               fontSize: '9px', fontWeight: '700', padding: '1px 5px', borderRadius: '4px',
@@ -413,12 +476,14 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
             </span>
           </div>
         )}
-        <div className="card-footer">
-          <div className="card-footer-row">
-            <span className="card-footer-label fiyat">Son Fiyat Güncellemesi</span>
-            <span className="card-footer-date">{lastPriceUpdate || 'Henüz yok'}</span>
+        {gorunum.son_guncelleme && (
+          <div className="card-footer">
+            <div className="card-footer-row">
+              <span className="card-footer-label fiyat">Son Fiyat Güncellemesi</span>
+              <span className="card-footer-date">{lastPriceUpdate || 'Henüz yok'}</span>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -643,9 +708,16 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   // catColumnPath değişince selectedCatId'yi de senkronize et (eski kod uyumluluğu)
   const effectiveCatId = activeCatId !== null ? activeCatId : selectedCatId;
 
+  const musteriGorunum = parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari);
+
   const filteredProducts = products.filter(p => {
     if (p.inStock === false) return false;
-    const matchSearch = p.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR'));
+    const q = search.trim().toLocaleLowerCase('tr-TR');
+    const matchSearch = !q || (
+      p.name.toLocaleLowerCase('tr-TR').includes(q) ||
+      (p.stokKodu && p.stokKodu.toLocaleLowerCase('tr-TR').includes(q)) ||
+      (p.barkod && p.barkod.toLocaleLowerCase('tr-TR').includes(q))
+    );
     const matchCat = effectiveCatId !== null
       ? [effectiveCatId, ...getAllDescendantIds(effectiveCatId)].some(id => p.categoryIds.includes(id))
       : true;
@@ -1443,7 +1515,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                   <div style={{ padding: '32px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>Bu markaya ait ürün bulunamadı.</div>
                 ) : viewMode === 'grid' ? (
                   <div className="product-grid">
-                    {applySorting(markaProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}
+                    {applySorting(markaProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}
                   </div>
                 ) : (
                   <div className="product-list-view">
@@ -1454,9 +1526,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                         <th style={{ textAlign: 'right' }}>Fiyat</th>
                         {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'center' }}>İndirim</th>}
                         {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'right' }}>Sana Özel Fiyat</th>}
-                        <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>
+                        {musteriGorunum.son_guncelleme && <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>}
                       </tr></thead>
-                      <tbody>{applySorting(markaProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}</tbody>
+                      <tbody>{applySorting(markaProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}</tbody>
                     </table>
                   </div>
                 )}
@@ -1949,7 +2021,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', background: '#f1f5f9', padding: '4px 10px', borderRadius: '10px', marginLeft: 'auto' }}>{filteredProducts.length} Ürün</span>
           </h2>
           {viewMode === 'grid'
-            ? <div className="product-grid">{applySorting(visibleProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}</div>
+            ? <div className="product-grid">{applySorting(visibleProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}</div>
             : (
               <div className="product-list-view">
                 <table className="excel-table" style={{ tableLayout: 'fixed', width: '100%' }}>
@@ -1959,9 +2031,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     <th style={{ textAlign: 'right' }}>Fiyat</th>
                     {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'center' }}>İndirim</th>}
                     {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'right' }}>Sana Özel Fiyat</th>}
-                    <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>
+                    {musteriGorunum.son_guncelleme && <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>}
                   </tr></thead>
-                  <tbody>{applySorting(visibleProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}</tbody>
+                  <tbody>{applySorting(visibleProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}</tbody>
                 </table>
               </div>
             )
@@ -1991,7 +2063,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', background: '#f1f5f9', padding: '4px 10px', borderRadius: '10px', marginLeft: 'auto' }}>{catProducts.length} Ürün</span>
             </h2>
             {viewMode === 'grid'
-              ? <div className="product-grid">{applySorting(catProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}</div>
+              ? <div className="product-grid">{applySorting(catProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}</div>
               : (
                 <div className="product-list-view">
                   <table className="excel-table" style={{ tableLayout: 'fixed', width: '100%' }}>
@@ -2001,9 +2073,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                       <th style={{ textAlign: 'right' }}>Fiyat</th>
                       {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'center' }}>İndirim</th>}
                       {(discount > 0 || Object.keys(ozelFiyatlar).length > 0) && <th style={{ textAlign: 'right' }}>Sana Özel Fiyat</th>}
-                      <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>
+                      {musteriGorunum.son_guncelleme && <th className="cp-date-col" style={{ textAlign: 'center', width: '140px' }}>Son Güncelleme</th>}
                     </tr></thead>
-                    <tbody>{applySorting(catProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} />)}</tbody>
+                    <tbody>{applySorting(catProducts).map(p => <ProductItem key={p.id} p={p} viewMode={viewMode} discount={discount} ozelFiyatlar={ozelFiyatlar[p.id] || null} hasFiyatTipi={!!customer.fiyatTanimlariId} categories={categories} markalar={markalar} iskontoSirasi={siteSettings?.iskonto_sirasi} siteSettings={siteSettings} musteriGorunum={musteriGorunum} />)}</tbody>
                   </table>
                 </div>
               )

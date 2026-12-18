@@ -16,6 +16,39 @@ const mapCustomerRow = (c) => ({
   fiyatTanimlariId: c.fiyat_tanimlari_id ? parseInt(c.fiyat_tanimlari_id) : null
 });
 
+const mapProductRow = (p) => ({
+  id: p.id,
+  name: p.urun_adi,
+  price: parseFloat(p.fiyat),
+  birimId: p.birim_id || null,
+  unit: p.birim_adi,
+  categoryIds: p.kategori_ids || [],
+  image: resolveGorselUrl(p.gorsel_yolu),
+  inStock: p.stok_durumu === 1 || p.stok_durumu === true,
+  updatedAt: p.guncelleme_tarihi,
+  lastInfoChange: p.bilgi_guncelleme_tarihi || null,
+  lastPriceChange: p.son_fiyat_degisimi || p.fiyat_guncelleme_tarihi || null,
+  createdAt: p.created_at || null,
+  para_birimi_id: p.para_birimi_id || 1,
+  pbKisaAd: p.pb_kisa_ad || 'TRY',
+  pbSembol: p.pb_sembol || '₺',
+  pbKur: parseFloat(p.pb_kur) || 1,
+  pbKurTuru: p.pb_kur_turu || null,
+  markaId: p.marka_id || null,
+  markaAd: p.marka_ad || null,
+  markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
+  kdvOrani: p.kdv_orani !== undefined ? p.kdv_orani : null,
+  kdvDahil: p.kdv_dahil !== undefined ? p.kdv_dahil : null,
+  stokKodu: p.stok_kodu || null,
+  barkod: p.barkod || null,
+  koliIciAdet: p.koli_ici_adet != null ? parseFloat(p.koli_ici_adet) : null,
+  adetGr: p.adet_gr != null ? parseFloat(p.adet_gr) : null,
+  stokMiktari: p.stok_miktari != null ? parseFloat(p.stok_miktari) : null,
+  aciklama: p.aciklama || null,
+  iskontoOrani: p.iskonto_orani != null ? String(p.iskonto_orani) : null,
+  iskontoTipi: p.iskonto_tipi || null
+});
+
 const DataContext = createContext(null);
 
 export function DataProvider({ children }) {
@@ -69,32 +102,7 @@ export function DataProvider({ children }) {
         }
 
         setCategories(Array.isArray(cats) ? cats.map(c => ({ id: c.id, name: c.kategori_adi, kategori_adi: c.kategori_adi, sira: c.sira || 0, parentId: c.ust_kategori_id, iskontoOrani: c.iskonto_orani != null ? String(c.iskonto_orani) : null, iskontoTipi: c.iskonto_tipi || null })) : []);
-        setProducts(Array.isArray(prods) ? prods.map(p => ({ 
-          id: p.id, 
-          name: p.urun_adi, 
-          price: parseFloat(p.fiyat), 
-          unit: p.birim_adi, 
-          categoryIds: p.kategori_ids || [], 
-          image: resolveGorselUrl(p.gorsel_yolu), 
-          inStock: p.stok_durumu === 1 || p.stok_durumu === true,
-          updatedAt: p.guncelleme_tarihi,
-          lastInfoChange: p.bilgi_guncelleme_tarihi || null,
-          lastPriceChange: p.son_fiyat_degisimi || null,
-          createdAt: p.created_at || null,
-          para_birimi_id: p.para_birimi_id || 1,
-          pbKisaAd: p.pb_kisa_ad || 'TRY',
-          pbSembol: p.pb_sembol || '₺',
-          pbKur: parseFloat(p.pb_kur) || 1,
-          pbKurTuru: p.pb_kur_turu || null,
-          markaId: p.marka_id || null,
-          markaAd: p.marka_ad || null,
-          markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
-          kdvOrani: p.kdv_orani !== undefined ? p.kdv_orani : null,
-          kdvDahil: p.kdv_dahil !== undefined ? p.kdv_dahil : null,
-          stokKodu: p.stok_kodu || null,
-          iskontoOrani: p.iskonto_orani != null ? String(p.iskonto_orani) : null,
-          iskontoTipi: p.iskonto_tipi || null
-        })) : []);
+        setProducts(Array.isArray(prods) ? prods.map(mapProductRow) : []);
         setUnits(Array.isArray(brm) ? brm.map(b => ({ id: b.id, name: b.birim_adi })) : []);
 
         // 🔍 DEBUG: API verilerini logla
@@ -155,30 +163,7 @@ export function DataProvider({ children }) {
       const res = await fetch(`${API_URL}/urunler`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const prods = await res.json();
-      setProducts(prods.map(p => ({
-        id: p.id,
-        name: p.urun_adi,
-        price: parseFloat(p.fiyat),
-        unit: p.birim_adi,
-        categoryIds: p.kategori_ids || [],
-        image: resolveGorselUrl(p.gorsel_yolu),
-        inStock: p.stok_durumu === 1 || p.stok_durumu === true,
-        updatedAt: p.guncelleme_tarihi,
-        lastInfoChange: p.bilgi_guncelleme_tarihi || null,
-        lastPriceChange: p.son_fiyat_degisimi || p.fiyat_guncelleme_tarihi || null,
-        createdAt: p.created_at || null,
-        para_birimi_id: p.para_birimi_id || 1,
-        pbKisaAd: p.pb_kisa_ad || 'TRY',
-        pbSembol: p.pb_sembol || '₺',
-        pbKur: parseFloat(p.pb_kur) || 1,
-        pbKurTuru: p.pb_kur_turu || null,
-        markaId: p.marka_id || null,
-        markaAd: p.marka_ad || null,
-        markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
-        kdvOrani: p.kdv_orani !== undefined ? p.kdv_orani : null,
-        kdvDahil: p.kdv_dahil !== undefined ? p.kdv_dahil : null,
-        stokKodu: p.stok_kodu || null
-      })))
+      setProducts(Array.isArray(prods) ? prods.map(mapProductRow) : []);
     } catch { /* sessizce hata yut, mevcut veri kalsin */ }
   };
 
@@ -483,6 +468,11 @@ export function DataProvider({ children }) {
         kdv_orani: product.kdv_orani !== undefined ? product.kdv_orani : null,
         kdv_dahil: product.kdv_dahil !== undefined ? product.kdv_dahil : null,
         stok_kodu: product.stok_kodu || null,
+        barkod: product.barkod || null,
+        koli_ici_adet: product.koli_ici_adet !== undefined && product.koli_ici_adet !== '' ? product.koli_ici_adet : null,
+        adet_gr: product.adet_gr !== undefined && product.adet_gr !== '' ? product.adet_gr : null,
+        stok_miktari: product.stok_miktari !== undefined && product.stok_miktari !== '' ? product.stok_miktari : null,
+        aciklama: product.aciklama || null,
         iskonto_orani: product.iskonto_orani !== undefined ? product.iskonto_orani : null,
         iskonto_tipi: product.iskonto_tipi || null
       };
@@ -495,11 +485,13 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const marka = markalar.find(m => m.id === (product.marka_id || null));
+      const unitObj = units.find(u => u.id === data.birim_id);
       setProducts(prev => [...prev, { 
         id: data.id, 
         name: data.urun_adi, 
         price: parseFloat(data.fiyat), 
-        unit: product.unit, 
+        birimId: data.birim_id || null,
+        unit: product.unit || unitObj?.name || 'Kg', 
         categoryIds: data.kategori_ids || [], 
         image: resolveGorselUrl(data.gorsel_yolu), 
         inStock: data.stok_durumu === 1 || data.stok_durumu === true || data.stok_durumu === 'true',
@@ -513,6 +505,11 @@ export function DataProvider({ children }) {
         kdvOrani: product.kdv_orani ?? null,
         kdvDahil: product.kdv_dahil ?? null,
         stokKodu: data.stok_kodu || null,
+        barkod: data.barkod || null,
+        koliIciAdet: data.koli_ici_adet != null ? parseFloat(data.koli_ici_adet) : null,
+        adetGr: data.adet_gr != null ? parseFloat(data.adet_gr) : null,
+        stokMiktari: data.stok_miktari != null ? parseFloat(data.stok_miktari) : null,
+        aciklama: data.aciklama || null,
         iskontoOrani: product.iskonto_orani ?? null,
         iskontoTipi: product.iskonto_tipi || null,
       }]);
@@ -533,6 +530,7 @@ export function DataProvider({ children }) {
       urun_adi: updates.name || current.name,
       fiyat: updates.price !== undefined ? updates.price : current.price,
       birim_id: updates.birim_id || current.birimId,
+      ...(updates.unit !== undefined && !updates.birim_id ? { birim_adi: updates.unit } : {}),
       gorsel_yolu: gorselYolu,
       stok_durumu: updates.inStock !== undefined ? updates.inStock : current.inStock,
       kategori_ids: updates.categoryIds || current.categoryIds,
@@ -541,16 +539,26 @@ export function DataProvider({ children }) {
       kdv_orani: updates.kdv_orani !== undefined ? updates.kdv_orani : current.kdvOrani,
       kdv_dahil: updates.kdv_dahil !== undefined ? updates.kdv_dahil : current.kdvDahil,
       stok_kodu: updates.stok_kodu !== undefined ? updates.stok_kodu : current.stokKodu,
+      barkod: updates.barkod !== undefined ? updates.barkod : current.barkod,
+      koli_ici_adet: updates.koli_ici_adet !== undefined ? updates.koli_ici_adet : current.koliIciAdet,
+      adet_gr: updates.adet_gr !== undefined ? updates.adet_gr : current.adetGr,
+      stok_miktari: updates.stok_miktari !== undefined ? updates.stok_miktari : current.stokMiktari,
+      aciklama: updates.aciklama !== undefined ? updates.aciklama : current.aciklama,
       iskonto_orani: updates.iskonto_orani !== undefined ? updates.iskonto_orani : current.iskontoOrani,
       iskonto_tipi: updates.iskonto_tipi !== undefined ? updates.iskonto_tipi : current.iskontoTipi
     };
     // Yerel durumu aninda guncelle (Sayfa yenilemeden tarihlerin degismesi icin)
     const now = new Date().toISOString();
-    const infoFields = ['name', 'unit', 'image', 'inStock', 'categoryIds'];
+    const infoFields = ['name', 'unit', 'birim_id', 'image', 'inStock', 'categoryIds', 'barkod', 'koli_ici_adet', 'adet_gr', 'stok_miktari', 'aciklama'];
     const isInfoUpdate = infoFields.some(f => updates[f] !== undefined);
     const isPriceUpdate = updates.price !== undefined;
     // snake_case → camelCase mapping (local state uses camelCase)
     const localMapped = {};
+    if (updates.birim_id !== undefined) {
+      localMapped.birimId = updates.birim_id;
+      const u = units.find(x => x.id === updates.birim_id);
+      if (u) localMapped.unit = u.name;
+    }
     if (updates.marka_id !== undefined) {
       localMapped.markaId = updates.marka_id;
       const marka = markalar.find(m => m.id === updates.marka_id);
@@ -560,6 +568,11 @@ export function DataProvider({ children }) {
     if (updates.kdv_orani !== undefined) localMapped.kdvOrani = updates.kdv_orani;
     if (updates.kdv_dahil !== undefined) localMapped.kdvDahil = updates.kdv_dahil;
     if (updates.stok_kodu !== undefined) localMapped.stokKodu = updates.stok_kodu;
+    if (updates.barkod !== undefined) localMapped.barkod = updates.barkod || null;
+    if (updates.koli_ici_adet !== undefined) localMapped.koliIciAdet = updates.koli_ici_adet != null && updates.koli_ici_adet !== '' ? parseFloat(updates.koli_ici_adet) : null;
+    if (updates.adet_gr !== undefined) localMapped.adetGr = updates.adet_gr != null && updates.adet_gr !== '' ? parseFloat(updates.adet_gr) : null;
+    if (updates.stok_miktari !== undefined) localMapped.stokMiktari = updates.stok_miktari != null && updates.stok_miktari !== '' ? parseFloat(updates.stok_miktari) : null;
+    if (updates.aciklama !== undefined) localMapped.aciklama = updates.aciklama || null;
     if (updates.iskonto_orani !== undefined) localMapped.iskontoOrani = updates.iskonto_orani;
     if (updates.iskonto_tipi !== undefined) localMapped.iskontoTipi = updates.iskonto_tipi;
     const resolvedImage = updates.imageFile instanceof File && gorselYolu
@@ -723,32 +736,7 @@ export function DataProvider({ children }) {
       try { localStorage.setItem('siteSettings', JSON.stringify(merged)); } catch {}
     }
     setCategories(Array.isArray(cats) ? cats.map(c => ({ id: c.id, name: c.kategori_adi, kategori_adi: c.kategori_adi, sira: c.sira || 0, parentId: c.ust_kategori_id, iskontoOrani: c.iskonto_orani != null ? String(c.iskonto_orani) : null, iskontoTipi: c.iskonto_tipi || null })) : []);
-    setProducts(Array.isArray(prods) ? prods.map(p => ({ 
-      id: p.id, 
-      name: p.urun_adi, 
-      price: parseFloat(p.fiyat), 
-      unit: p.birim_adi, 
-      categoryIds: p.kategori_ids || [], 
-      image: resolveGorselUrl(p.gorsel_yolu), 
-      inStock: p.stok_durumu === 1 || p.stok_durumu === true,
-      updatedAt: p.guncelleme_tarihi,
-      lastInfoChange: p.bilgi_guncelleme_tarihi || null,
-      lastPriceChange: p.son_fiyat_degisimi || null,
-      createdAt: p.created_at || null,
-      para_birimi_id: p.para_birimi_id || 1,
-      pbKisaAd: p.pb_kisa_ad || 'TRY',
-      pbSembol: p.pb_sembol || '₺',
-      pbKur: parseFloat(p.pb_kur) || 1,
-      pbKurTuru: p.pb_kur_turu || null,
-      markaId: p.marka_id || null,
-      markaAd: p.marka_ad || null,
-      markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
-      kdvOrani: p.kdv_orani !== undefined ? p.kdv_orani : null,
-      kdvDahil: p.kdv_dahil !== undefined ? p.kdv_dahil : null,
-      stokKodu: p.stok_kodu || null,
-      iskontoOrani: p.iskonto_orani != null ? String(p.iskonto_orani) : null,
-      iskontoTipi: p.iskonto_tipi || null
-    })) : []);
+    setProducts(Array.isArray(prods) ? prods.map(mapProductRow) : []);
     setUnits(Array.isArray(brm) ? brm.map(b => ({ id: b.id, name: b.birim_adi })) : []);
     console.log('✅ fetchData wrapper tamamlandı');
   };

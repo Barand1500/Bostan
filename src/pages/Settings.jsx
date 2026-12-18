@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import PageHeader from '../components/PageHeader';
 import SectionHelpButton from '../components/SectionHelpButton';
+import { DEFAULT_MUSTERI_GORUNUM, MUSTERI_GORUNUM_FIELDS, parseMusteriGorunum } from '../utils/musteriGorunum';
 import '../styles/ExcelTable.css';
 
 const KUR_TURU_LABEL = {
@@ -47,6 +48,38 @@ export default function Settings() {
   const iskontoDragItem = useRef(null);
   const iskontoDragOver = useRef(null);
   const [iskontoDragIdx, setIskontoDragIdx] = useState(null);
+
+  // ── Müşteri Ekranı Görünüm Ayarları ───────────────────────────────────
+  const [musteriGorunum, setMusteriGorunum] = useState(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari));
+  const [musteriGorunumDirty, setMusteriGorunumDirty] = useState(false);
+  const [musteriGorunumSaving, setMusteriGorunumSaving] = useState(false);
+  const [musteriGorunumMsg, setMusteriGorunumMsg] = useState(null);
+
+  useEffect(() => {
+    if (siteSettings?.musteri_gorunum_ayarlari) {
+      setMusteriGorunum(parseMusteriGorunum(siteSettings.musteri_gorunum_ayarlari));
+      setMusteriGorunumDirty(false);
+    }
+  }, [siteSettings?.musteri_gorunum_ayarlari]);
+
+  const toggleMusteriGorunum = (key) => {
+    setMusteriGorunum(prev => ({ ...prev, [key]: !prev[key] }));
+    setMusteriGorunumDirty(true);
+    setMusteriGorunumMsg(null);
+  };
+
+  const handleMusteriGorunumKaydet = async () => {
+    setMusteriGorunumSaving(true);
+    setMusteriGorunumMsg(null);
+    const result = await updateSiteSettings({ musteri_gorunum_ayarlari: JSON.stringify(musteriGorunum) });
+    if (result.success) {
+      setMusteriGorunumMsg({ ok: true, text: 'Müşteri ekranı görünüm ayarları kaydedildi.' });
+      setMusteriGorunumDirty(false);
+    } else {
+      setMusteriGorunumMsg({ ok: false, text: result.error || 'Ayarlar kaydedilemedi.' });
+    }
+    setMusteriGorunumSaving(false);
+  };
 
   useEffect(() => {
     if (siteSettings?.iskonto_sirasi) setIskontoSirasi(parseIskontoSirasi(siteSettings.iskonto_sirasi));
@@ -1397,6 +1430,105 @@ export default function Settings() {
       </div>
 
       </div>{/* /flex row */}
+
+      {/* MÜŞTERİ EKRANI GÖRÜNÜM AYARLARI KARTI */}
+      <div className="card" style={{ marginTop: '0', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #f1f5f9', paddingBottom: '14px', marginBottom: '18px' }}>
+          <div>
+            <h2 className="toolbar-title">👁️ Müşteri Ekranı Görünüm Ayarları</h2>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>Müşteri portalında ürün kartlarında ve liste görünümünde hangi alanların gösterileceğini seçin.</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const allOn = {};
+                MUSTERI_GORUNUM_FIELDS.forEach(f => { allOn[f.key] = true; });
+                setMusteriGorunum(allOn);
+                setMusteriGorunumDirty(true);
+                setMusteriGorunumMsg(null);
+              }}
+              style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#475569', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}
+            >
+              ✓ Tümünü Aç
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMusteriGorunum({ ...DEFAULT_MUSTERI_GORUNUM });
+                setMusteriGorunumDirty(true);
+                setMusteriGorunumMsg(null);
+              }}
+              style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#475569', fontWeight: '700', fontSize: '12px', cursor: 'pointer' }}
+            >
+              🔄 Varsayılana Dön
+            </button>
+            <SectionHelpButton title="Müşteri Ekranı Görünüm Ayarları" content={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px', color: '#475569', lineHeight: '1.6' }}>
+                <div>Müşterilerin ürün kartlarında ve liste görünümünde görebileceği ek alanları buradan açıp kapatabilirsiniz.</div>
+                <div>Değişiklikler <strong>Kaydet</strong> butonuna bastığınız anda müşteri portalında aktif olur. İsim, fiyat, birim ve görsel her zaman görünür.</div>
+              </div>
+            } />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px', marginBottom: '16px' }}>
+          {MUSTERI_GORUNUM_FIELDS.map(field => {
+            const active = !!musteriGorunum[field.key];
+            return (
+              <label
+                key={field.key}
+                onClick={() => toggleMusteriGorunum(field.key)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px',
+                  borderRadius: '12px', cursor: 'pointer', userSelect: 'none', transition: 'all 0.15s',
+                  border: `1.5px solid ${active ? 'rgba(0,184,148,0.45)' : '#e2e8f0'}`,
+                  background: active ? '#f0fdf4' : '#f8fafc',
+                }}
+              >
+                <span style={{ fontSize: '20px', flexShrink: 0 }}>{field.icon}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: '700', fontSize: '13px', color: '#0f172a' }}>{field.label}</div>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>{field.desc}</div>
+                </div>
+                <div style={{
+                  width: '40px', height: '22px', borderRadius: '999px', padding: '2px', flexShrink: 0,
+                  background: active ? 'var(--primary)' : '#cbd5e1', transition: 'background 0.15s',
+                  display: 'flex', alignItems: 'center', justifyContent: active ? 'flex-end' : 'flex-start'
+                }}>
+                  <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+                </div>
+              </label>
+            );
+          })}
+        </div>
+
+        {musteriGorunumMsg && (
+          <div style={{
+            padding: '10px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: '600', marginBottom: '12px',
+            background: musteriGorunumMsg.ok ? '#f0fdf4' : '#fef2f2',
+            color: musteriGorunumMsg.ok ? '#15803d' : '#dc2626',
+            border: `1px solid ${musteriGorunumMsg.ok ? '#86efac' : '#fca5a5'}`
+          }}>
+            {musteriGorunumMsg.ok ? '✅ ' : '❌ '}{musteriGorunumMsg.text}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleMusteriGorunumKaydet}
+            disabled={musteriGorunumSaving}
+            style={{ minWidth: '180px', opacity: musteriGorunumSaving ? 0.7 : 1 }}
+          >
+            {musteriGorunumSaving ? '⏳ Kaydediliyor...' : '💾 Görünüm Ayarlarını Kaydet'}
+          </button>
+          {musteriGorunumDirty && (
+            <span style={{ fontSize: '12px', color: '#d97706', fontWeight: '700' }}>● Kaydedilmemiş değişiklikler var</span>
+          )}
+        </div>
+      </div>
 
       {/* PARA BİRİMİ YÖNETİMİ KARTI */}
       <div className="card" style={{ marginTop: '0' }}>
