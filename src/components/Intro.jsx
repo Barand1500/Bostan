@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { getCachedTheme } from '../utils/logoTheme';
+import { markIntroEnd } from '../utils/introClock';
 import ScoreRings from './ScoreRings';
 import './Intro.css';
 
@@ -28,6 +29,7 @@ const SHOULD_SHOW = (() => {
   } catch { /* gizli sekme vb.: yine de göster */ }
   return true;
 })();
+if (SHOULD_SHOW) markIntroEnd(HOLD_MS + OUT_MS);
 
 const initials = (name) => (name || 'B').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
 
@@ -60,6 +62,7 @@ export default function Intro() {
 
   const skip = () => {
     if (phase !== 'in') return;
+    markIntroEnd(SKIP_MS);
     setSkipped(true);
     setPhase('out');
   };
@@ -67,7 +70,7 @@ export default function Intro() {
   // Klavyeden de geçilebilsin
   useEffect(() => {
     if (phase !== 'in') return;
-    const onKey = () => { setSkipped(true); setPhase('out'); };
+    const onKey = () => { markIntroEnd(SKIP_MS); setSkipped(true); setPhase('out'); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [phase]);

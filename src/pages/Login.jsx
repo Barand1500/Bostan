@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useData } from '../context/DataContext';
 import { getCachedTheme, resolveLogoTheme } from '../utils/logoTheme';
 import DotField from '../components/DotField';
 import ScoreRings from '../components/ScoreRings';
+import { introTimeLeft } from '../utils/introClock';
 import '../styles/Login.css';
 
 const API_URL = "/api"; // Production: Aynı domain üzerinden
@@ -170,6 +171,7 @@ function CardDeck({ cards }) {
   const [dragX, setDragX] = useState(null);
   const drag = useRef(null);
   const [reduce] = useState(prefersReducedMotion);
+  const [lead, setLead] = useState(introTimeLeft); // açılış animasyonu sürüyorsa ilk geçişi ertele
 
   const next = (dir = 'l', byUser = true) => {
     setLeaving({ i: active, dir });
@@ -201,9 +203,10 @@ function CardDeck({ cards }) {
       setEntering(null);
       setActive((active + 1) % n);
       setManual(false);
-    }, manual ? DECK_IDLE_MS : DECK_MS);
+      setLead(0);
+    }, (manual ? DECK_IDLE_MS : DECK_MS) + lead);
     return () => clearTimeout(t);
-  }, [active, paused, reduce, n, manual, dragX]);
+  }, [active, paused, reduce, n, manual, dragX, lead]);
 
   // Fırlatılan kart animasyon bitince destenin arkasına geçer
   useEffect(() => {
@@ -280,6 +283,87 @@ function CardDeck({ cards }) {
   );
 }
 
+/* ---------- Mobil başlık: canlı halkalar ----------
+ * Telefonda kart destesi yerine büyük halkalar. Her bilgi halkaların farklı bir hâlidir:
+ * kaydırınca/dokununca yaylar yeni değerlerine akar, boncuklar yay boyunca kayar,
+ * ortadaki daire ve alttaki yazı da değişir. Kendiliğinden de döner.
+ */
+const HERO_SWIPE_PX = 40;
+
+function MobileHero({ items, logo, siteName }) {
+  const n = items.length;
+  const [idx, setIdx] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [manual, setManual] = useState(false);
+  const [reduce] = useState(prefersReducedMotion);
+  const [lead, setLead] = useState(introTimeLeft); // açılış animasyonu sürüyorsa ilk geçişi ertele
+  const start = useRef(null);
+
+  useEffect(() => {
+    if (reduce) return;
+    const t = setTimeout(() => { setDir(1); setIdx(x => (x + 1) % n); setManual(false); setLead(0); }, (manual ? DECK_IDLE_MS : DECK_MS) + lead);
+    return () => clearTimeout(t);
+  }, [idx, manual, reduce, n, lead]);
+
+  const go = (to, d) => { setDir(d); setIdx(((to % n) + n) % n); setManual(true); };
+
+  const onPointerDown = (e) => {
+    if (e.target.closest('button')) return; // noktalar kendi tıklamasını yapar
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const onPointerUp = (e) => {
+    const s = start.current;
+    start.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (Math.abs(dx) > HERO_SWIPE_PX && Math.abs(dx) > Math.abs(dy)) go(idx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) go(idx + 1, 1); // dokunma
+  };
+
+  const item = items[idx];
+  return (
+    <header className="lx-hero" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { start.current = null; }}>
+      <div className="lx-hero-top">
+        <span className="lx-hero-brand"><LogoBadge logo={logo} name={siteName} size={34} /><b>{siteName}</b></span>
+        <span className="lx-hero-live"><i className="lx-pulse" />Canlı</span>
+      </div>
+
+      <ScoreRings className="lx-hero-rings" size={184} values={item.values} animate morph delay={250}>
+        <span key={idx} className="lx-hero-core">{item.core}</span>
+      </ScoreRings>
+
+      <div key={idx} className={`lx-hero-cap ${dir > 0 ? 'from-r' : 'from-l'}`} aria-live="polite">
+        <span className="lx-hero-kicker">{item.kicker}</span>
+        <strong className="lx-hero-title">{item.title}</strong>
+      </div>
+
+      <div className="lx-deck-dots lx-hero-dots">
+        {items.map((_, k) => (
+          <button key={k} type="button" className={k === idx ? 'is-on' : ''} onClick={() => go(k, k > idx ? 1 : -1)} aria-label={`${k + 1}. bilgi`} aria-current={k === idx} />
+        ))}
+      </div>
+    </header>
+  );
+}
+
+function buildHeroItems({ today, core }) {
+  return [
+    { values: [0.42, 0.62, 0.48], kicker: `Bugün · ${today}`, title: 'Fiyat listeniz güncel', core: <><b>{core.value}</b><small>{core.label}</small></> },
+    { values: [0.26, 0.86, 0.22], kicker: 'Az önce', title: 'Domates fiyatı düştü', core: <><Icon name="trend" size={26} /><small>FİYAT</small></> },
+    { values: [0.62, 0.36, 0.92], kicker: 'Size özel', title: 'Hesabınıza tanımlı fiyatlar', core: <><Icon name="tag" size={24} /><small>ÖZEL</small></> },
+    { values: [0.9, 0.72, 0.3], kicker: 'Canlı', title: 'Stok durumu anlık', core: <><Icon name="box" size={24} /><small>STOK</small></> },
+  ];
+}
+
+// Ekran genişliği mobil mi (değişince yeniden çizer)
+const MOBILE_Q = '(max-width: 860px)';
+const subscribeMobile = (cb) => {
+  const m = window.matchMedia(MOBILE_Q);
+  m.addEventListener('change', cb);
+  return () => m.removeEventListener('change', cb);
+};
+const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_Q).matches, () => false);
+
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 861px)').matches;
 
 export default function Login({ onLogin }) {
@@ -333,11 +417,15 @@ export default function Login({ onLogin }) {
 
   const fmt = (n) => n.toLocaleString('tr-TR');
 
-  // Soldaki kartlar: bugünün tarihi ve halkaların ortasında gerçek ürün sayısı (yoksa 7/24)
-  const deck = useMemo(() => buildDeck({
-    today: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }),
-    core: stats.urun > 0 ? { value: stats.urun.toLocaleString('tr-TR'), label: 'ÜRÜN' } : { value: '7/24', label: 'AÇIK' },
-  }), [stats.urun]);
+  // Canlı kartlar (masaüstü) ve halka başlığı (mobil): bugünün tarihi, ortada gerçek ürün sayısı (yoksa 7/24)
+  const isMobile = useIsMobile();
+  const { deck, heroItems } = useMemo(() => {
+    const info = {
+      today: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }),
+      core: stats.urun > 0 ? { value: stats.urun.toLocaleString('tr-TR'), label: 'ÜRÜN' } : { value: '7/24', label: 'AÇIK' },
+    };
+    return { deck: buildDeck(info), heroItems: buildHeroItems(info) };
+  }, [stats.urun]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -463,6 +551,9 @@ export default function Login({ onLogin }) {
     <div className="lx-root" style={theme.vars}>
       {/* Fareye tepki veren nokta zemini */}
       <DotField accent={theme.vars['--lx-accent']} base="196,200,207" />
+
+      {/* Mobil: canlı halka başlığı */}
+      {isMobile && <MobileHero items={heroItems} logo={logo} siteName={siteName} />}
 
       <div className="lx-shell">
         {/* Tek kart: giriş formu + canlı kartlar (referanstaki widget dili) */}
@@ -651,9 +742,11 @@ export default function Login({ onLogin }) {
           )}
           </div>
 
-          <aside className="lx-visual">
-            <CardDeck cards={deck} />
-          </aside>
+          {!isMobile && (
+            <aside className="lx-visual">
+              <CardDeck cards={deck} />
+            </aside>
+          )}
         </div>
 
         <div className="lx-foot">

@@ -17,10 +17,16 @@
 
 /* Halkanın tamamı: çok soluk iz */
 .sr-track { stroke: var(--sr-track); stroke-width: 18; }
-/* Renkli yayın etrafındaki koyu kontur (referanstaki ayrım çizgisi) */
+/* Renkli yayın etrafındaki kontur, zemin renginde (referanstaki ayrım çizgisi) */
 .sr-gap { stroke: var(--sr-bg); stroke-width: 23; stroke-linecap: round; }
 .sr-arc { stroke: currentColor; stroke-width: 16; stroke-linecap: round; }
 .sr-ring .sr-dot { fill: rgb(255 255 255 / .42); transform-box: fill-box; transform-origin: center; }
+.sr-dot-rot { transform-box: view-box; transform-origin: 100px 100px; }
+
+/* Değer değişince yaylar uzar/kısalır, boncuklar yay boyunca kayar */
+.sr-root.is-morph .sr-arc,
+.sr-root.is-morph .sr-gap { transition: stroke-dasharray .9s cubic-bezier(.3, .7, .2, 1) calc(var(--i) * 70ms); }
+.sr-root.is-morph .sr-dot-rot { transition: transform .9s cubic-bezier(.3, .7, .2, 1) calc(var(--i) * 70ms); }
 
 .sr-core {
   fill: #fff;
