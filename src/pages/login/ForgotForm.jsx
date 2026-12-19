@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from 'react';
+import { API_URL } from './helpers';
+import { IcoAlert, IcoArrow, IcoBack, IcoCheck, IcoMail } from './icons';
+
+/* Şifremi unuttum: e-posta → 6 haneli kod → yeni şifre. Müşteri hesabı bulunamazsa personel hesabı denenir. */
+
+const CODE_LEN = 6;
+const CODE_TTL = 5 * 60; // sn — arka uç kodu 5 dk geçerli tutuyor
+const RESEND_WAIT = 60;
+
+function useCountdown() {
+  const [end, setEnd] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!end) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [end]);
+  const left = end ? Math.max(0, Math.ceil((end - now) / 1000)) : 0;
+  return [left, (sec) => { setNow(Date.now()); setEnd(Date.now() + sec * 1000); }];
+}
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+const sendErrorText = (status) => ({
+  404: 'Bu e-posta adresiyle kayıtlı bir hesap bulamadık.',
+  429: 'Bugünlük e-posta gönderim sınırına ulaşıldı. Lütfen yarın tekrar deneyin.',
+  503: 'E-posta servisi şu an çalışmıyor. Lütfen yöneticinizle iletişime geçin.',
+}[status] || 'Kod gönderilemedi. Biraz sonra tekrar deneyin.');
+
+function CodeBoxes({ value, onChange, disabled }) {
+  const refs = useRef([]);
+  const chars = Array.from({ length: CODE_LEN }, (_, i) => value[i] || '');
+  const setAt = (i, ch) => {
+    const arr = chars.slice();
+    arr[i] = ch;
+    onChange(arr.join('').slice(0, CODE_LEN));
+  };
+  const onInput = (i, e) => {
+    const digits = e.target.value.replace(/\D/g, '');
+    if (!digits) { setAt(i, ''); return; }
+    if (digits.length > 1) { // yapıştırma / otomatik doldurma
+      const merged = (chars.slice(0, i).join('') + digits).slice(0, CODE_LEN);
+      onChange(merged);
+      refs.current[Math.min(merged.length, CODE_LEN - 1)]?.focus();
+      return;
+    }
+    setAt(i, digits);
+    if (i < CODE_LEN - 1) refs.current[i + 1]?.focus();
+  };
+  const onKey = (i, e) => {
+    if (e.key === 'Backspace' && !chars[i] && i > 0) { refs.current[i - 1]?.focus(); setAt(i - 1, ''); e.preventDefault(); }
+    if (e.key === 'ArrowLeft' && i > 0) refs.current[i - 1]?.focus();
+    if (e.key === 'ArrowRight' && i < CODE_LEN - 1) refs.current[i + 1]?.focus();
+  };
+  return (
+    <div className="lg-code" role="group" aria-label="6 haneli doğrulama kodu">
+      {chars.map((c, i) => (
+        <input
+          key={i}
+          ref={(el) => { refs.current[i] = el; }}
+          value={c}
+          onChange={(e) => onInput(i, e)}
+          onKeyDown={(e) => onKey(i, e)}
+          onFocus={(e) => e.target.select()}
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          maxLength={CODE_LEN}
+          disabled={disabled}
+          aria-label={`${i + 1}. hane`}
+          autoFocus={i === 0}
+        />
+      ))}
+    </div>
+  );
+}
+
+export default function ForgotForm({ initialEmail, onBack, onDone }) {
+  const [step, setStep] = useState('email'); // email → code → pass → done
+  const [email, setEmail] = useState(initialEmail);
+  const [kind, setKind] = useState('customer'); // müşteri mi personel mi
+  const [code, setCode] = useState('');
+  const [pass, setPass] = useState('');
+  const [pass2, setPass2] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [ttl, startTtl] = useCountdown();
+  const [wait, startWait] = useCountdown();
+
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  const sendCode = async () => {
+    setError('');
+    const mail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { setError('Geçerli bir e-posta adresi yazın.'); return; }
+    setBusy(true);
+    try {
+      // Önce müşteri hesabı, bulunamazsa personel hesabı
+      let res = await post(`${API_URL}/send-reset-code`, { email: mail });
+      let k = 'customer';
+      if (res.status === 404) { res = await post(`${API_URL}/personeller-reset/send-code`, { email: mail }); k = 'staff'; }
+      if (!res.ok) { setError(sendErrorText(res.status)); return; }
+      setKind(k);
+      setCode('');
+      setStep('code');
+      startTtl(CODE_TTL);
+      startWait(RESEND_WAIT);
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    setError('');
+    if (code.length !== CODE_LEN) { setError('Kodun 6 hanesini de girin.'); return; }
+    if (ttl === 0) { setError('Kodun süresi doldu. Yeni kod isteyin.'); return; }
+    if (kind === 'staff') { setStep('pass'); return; } // personel kodu son adımda doğrulanır
+    setBusy(true);
+    try {
+      const res = await post(`${API_URL}/verify-reset-code`, { email: email.trim(), code });
+      if (res.ok) setStep('pass');
+      else setError('Kod hatalı ya da süresi dolmuş.');
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePass = async () => {
+    setError('');
+    if (pass.length < 6) { setError('Yeni şifre en az 6 karakter olmalı.'); return; }
+    if (pass !== pass2) { setError('İki şifre birbiriyle aynı değil.'); return; }
+    setBusy(true);
+    try {
+      const url = kind === 'staff' ? `${API_URL}/personeller-reset/reset-password` : `${API_URL}/reset-password`;
+      const res = await post(url, { email: email.trim(), code, newPassword: pass });
+      if (res.ok) { setStep('done'); return; }
+      if (res.status === 400) { setStep('code'); setError('Kod hatalı ya da süresi dolmuş. Kontrol edip tekrar deneyin.'); return; }
+      setError('Şifre güncellenemedi. Biraz sonra tekrar deneyin.');
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (busy) return;
+    if (step === 'email') sendCode();
+    else if (step === 'code') verify();
+    else if (step === 'pass') savePass();
+    else onDone(email.trim());
+  };
+
+  const stepNo = { email: 1, code: 2, pass: 3, done: 3 }[step];
+
+  return (
+    <form className="lg-form lg-forgot lg-swap" onSubmit={submit} noValidate>
+      <div className="lg-card-top">
+        <button type="button" className="lg-back" onClick={onBack}><IcoBack size={15} /> Girişe dön</button>
+        <span className="lg-stepno" aria-label={`Adım ${stepNo} / 3`}>0{stepNo}<i>/03</i></span>
+      </div>
+
+      {step === 'email' && (
+        <div className="lg-step" key="email">
+          <h1 className="lg-h">Şifrenizi mi <em>unuttunuz?</em></h1>
+          <p className="lg-p">Hesabınızdaki e-posta adresini yazın, size 6 haneli bir kod gönderelim.</p>
+          <label className="lg-field">
+            <span className="lg-label"><b>E-posta adresiniz</b></span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus />
+            <i className="lg-underline" />
+          </label>
+        </div>
+      )}
+
+      {step === 'code' && (
+        <div className="lg-step" key="code">
+          <h1 className="lg-h">Kodu <em>yazın.</em></h1>
+          <p className="lg-p lg-sent"><IcoMail size={15} /> <span><b>{email.trim()}</b> adresine gönderdik.</span></p>
+          <CodeBoxes value={code} onChange={setCode} disabled={busy} />
+          <div className="lg-code-meta">
+            <span className={ttl < 60 ? 'is-low' : ''}>{ttl > 0 ? `Kod ${mmss(ttl)} geçerli` : 'Kodun süresi doldu'}</span>
+            <button type="button" className="lg-inline" disabled={wait > 0 || busy} onClick={sendCode}>
+              {wait > 0 ? `Tekrar gönder (${mmss(wait)})` : 'Kodu tekrar gönder'}
+            </button>
+          </div>
+          <button type="button" className="lg-inline lg-change" onClick={() => { setStep('email'); setError(''); }}>E-postayı değiştir</button>
+        </div>
+      )}
+
+      {step === 'pass' && (
+        <div className="lg-step" key="pass">
+          <h1 className="lg-h">Yeni şifrenizi <em>belirleyin.</em></h1>
+          <label className="lg-field">
+            <span className="lg-label"><b>Yeni şifre</b><button type="button" className="lg-toggle" onClick={() => setShow((v) => !v)}>{show ? 'gizle' : 'göster'}</button></span>
+            <input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" autoFocus />
+            <i className="lg-underline" />
+          </label>
+          <label className="lg-field">
+            <span className="lg-label"><b>Yeni şifre (tekrar)</b></span>
+            <input type={show ? 'text' : 'password'} value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" />
+            <i className="lg-underline" />
+          </label>
+          <ul className="lg-rules">
+            <li className={pass.length >= 6 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> En az 6 karakter</li>
+            <li className={pass && pass === pass2 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> İki şifre aynı</li>
+          </ul>
+        </div>
+      )}
+
+      {step === 'done' && (
+        <div className="lg-step lg-done" key="done">
+          <span className="lg-done-badge"><IcoCheck size={30} stroke={3} /></span>
+          <h1 className="lg-h">Şifreniz <em>yenilendi.</em></h1>
+          <p className="lg-p">Artık yeni şifrenizle giriş yapabilirsiniz.</p>
+        </div>
+      )}
+
+      {error && <p className="lg-error" role="alert"><IcoAlert size={17} /> {error}</p>}
+
+      <button className="lg-btn" type="submit" disabled={busy}>
+        <span>{busy ? 'Bir saniye…' : { email: 'Kod gönder', code: 'Doğrula', pass: 'Şifremi yenile', done: 'Giriş yap' }[step]}</span>
+        <i className="lg-btn-arrow"><IcoArrow size={20} stroke={2.4} /></i>
+      </button>
+    </form>
+  );
+}

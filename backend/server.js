@@ -390,8 +390,11 @@ app.get('/api/ayarlar', (req, res) => {
 
 // Çift yanıt gönderme ve çökme hatası düzeltildi (Promise.all yapısına geçildi)
 app.put('/api/ayarlar', async (req, res) => {
-  const { site_adi, logo, favicon, gorsel_kayit_tipi, iskonto_sirasi, varsayilan_urun_resmi, varsayilan_gorsel_tipi, varsayilan_gorsel_url, musteri_gorunum_ayarlari, stok_yok_goster, stok_yok_tipi, stok_yok_mesaj, stok_yok_gorsel, stok_yok_konum, stok_yok_metin_kalin, stok_yok_gorsel_boyut, stok_yok_metin_arkaplan, stok_yok_metin_renk } = req.body;
+  const { site_adi, logo, favicon, gorsel_kayit_tipi, iskonto_sirasi, varsayilan_urun_resmi, varsayilan_gorsel_tipi, varsayilan_gorsel_url, musteri_gorunum_ayarlari, stok_yok_goster, stok_yok_tipi, stok_yok_mesaj, stok_yok_gorsel, stok_yok_konum, stok_yok_metin_kalin, stok_yok_gorsel_boyut, stok_yok_metin_arkaplan, stok_yok_metin_renk, siparis_eposta, siparis_whatsapp, siparis_notu } = req.body;
   const updates = [];
+  if (siparis_eposta !== undefined) updates.push(['siparis_eposta', String(siparis_eposta).trim()]);
+  if (siparis_whatsapp !== undefined) updates.push(['siparis_whatsapp', String(siparis_whatsapp).trim()]);
+  if (siparis_notu !== undefined) updates.push(['siparis_notu', String(siparis_notu).slice(0, 300)]);
   if (site_adi !== undefined) updates.push(['site_adi', site_adi]);
   if (logo !== undefined) updates.push(['logo', logo]);
   if (favicon !== undefined) updates.push(['favicon', favicon]);
@@ -424,6 +427,146 @@ app.put('/api/ayarlar', async (req, res) => {
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// ===================== SİPARİŞ (müşteri sepeti) =====================
+// Müşteri sepetini "Siparişi yolla" ile yöneticinin ayarladığı e-postaya (Resend) ya da
+// WhatsApp numarasına (müşterinin WhatsApp'ında hazır mesaj) gönderir. Her sipariş kayıt altına alınır.
+db.query(`CREATE TABLE IF NOT EXISTS siparisler (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  musteri_id INT NOT NULL,
+  kanal ENUM('eposta','whatsapp') NOT NULL,
+  toplam_tl DECIMAL(14,2) NOT NULL DEFAULT 0,
+  kazanc_tl DECIMAL(14,2) NOT NULL DEFAULT 0,
+  kalemler LONGTEXT NOT NULL,
+  notlar VARCHAR(1000) NULL,
+  olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (musteri_id)
+)`, (err) => { if (err) console.warn('siparisler tablo oluşturma hatası:', err.message); });
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tl = (n) => Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const miktarYaz = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+
+function siparisMailHtml({ no, siteAdi, musteri, kalemler, toplam, kazanc, notlar }) {
+  const satirlar = kalemler.map(k => `
+    <tr>
+      <td style="padding:12px 0;border-bottom:1px dashed #e3d5bb">
+        <div style="font-weight:700;color:#2b2118;font-size:15px">${esc(k.ad)}</div>
+        <div style="color:#8a7a62;font-size:12px">${k.stokKodu ? esc(k.stokKodu) + ' · ' : ''}${tl(k.birimFiyat)} ${esc(k.sembol)} / ${esc(k.birim)}${k.kazanc > 0 ? ' · <span style="color:#3f7a34">size özel</span>' : ''}</div>
+      </td>
+      <td style="padding:12px 8px;border-bottom:1px dashed #e3d5bb;text-align:center;white-space:nowrap;font-weight:700;color:#2b2118">${miktarYaz(k.miktar)} ${esc(k.birim)}</td>
+      <td style="padding:12px 0;border-bottom:1px dashed #e3d5bb;text-align:right;white-space:nowrap">
+        <div style="font-weight:800;color:#2b2118">${tl(k.tutar)} ${esc(k.sembol)}</div>
+        ${k.kazanc > 0 ? `<div style="color:#b3a284;font-size:12px;text-decoration:line-through">${tl(k.listeTutar)} ${esc(k.sembol)}</div>` : ''}
+      </td>
+    </tr>`).join('');
+  return `<!doctype html><html><body style="margin:0;background:#efe6d6;padding:24px 12px;font-family:Segoe UI,Arial,sans-serif">
+  <div style="max-width:600px;margin:auto;background:#fffdf8;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(60,35,10,.15)">
+    <div style="background:#c9a678;padding:26px 28px">
+      <div style="font-size:13px;letter-spacing:3px;color:#5a4529;font-weight:700">${esc(siteAdi).toUpperCase()} · YENİ SİPARİŞ</div>
+      <div style="font-size:30px;font-weight:800;color:#2b2118;margin-top:6px">#${no}</div>
+      <div style="color:#4c3a22;font-size:14px;margin-top:4px">${new Date().toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' })}</div>
+    </div>
+    <div style="padding:22px 28px 6px">
+      <div style="background:#f6f0e4;border-radius:12px;padding:14px 16px;font-size:14px;color:#2b2118;line-height:1.6">
+        <b style="font-size:16px">${esc(musteri.ad)}</b><br>
+        ${musteri.telefon ? '📞 ' + esc(musteri.telefon) + '<br>' : ''}${musteri.eposta ? '✉️ ' + esc(musteri.eposta) + '<br>' : ''}${musteri.adres ? '📍 ' + esc(musteri.adres) : ''}
+      </div>
+      <table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">${satirlar}</table>
+      <table style="width:100%;margin:16px 0 8px;font-size:15px">
+        ${kazanc > 0 ? `<tr><td style="color:#3f7a34;padding:3px 0">Size özel indirim</td><td style="text-align:right;color:#3f7a34;font-weight:700">−${tl(kazanc)} ₺</td></tr>` : ''}
+        <tr><td style="font-size:18px;font-weight:800;color:#2b2118;padding-top:6px">Toplam</td><td style="text-align:right;font-size:22px;font-weight:800;color:#c8372b;padding-top:6px">${tl(toplam)} ₺</td></tr>
+      </table>
+      ${notlar ? `<div style="margin:14px 0;padding:12px 14px;border-left:4px solid #c8372b;background:#fbf3e6;border-radius:8px;color:#2b2118"><b>Sipariş notu:</b><br>${esc(notlar).replace(/\n/g, '<br>')}</div>` : ''}
+    </div>
+    <div style="padding:14px 28px 24px;color:#8a7a62;font-size:12px">Bu e-postayı yanıtlayarak doğrudan müşteriye yazabilirsiniz. Tutarlar müşterinin sipariş anında gördüğü fiyatlardır; döviz kalemleri TL karşılığıyla toplanmıştır.</div>
+  </div></body></html>`;
+}
+
+// Yönetici ekranı için: e-posta servisi çalışıyor mu?
+app.get('/api/siparis/durum', (req, res) => {
+  res.json({ eposta_servisi: !!resend });
+});
+
+app.post('/api/siparis', async (req, res) => {
+  try {
+    const { musteriId, kanal, kalemler, notlar } = req.body || {};
+    if (!['eposta', 'whatsapp'].includes(kanal)) return res.status(400).json({ error: 'Geçersiz gönderim kanalı.' });
+    if (!Array.isArray(kalemler) || kalemler.length === 0) return res.status(400).json({ error: 'Sepet boş.' });
+    if (kalemler.length > 500) return res.status(400).json({ error: 'Sepette çok fazla kalem var.' });
+
+    const [mRows] = await db.promise().query('SELECT id, ad_soyad, telefon, eposta, adres FROM musteriler WHERE id = ?', [musteriId]);
+    if (mRows.length === 0) return res.status(404).json({ error: 'Müşteri bulunamadı.' });
+    const m = mRows[0];
+
+    // Ürün adları ve stok kodları veritabanından
+    const ids = [...new Set(kalemler.map(k => Number(k.urunId)).filter(Boolean))];
+    const [uRows] = ids.length ? await db.promise().query('SELECT id, urun_adi, stok_kodu FROM urunler WHERE id IN (?)', [ids]) : [[]];
+    const urunMap = new Map(uRows.map(u => [u.id, u]));
+
+    const temiz = [];
+    for (const k of kalemler) {
+      const u = urunMap.get(Number(k.urunId));
+      const miktar = Number(k.miktar);
+      const birimFiyat = Number(k.birimFiyat);
+      const listeFiyat = Math.max(Number(k.listeFiyat) || birimFiyat, birimFiyat);
+      const kur = Number(k.kur) > 0 ? Number(k.kur) : 1;
+      if (!u || !(miktar > 0) || miktar > 1e6 || !(birimFiyat >= 0)) continue;
+      temiz.push({
+        urunId: u.id, ad: u.urun_adi, stokKodu: u.stok_kodu || '', birim: String(k.birim || 'adet').slice(0, 30),
+        sembol: String(k.sembol || '₺').slice(0, 6), kur, miktar, birimFiyat, listeFiyat,
+        tutar: miktar * birimFiyat, listeTutar: miktar * listeFiyat, kazanc: miktar * (listeFiyat - birimFiyat),
+      });
+    }
+    if (temiz.length === 0) return res.status(400).json({ error: 'Sepetteki ürünler bulunamadı.' });
+
+    const toplam = temiz.reduce((s, k) => s + k.tutar * k.kur, 0);
+    const kazanc = temiz.reduce((s, k) => s + k.kazanc * k.kur, 0);
+    const not = notlar ? String(notlar).slice(0, 1000) : null;
+
+    const [ayar] = await db.promise().query("SELECT `key`, `value` FROM site_settings WHERE `key` IN ('site_adi','siparis_eposta','siparis_whatsapp')");
+    const a = Object.fromEntries(ayar.map(r => [r.key, r.value]));
+    if (kanal === 'eposta' && !a.siparis_eposta) return res.status(400).json({ error: 'Sipariş e-postası ayarlanmamış.' });
+    if (kanal === 'whatsapp' && !a.siparis_whatsapp) return res.status(400).json({ error: 'Sipariş WhatsApp numarası ayarlanmamış.' });
+
+    let mailHtml = null;
+    if (kanal === 'eposta') {
+      if (!resend) return res.status(503).json({ error: 'E-posta servisi şu an çalışmıyor.' });
+      if (!checkDailyLimit().allowed) return res.status(429).json({ error: 'Bugünlük e-posta gönderim sınırına ulaşıldı.' });
+    }
+
+    const [ins] = await db.promise().query(
+      'INSERT INTO siparisler (musteri_id, kanal, toplam_tl, kazanc_tl, kalemler, notlar) VALUES (?, ?, ?, ?, ?, ?)',
+      [m.id, kanal, toplam.toFixed(2), kazanc.toFixed(2), JSON.stringify(temiz), not]
+    );
+    const no = String(ins.insertId).padStart(6, '0');
+
+    if (kanal === 'eposta') {
+      const alicilar = a.siparis_eposta.split(/[,;\s]+/).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+      mailHtml = siparisMailHtml({ no, siteAdi: a.site_adi || 'Bostan', musteri: { ad: m.ad_soyad, telefon: m.telefon, eposta: m.eposta, adres: m.adres }, kalemler: temiz, toplam, kazanc, notlar: not });
+      try {
+        await resend.emails.send({
+          from: process.env.MAIL_FROM || 'Bostan Manav <onboarding@resend.dev>',
+          to: alicilar,
+          ...(m.eposta ? { reply_to: m.eposta } : {}),
+          subject: `🧺 Yeni sipariş #${no} — ${m.ad_soyad} · ${tl(toplam)} ₺`,
+          html: mailHtml,
+        });
+        dailyEmailCount.count++;
+        saveEmailCount(dailyEmailCount);
+      } catch (e) {
+        console.error('[SİPARİŞ] e-posta gönderilemedi:', e.message);
+        await db.promise().query('DELETE FROM siparisler WHERE id = ?', [ins.insertId]);
+        return res.status(502).json({ error: 'Sipariş e-postası gönderilemedi. Lütfen tekrar deneyin.' });
+      }
+    }
+
+    res.json({ success: true, no, toplam: Number(toplam.toFixed(2)), kazanc: Number(kazanc.toFixed(2)) });
+  } catch (err) {
+    console.error('[SİPARİŞ] hata:', err.message);
+    res.status(500).json({ error: 'Sipariş alınamadı.' });
   }
 });
 

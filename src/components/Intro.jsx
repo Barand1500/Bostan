@@ -1,25 +1,26 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { markIntroEnd } from '../utils/introClock';
+import Seal from './Seal';
 import './Intro.css';
 
 /**
- * Siteye ilk girişte kısa açılış animasyonu (Tasarım 2.0, "Kese Kağıdı" dili).
- * Kraft kâğıt üzerine yuvarlak bir mühür basılır, çevresindeki yazı döner; sonra kâğıt perde gibi yukarı kalkar.
+ * Siteye ilk girişte kısa açılış animasyonu ("Gazete Baskısı" dili).
+ * Vurgu renginde tam ekran perde: mühür belirir, işletme adı harf harf yükselir; sonra perde yukarı kalkıp giriş ekranını açar.
  * - Toplam ~2,5 sn; tıklayınca, dokununca veya herhangi bir tuşa basınca hemen geçilir.
  * - Her tarayıcı oturumunda (sekme) bir kez gösterilir; sayfa yenilenince tekrar çıkmaz.
  * - "Hareketi azalt" ayarı açık olanlara hiç gösterilmez.
  * Gösterilirken <html data-intro> işaretlenir; giriş ekranı kendi animasyonlarını bu bitince oynatır.
  */
 const SEEN_KEY = 'bx-intro-seen';
-const HOLD_MS = 1900; // halkalar çizilip logo göründükten sonra bekleme
-const OUT_MS = 650;   // normal çıkış
-const SKIP_MS = 320;  // tıklayınca hızlı çıkış
+const HOLD_MS = 1900; // her şey yerine oturduktan sonra bekleme
+const OUT_MS = 750;   // normal çıkış
+const SKIP_MS = 340;  // tıklayınca hızlı çıkış
 
 // Sayfa yüklenirken bir kez karar verilir (React StrictMode çift çağrısından etkilenmesin diye modül düzeyinde)
 const SHOULD_SHOW = (() => {
   if (typeof window === 'undefined') return false;
-  if (window.location.pathname === '/erisim-yok' || window.location.pathname === '/tasarim') return false;
+  if (window.location.pathname === '/erisim-yok') return false;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   try {
     if (sessionStorage.getItem(SEEN_KEY)) return false;
@@ -29,7 +30,11 @@ const SHOULD_SHOW = (() => {
 })();
 if (SHOULD_SHOW) markIntroEnd(HOLD_MS + OUT_MS);
 
-const initials = (name) => (name || 'B').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
+// Yazı boyutu: en uzun kelime ekrana sığacak kadar; telefonda kelimeler alt alta dizilir
+const nameSize = (words) => {
+  const longest = Math.max(...words.map((w) => w.length), 4);
+  return `min(calc((100vw - 56px) / ${(longest * 0.62).toFixed(2)}), 180px, 24vh)`;
+};
 
 export default function Intro() {
   const { siteSettings } = useData();
@@ -49,7 +54,7 @@ export default function Intro() {
   }, [phase]);
 
   useEffect(() => {
-    if (phase === 'done') return;
+    if (phase === 'done') return undefined;
     const t = setTimeout(
       () => setPhase(phase === 'in' ? 'out' : 'done'),
       phase === 'in' ? HOLD_MS : (skipped ? SKIP_MS : OUT_MS),
@@ -66,7 +71,7 @@ export default function Intro() {
 
   // Klavyeden de geçilebilsin
   useEffect(() => {
-    if (phase !== 'in') return;
+    if (phase !== 'in') return undefined;
     const onKey = () => { markIntroEnd(SKIP_MS); setSkipped(true); setPhase('out'); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -74,6 +79,8 @@ export default function Intro() {
 
   if (phase === 'done') return null;
 
+  const words = siteName.split(/\s+/);
+  let n = 0; // harfin genel sırası (gecikme için)
   return (
     <div
       className={`bx-intro is-${phase}${skipped ? ' is-skip' : ''}`}
@@ -81,21 +88,19 @@ export default function Intro() {
       role="presentation"
     >
       <div className="bx-intro-stage">
-        <div className="bx-intro-seal">
-          <svg className="bx-intro-ring" viewBox="0 0 200 200" aria-hidden="true">
-            <defs><path id="bx-intro-circle" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" /></defs>
-            <text textLength="486" lengthAdjust="spacing"><textPath href="#bx-intro-circle" textLength="486" lengthAdjust="spacing">TAZE · GÜNLÜK · FİYAT · TAZE · GÜNLÜK · FİYAT ·</textPath></text>
-          </svg>
-          <div className="bx-intro-core">
-            {logo
-              ? <img className="bx-intro-logo" src={logo} alt="" />
-              : <span className="bx-intro-mono">{initials(siteName)}</span>}
-          </div>
+        <Seal className="bx-intro-seal" logo={logo} name={siteName} size={116} />
+        <div className="bx-intro-name" style={{ fontSize: nameSize(words) }} aria-label={siteName}>
+          {words.map((word, w) => (
+            <span className="bx-intro-word" key={w} aria-hidden="true">
+              {[...word].map((ch) => <span className="bx-intro-ch" style={{ '--i': n++ }} key={n}>{ch}</span>)}
+            </span>
+          ))}
         </div>
-        <div className="bx-intro-name">{siteName}</div>
-        <div className="bx-intro-tag">Taze fiyatlar, tek dokunuşta.</div>
       </div>
-      <span className="bx-intro-hint">{hint}</span>
+      <span className="bx-intro-foot">
+        <span>Günlük fiyat listesi</span>
+        <span className="bx-intro-hint">{hint}</span>
+      </span>
     </div>
   );
 }

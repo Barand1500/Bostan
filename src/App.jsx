@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getSections } from './utils/helpRegistry';
-import Login from './pages/Login';
+import Login from './pages/login/Login';
 import Products from './pages/Products';
 import Customers from './pages/Customers';
 import Users from './pages/Users';
@@ -47,15 +47,6 @@ export default function App() {
   const [page, setPage] = useState('products');
   const [showF1Help, setShowF1Help] = useState(false);
   const [f1Sections, setF1Sections] = useState([]);
-
-  // 🔍 DEBUG: Session durumunu logla
-  useEffect(() => {
-    console.log('🔍 App.jsx Session Durumu:');
-    console.log('  - Loading:', loading);
-    console.log('  - Session:', session);
-    console.log('  - Role:', session?.role);
-    console.log('  - User:', session?.user?.name || session?.customer?.name);
-  }, [session, loading]);
 
   // F1 → tüm bölümlerin yardımını toplu göster
   useEffect(() => {
@@ -108,40 +99,25 @@ export default function App() {
   if (currentPath === '/erisim-yok') {
     return <ErisimYok />;
   }
-
   if (loading) {
-    const cachedSettings = (() => { try { const s = localStorage.getItem('siteSettings'); return s ? JSON.parse(s) : null; } catch { return null; } })();
-    const hasCache = cachedSettings && cachedSettings.site_adi;
+    // Veri gelene kadar, önbellekteki logo ve işletme adıyla sakin bir bekleme ekranı
+    const cached = siteSettings?.site_adi ? siteSettings : null;
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--bg-app)', flexDirection: 'column', gap: '16px' }}>
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        {hasCache ? (
-          <>
-            {cachedSettings.logo
-              ? <img src={cachedSettings.logo} alt={cachedSettings.site_adi} style={{ width: '80px', height: '80px', objectFit: 'contain' }} />
-              : <div style={{ fontSize: '56px' }}>🍉</div>}
-            <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)' }}>{cachedSettings.site_adi}</div>
-          </>
-        ) : null}
-        <div style={{
-          width: '48px', height: '48px',
-          border: '4px solid var(--border)',
-          borderTop: '4px solid var(--primary, #00b894)',
-          borderRadius: '50%',
-          animation: 'spin 0.8s linear infinite'
-        }} />
+      <div className="bx-boot">
+        {cached?.logo && <img src={cached.logo} alt="" />}
+        {cached && <b>{cached.site_adi}</b>}
+        <div className="bx-boot-dots" aria-label="Yükleniyor"><i /><i /><i /></div>
       </div>
     );
   }
 
   const errorToast = apiError ? (
-    <div style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 9999, background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '12px', padding: '14px 18px', maxWidth: '420px', boxShadow: '0 10px 25px rgba(0,0,0,0.15)', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-      <span style={{ fontSize: '20px' }}>⚠️</span>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, color: '#991b1b', fontSize: '14px' }}>Bağlantı Hatası</div>
-        <div style={{ color: '#b91c1c', fontSize: '13px', marginTop: '2px' }}>{apiError}</div>
+    <div className="bx-toast" role="alert">
+      <div>
+        <strong>Bağlantı hatası</strong>
+        <span>{apiError}</span>
       </div>
-      <button onClick={clearApiError} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#991b1b', fontSize: '20px', lineHeight: 1, padding: '0' }}>×</button>
+      <button onClick={clearApiError} aria-label="Kapat">×</button>
     </div>
   ) : null;
 
@@ -156,13 +132,10 @@ export default function App() {
 
   // CUSTOMER VIEW
   if (session.role === 'customer') {
-    console.log('📱 CustomerPortal render ediliyor...');
     return (
       <LicenseGate session={session} onLogout={handleLogout} onUnlocked={fetchData}>
         {errorToast}
-        <div className="main-content" style={{ marginLeft: 0, padding: '0 20px 20px' }}>
-          <CustomerPortal customer={session} onLogout={handleLogout} onSessionUpdate={setSession} />
-        </div>
+        <CustomerPortal customer={session} onLogout={handleLogout} onSessionUpdate={setSession} />
       </LicenseGate>
     );
   }

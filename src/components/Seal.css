@@ -1,0 +1,45 @@
+/* Mühür: vurgu renginde disk, çevresinde dönen mürekkep yazısı, ortada beyaz logo diski */
+.bx-seal {
+  position: relative;
+  width: var(--seal, 140px);
+  height: var(--seal, 140px);
+  flex: none;
+  border-radius: 50%;
+  background: var(--bx-accent);
+  color: var(--bx-ink);
+  box-shadow: 0 0 0 1.5px var(--bx-ink), 0 14px 30px -12px rgb(14 15 12 / .45);
+}
+.bx-seal-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: bx-seal-spin 26s linear infinite;
+}
+.bx-seal-ring text {
+  fill: currentColor;
+  font-family: var(--bx-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.bx-seal-core {
+  position: absolute;
+  inset: 25%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--bx-ink);
+}
+.bx-seal-core img { width: 74%; height: 74%; object-fit: contain; }
+.bx-seal-core span {
+  font-family: var(--bx-display);
+  font-size: calc(var(--seal, 140px) * .2);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  color: var(--bx-ink);
+}
+@keyframes bx-seal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bx-seal-ring { animation: none; } }

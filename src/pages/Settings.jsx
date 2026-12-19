@@ -65,6 +65,35 @@ export default function Settings({ session } = {}) {
     }
   }, [siteSettings?.musteri_gorunum_ayarlari]);
 
+  // --- Sipariş ayarları (müşteri sepeti "Siparişi yolla") ---
+  const [siparisEposta, setSiparisEposta] = useState(siteSettings?.siparis_eposta || '');
+  const [siparisWhatsapp, setSiparisWhatsapp] = useState(siteSettings?.siparis_whatsapp || '');
+  const [siparisNotu, setSiparisNotu] = useState(siteSettings?.siparis_notu || '');
+  const [siparisSaving, setSiparisSaving] = useState(false);
+  const [siparisMsg, setSiparisMsg] = useState(null);
+  const [mailServisi, setMailServisi] = useState(null);
+  useEffect(() => {
+    fetch('/api/siparis/durum').then(r => r.json()).then(d => setMailServisi(!!d.eposta_servisi)).catch(() => setMailServisi(null));
+  }, []);
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- sunucudan gelen ayarlarla formu eşitle */
+    if (siteSettings?.siparis_eposta !== undefined) setSiparisEposta(siteSettings.siparis_eposta || '');
+    if (siteSettings?.siparis_whatsapp !== undefined) setSiparisWhatsapp(siteSettings.siparis_whatsapp || '');
+    if (siteSettings?.siparis_notu !== undefined) setSiparisNotu(siteSettings.siparis_notu || '');
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [siteSettings?.siparis_eposta, siteSettings?.siparis_whatsapp, siteSettings?.siparis_notu]);
+  const handleSiparisKaydet = async () => {
+    setSiparisMsg(null);
+    const mails = siparisEposta.split(/[,;\s]+/).filter(Boolean);
+    if (mails.some(m => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m))) { setSiparisMsg({ ok: false, text: 'E-posta adreslerinden biri geçersiz.' }); return; }
+    const wa = siparisWhatsapp.replace(/\D/g, '');
+    if (siparisWhatsapp.trim() && wa.length < 10) { setSiparisMsg({ ok: false, text: 'WhatsApp numarası en az 10 haneli olmalı (örn. 0532 123 45 67).' }); return; }
+    setSiparisSaving(true);
+    const result = await updateSiteSettings({ siparis_eposta: mails.join(', '), siparis_whatsapp: siparisWhatsapp.trim(), siparis_notu: siparisNotu.trim() });
+    setSiparisSaving(false);
+    setSiparisMsg(result.success ? { ok: true, text: 'Sipariş ayarları kaydedildi. Müşteriler sepetten bu kanallarla sipariş yollayabilir.' } : { ok: false, text: result.error || 'Kaydedilemedi.' });
+  };
+
   const toggleMusteriGorunum = (key) => {
     setMusteriGorunum(prev => ({ ...prev, [key]: !prev[key] }));
     setMusteriGorunumDirty(true);
@@ -1573,6 +1602,51 @@ export default function Settings({ session } = {}) {
             <span style={{ fontSize: '12px', color: '#d97706', fontWeight: '700' }}>● Kaydedilmemiş değişiklikler var</span>
           )}
         </div>
+      </div>
+
+      {/* SİPARİŞ AYARLARI KARTI */}
+      <div className="card" style={{ marginTop: '0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #f1f5f9', paddingBottom: '14px', marginBottom: '18px' }}>
+          <h2 className="toolbar-title">🧺 Sipariş Ayarları</h2>
+          <SectionHelpButton title="Sipariş Ayarları" content={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px', color: '#475569', lineHeight: '1.6' }}>
+              <div>Müşteriler ürünleri sepete ekleyip <strong>Siparişi yolla</strong> düğmesiyle size gönderir. Burada doldurduğunuz kanallar müşteriye seçenek olarak sunulur.</div>
+              <div><strong>E-posta:</strong> Sipariş, tablo halinde doğrudan bu adres(ler)e gelir. Birden fazla adresi virgülle ayırabilirsiniz. E-postayı yanıtlarsanız müşteriye gider.</div>
+              <div><strong>WhatsApp:</strong> Müşterinin WhatsApp'ında sipariş listesi bu numaraya hazır mesaj olarak açılır; müşteri Gönder'e basar.</div>
+              <div>Her sipariş numaralanır ve kayıt altına alınır.</div>
+            </div>
+          } />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px', marginBottom: '14px' }}>
+          <div>
+            <label style={{ display: 'block', fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '6px' }}>✉️ Sipariş e-postası</label>
+            <input style={inputStyle} value={siparisEposta} onChange={e => { setSiparisEposta(e.target.value); setSiparisMsg(null); }} placeholder="siparis@firma.com, patron@firma.com" />
+            <div style={{ fontSize: '12px', marginTop: '6px', color: mailServisi === false ? '#d97706' : '#64748b', fontWeight: mailServisi === false ? 700 : 400 }}>
+              {mailServisi === false ? '⚠️ Sunucuda e-posta servisi (RESEND_API_KEY) kapalı; e-posta seçeneği çalışmaz.' : mailServisi ? '✅ E-posta servisi çalışıyor.' : 'Siparişler bu adrese tablo halinde gelir.'}
+            </div>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '6px' }}>💬 WhatsApp numarası</label>
+            <input style={inputStyle} value={siparisWhatsapp} onChange={e => { setSiparisWhatsapp(e.target.value); setSiparisMsg(null); }} placeholder="0532 123 45 67" inputMode="tel" />
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>Boş bırakırsanız WhatsApp seçeneği müşteriye gösterilmez.</div>
+          </div>
+        </div>
+        <div style={{ marginBottom: '14px' }}>
+          <label style={{ display: 'block', fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '6px' }}>📝 Sepette müşteriye gösterilecek not <span style={{ fontWeight: 400, color: '#94a3b8' }}>(isteğe bağlı)</span></label>
+          <input style={inputStyle} value={siparisNotu} onChange={e => { setSiparisNotu(e.target.value); setSiparisMsg(null); }} maxLength={300} placeholder="Örn. Saat 16:00'ya kadar verilen siparişler aynı gün yola çıkar." />
+        </div>
+        {siparisMsg && (
+          <div style={{
+            padding: '10px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: '600', marginBottom: '12px',
+            background: siparisMsg.ok ? '#f0fdf4' : '#fef2f2', color: siparisMsg.ok ? '#15803d' : '#dc2626',
+            border: `1px solid ${siparisMsg.ok ? '#86efac' : '#fca5a5'}`
+          }}>
+            {siparisMsg.ok ? '✅ ' : '❌ '}{siparisMsg.text}
+          </div>
+        )}
+        <button type="button" className="btn-primary" onClick={handleSiparisKaydet} disabled={siparisSaving} style={{ minWidth: '180px', opacity: siparisSaving ? 0.7 : 1 }}>
+          {siparisSaving ? '⏳ Kaydediliyor...' : '💾 Sipariş Ayarlarını Kaydet'}
+        </button>
       </div>
 
       {/* PARA BİRİMİ YÖNETİMİ KARTI */}
