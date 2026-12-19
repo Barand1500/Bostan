@@ -1,13 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useData } from '../context/DataContext';
-import { getCachedTheme } from '../utils/logoTheme';
 import { markIntroEnd } from '../utils/introClock';
-import ScoreRings from './ScoreRings';
 import './Intro.css';
 
 /**
- * Siteye ilk girişte kısa açılış animasyonu (Tasarım 2.0).
- * Halkalar çizilerek gelir, ortadaki beyaz çekirdekte logo belirir, sonra içine doğru açılır.
+ * Siteye ilk girişte kısa açılış animasyonu (Tasarım 2.0, "Kese Kağıdı" dili).
+ * Kraft kâğıt üzerine yuvarlak bir mühür basılır, çevresindeki yazı döner; sonra kâğıt perde gibi yukarı kalkar.
  * - Toplam ~2,5 sn; tıklayınca, dokununca veya herhangi bir tuşa basınca hemen geçilir.
  * - Her tarayıcı oturumunda (sekme) bir kez gösterilir; sayfa yenilenince tekrar çıkmaz.
  * - "Hareketi azalt" ayarı açık olanlara hiç gösterilmez.
@@ -21,7 +19,7 @@ const SKIP_MS = 320;  // tıklayınca hızlı çıkış
 // Sayfa yüklenirken bir kez karar verilir (React StrictMode çift çağrısından etkilenmesin diye modül düzeyinde)
 const SHOULD_SHOW = (() => {
   if (typeof window === 'undefined') return false;
-  if (window.location.pathname === '/erisim-yok') return false;
+  if (window.location.pathname === '/erisim-yok' || window.location.pathname === '/tasarim') return false;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   try {
     if (sessionStorage.getItem(SEEN_KEY)) return false;
@@ -40,7 +38,6 @@ export default function Intro() {
 
   const siteName = siteSettings?.site_adi || 'Bostan';
   const logo = siteSettings?.logo || '';
-  const theme = useMemo(() => getCachedTheme(logo), [logo]);
   const [hint] = useState(() => (window.matchMedia('(pointer: fine)').matches ? 'Geçmek için tıklayın' : 'Geçmek için dokunun'));
 
   // Giriş ekranının animasyonlarını açılış bitene kadar beklet
@@ -80,16 +77,21 @@ export default function Intro() {
   return (
     <div
       className={`bx-intro is-${phase}${skipped ? ' is-skip' : ''}`}
-      style={theme.vars}
       onPointerDown={skip}
       role="presentation"
     >
       <div className="bx-intro-stage">
-        <ScoreRings size="min(60vw, 260px)" animate delay={150} className="bx-intro-rings">
-          {logo
-            ? <img className="bx-intro-logo" src={logo} alt="" />
-            : <span className="bx-intro-mono">{initials(siteName)}</span>}
-        </ScoreRings>
+        <div className="bx-intro-seal">
+          <svg className="bx-intro-ring" viewBox="0 0 200 200" aria-hidden="true">
+            <defs><path id="bx-intro-circle" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" /></defs>
+            <text textLength="486" lengthAdjust="spacing"><textPath href="#bx-intro-circle" textLength="486" lengthAdjust="spacing">TAZE · GÜNLÜK · FİYAT · TAZE · GÜNLÜK · FİYAT ·</textPath></text>
+          </svg>
+          <div className="bx-intro-core">
+            {logo
+              ? <img className="bx-intro-logo" src={logo} alt="" />
+              : <span className="bx-intro-mono">{initials(siteName)}</span>}
+          </div>
+        </div>
         <div className="bx-intro-name">{siteName}</div>
         <div className="bx-intro-tag">Taze fiyatlar, tek dokunuşta.</div>
       </div>

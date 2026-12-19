@@ -1,452 +1,418 @@
-import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
-import { getCachedTheme, resolveLogoTheme } from '../utils/logoTheme';
-import DotField from '../components/DotField';
-import ScoreRings from '../components/ScoreRings';
-import { introTimeLeft } from '../utils/introClock';
 import '../styles/Login.css';
 
-const API_URL = "/api"; // Production: Aynı domain üzerinden
-
-/* ---------- Küçük SVG ikon seti (emoji yerine, her ekranda aynı görünür) ---------- */
-const Icon = ({ name, size = 20 }) => {
-  const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
-  switch (name) {
-    case 'user': return <svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></svg>;
-    case 'lock': return <svg {...p}><rect x="4" y="10.5" width="16" height="10.5" rx="3" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>;
-    case 'mail': return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>;
-    case 'phone': return <svg {...p}><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" /></svg>;
-    case 'building': return <svg {...p}><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" /><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4" /></svg>;
-    case 'id': return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="9" cy="11" r="2" /><path d="M6.5 16c.6-1.3 1.5-2 2.5-2s1.9.7 2.5 2M14 10h4M14 13.5h3" /></svg>;
-    case 'eye': return <svg {...p}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
-    case 'eye-off': return <svg {...p}><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.1 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
-    case 'arrow': return <svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
-    case 'back': return <svg {...p}><path d="M19 12H5M11 18l-6-6 6-6" /></svg>;
-    case 'caps': return <svg {...p}><path d="M12 4 4 12h4v4h8v-4h4z" /><path d="M8 20h8" /></svg>;
-    case 'alert': return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16h.01" /></svg>;
-    case 'check': return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16 9.5" /></svg>;
-    case 'leaf': return <svg {...p}><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15" /><path d="M5 19c3-4 6-7 10-9" /></svg>;
-    case 'drop': return <svg {...p}><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11Z" /></svg>;
-    case 'grain': return <svg {...p}><path d="M12 21V8M12 8c0-2.5 1.5-4.5 4-5 0 2.5-1.5 4.5-4 5ZM12 8c0-2.5-1.5-4.5-4-5 0 2.5 1.5 4.5 4 5ZM12 14c0-2.5 1.5-4.5 4-5 0 2.5-1.5 4.5-4 5ZM12 14c0-2.5-1.5-4.5-4-5 0 2.5 1.5 4.5 4 5Z" /></svg>;
-    case 'list': return <svg {...p}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></svg>;
-    case 'trend': return <svg {...p}><path d="m3 7 6 6 4-4 8 8" /><path d="M21 11v6h-6" /></svg>;
-    case 'tag': return <svg {...p}><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>;
-    case 'box': return <svg {...p}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="m3 7.5 9 4.5 9-4.5M12 12v9" /></svg>;
-    case 'key': return <svg {...p}><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l3 3M15 8l2 2" /></svg>;
-    default: return null;
-  }
-};
-
-/* ---------- Yazılan giriş bilgisini tanır (sadece gösterim, gönderilen veri değişmez) ---------- */
-function detectIdentity(value) {
-  const t = value.trim();
-  if (!t) return null;
-  if (t.includes('@')) return { icon: 'mail', label: 'E-posta', who: 'Müşteri' };
-  const compact = t.replace(/[\s().-]/g, '');
-  if (/^\+?\d+$/.test(compact)) {
-    const d = compact.replace(/^\+/, '');
-    if (d.startsWith('0') || d.startsWith('90') || (d.length === 10 && d.startsWith('5'))) return { icon: 'phone', label: 'Telefon', who: 'Müşteri' };
-    if (d.length === 11) return { icon: 'id', label: 'T.C. Kimlik', who: 'Müşteri' };
-    if (d.length === 10) return { icon: 'building', label: 'VKN', who: 'Müşteri' };
-    return { icon: 'id', label: 'Numara', who: 'Müşteri' };
-  }
-  return { icon: 'user', label: 'Kullanıcı adı', who: 'Personel' };
-}
-
-// "bugün 14:20", "dün 09:05", "12 Mart"
-function formatUpdated(date) {
-  if (!date) return null;
-  const d = new Date(date);
-  if (isNaN(d)) return null;
-  const now = new Date();
-  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-  const dayDiff = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
-  if (dayDiff === 0) return `bugün ${time}`;
-  if (dayDiff === 1) return `dün ${time}`;
-  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
-}
-
-const initials = (name) => (name || 'B').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
-
-/* Logo rozeti: beyaz daire içinde logo; logo yoksa site adının baş harfleri */
-function LogoBadge({ logo, name, size = 44 }) {
-  return (
-    <span className="lx-badge" style={{ width: size, height: size }}>
-      {logo
-        ? <img src={logo} alt={name} />
-        : <span className="lx-badge-mono" style={{ fontSize: size * 0.42 }}>{initials(name)}</span>}
-    </span>
-  );
-}
-
-/* ---------- Kart destesi (widget dili): kartlar sırayla öne gelir, öndeki savrulup arkaya geçer ---------- */
-const ACC = 'var(--lx-accent)';
-const BLUE = 'var(--lx-ring-2)';
-const PINK = 'var(--lx-ring-3)';
-
-const Skel = ({ w }) => <i className="lx-skel" style={w ? { width: w } : undefined} />;
-const Head = ({ title, meta }) => <div className="lx-w-head"><h3 className="lx-w-title">{title}</h3>{meta}</div>;
-const Live = ({ text }) => <span className="lx-w-live"><i className="lx-pulse" />{text}</span>;
-// Parlayan ikon + büyük değer + soluk açıklama (referanstaki "7h 24m / Sleep time" satırı)
-const Stat = ({ icon, color, value, label }) => (
-  <div className="lx-w-stat" style={{ '--c': color }}>
-    <span className="lx-w-ico"><Icon name={icon} size={24} /></span>
-    <span className="lx-w-txt"><b>{value}</b><em>{label}</em></span>
-  </div>
-);
-
-function buildDeck({ today, core }) {
-  return [
-    // 1) Günün özeti
-    <>
-      <Head title={<>Bugün · {today}</>} />
-      <Stat icon="leaf" color={ACC} value={<>Güncel <small>canlı</small></>} label="Fiyat listesi" />
-      <Stat icon="tag" color={PINK} value="Size özel" label="Fiyatlarınız" />
-      <ScoreRings className="lx-w-rings" size={330}>
-        <span className={`lx-w-score${String(core.value).length > 5 ? ' is-long' : ''}`}><b>{core.value}</b><small>{core.label}</small></span>
-      </ScoreRings>
-    </>,
-    // 2) Fiyat güncellendi
-    <>
-      <Head title="Fiyat güncellendi" meta={<span className="lx-w-meta">az önce</span>} />
-      <Stat
-        icon="leaf"
-        color={ACC}
-        value={<>Domates <small>↓ düştü</small></>}
-        label={<span className="lx-w-compare"><s><Skel w="34px" /> ₺</s><Icon name="arrow" size={14} /><span><Skel w="34px" /> ₺</span></span>}
-      />
-      <svg className="lx-w-spark" viewBox="0 0 300 60" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="lx-spark-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="currentColor" stopOpacity=".3" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d="M0 10 L50 14 L100 8 L150 26 L200 30 L250 44 L300 48 L300 60 L0 60Z" fill="url(#lx-spark-fill)" />
-        <polyline points="0,10 50,14 100,8 150,26 200,30 250,44 300,48" fill="none" stroke="currentColor" strokeWidth="3" pathLength="100" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </>,
-    // 3) Size özel fiyat
-    <>
-      <Head title="Size özel fiyat" meta={<span className="lx-w-pill">Size özel</span>} />
-      <Stat icon="list" color={BLUE} value={<span className="lx-w-strike"><Skel w="64px" /> ₺</span>} label="Liste fiyatı" />
-      <Stat icon="check" color={ACC} value={<span className="lx-w-you"><Skel w="64px" /> ₺</span>} label="Sizin fiyatınız" />
-    </>,
-    // 4) Stok durumu
-    <>
-      <Head title="Stok durumu" meta={<Live text="Canlı" />} />
-      {[
-        { icon: 'drop', name: 'Ayran', color: BLUE, ok: true },
-        { icon: 'leaf', name: 'Domates', color: ACC, ok: true },
-        { icon: 'grain', name: 'Pirinç', color: PINK, ok: false },
-      ].map(r => (
-        <div key={r.name} className="lx-w-row" style={{ '--c': r.color }}>
-          <span className="lx-w-ico lx-w-ico--sm"><Icon name={r.icon} size={18} /></span>
-          <span className="lx-w-name">{r.name}</span>
-          <span className={`lx-w-stock${r.ok ? '' : ' is-none'}`}>{r.ok ? 'Stokta' : 'Tükendi'}</span>
-        </div>
-      ))}
-    </>,
-  ];
-}
-
-const DECK_MS = 4200;       // otomatik geçiş aralığı
-const DECK_IDLE_MS = 9000;  // kullanıcı elle değiştirdikten sonra otomatik geçişten önce bekleme
-const SWIPE_PX = 80;        // bu kadar sürüklenince kart fırlatılır
-const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 /*
- * Kart destesi. Kartlar kendiliğinden döner; kullanıcı da değiştirebilir:
- *  - öndeki kartı sürükle/kaydır → o yöne fırlar, sıradaki gelir (az çekilirse yerine oturur)
- *  - karta tıkla/dokun → sıradaki
- *  - alttaki oklar ve noktalar, klavyede ← →
+ * GİRİŞ EKRANI — "Kese Kağıdı"
+ * Kraft kâğıt zemin, ipe asılı fiyat etiketi (form), iki yanda gerçek ürünlerden fiyat kartları,
+ * altta son eklenen ürünlerin kayan şeridi. Şifremi unuttum: etiket döner, arka yüzünde 3 adımlı sıfırlama.
+ * Renk: %60 kraft, %30 krem etiket + mürekkep, %10 domates kırmızısı (mühür, buton, vurgu).
  */
-function CardDeck({ cards }) {
-  const n = cards.length;
-  const [active, setActive] = useState(0);
-  const [leaving, setLeaving] = useState(null);   // { i, dir: 'l' | 'r' } fırlatılan kart
-  const [entering, setEntering] = useState(null); // geri gidince soldan gelen kart
-  const [paused, setPaused] = useState(false);
-  const [manual, setManual] = useState(false);
-  const [dragX, setDragX] = useState(null);
-  const drag = useRef(null);
-  const [reduce] = useState(prefersReducedMotion);
-  const [lead, setLead] = useState(introTimeLeft); // açılış animasyonu sürüyorsa ilk geçişi ertele
 
-  const next = (dir = 'l', byUser = true) => {
-    setLeaving({ i: active, dir });
-    setEntering(null);
-    setActive((active + 1) % n);
-    setManual(byUser);
-  };
-  const prev = () => {
-    const i = (active - 1 + n) % n;
-    setLeaving(null);
-    setEntering(i);
-    setActive(i);
-    setManual(true);
-  };
-  const goTo = (i) => {
-    if (i === active) return;
-    if (i === (active + 1) % n) return next('l');
-    setLeaving(null);
-    setEntering(i);
-    setActive(i);
-    setManual(true);
-  };
+const API_URL = '/api';
 
-  // Otomatik geçiş (fare üstündeyken ve sürüklerken bekler)
-  useEffect(() => {
-    if (paused || reduce || dragX !== null) return;
-    const t = setTimeout(() => {
-      setLeaving({ i: active, dir: 'l' });
-      setEntering(null);
-      setActive((active + 1) % n);
-      setManual(false);
-      setLead(0);
-    }, (manual ? DECK_IDLE_MS : DECK_MS) + lead);
-    return () => clearTimeout(t);
-  }, [active, paused, reduce, n, manual, dragX, lead]);
+/* ---------------- Yardımcılar ---------------- */
 
-  // Fırlatılan kart animasyon bitince destenin arkasına geçer
-  useEffect(() => {
-    if (leaving === null && entering === null) return;
-    const t = setTimeout(() => { setLeaving(null); setEntering(null); }, 700);
-    return () => clearTimeout(t);
-  }, [leaving, entering]);
+const Svg = ({ size = 18, children, stroke = 2 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+);
+const IcoAlert = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></Svg>;
+const IcoBack = (p) => <Svg {...p}><path d="M19 12H5M11 6l-6 6 6 6" /></Svg>;
+const IcoCheck = (p) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
+const IcoMail = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></Svg>;
 
-  // Sürükleme
-  const onPointerDown = (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    drag.current = { x: e.clientX, id: e.pointerId, moved: false };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 6) return;
-    d.moved = true;
-    setDragX(dx);
-  };
-  const onPointerUp = (e) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x;
-    setDragX(null);
-    if (!d.moved) return next('l');                  // dokun/tıkla
-    if (Math.abs(dx) > SWIPE_PX) next(dx < 0 ? 'l' : 'r'); // yeterince çekildi: fırlat
-  };
-  const onPointerCancel = () => { drag.current = null; setDragX(null); };
+function detectIdentity(value) {
+  const v = value.trim();
+  if (!v) return null;
+  if (v.includes('@')) return 'E-posta';
+  const digits = v.replace(/[\s()+-]/g, '');
+  if (/^\d+$/.test(digits)) {
+    if (digits.length === 10 && digits.startsWith('5')) return 'Telefon';
+    if (digits.length === 11 && digits.startsWith('05')) return 'Telefon';
+    if (digits.length === 10) return 'Vergi no';
+    if (digits.length === 11) return 'TC kimlik';
+    return 'Numara';
+  }
+  return 'Kullanıcı adı';
+}
 
-  const onKeyDown = (e) => {
-    if (e.key === 'ArrowRight') { e.preventDefault(); next('l'); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
-  };
+const fmtPrice = (n) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const priceText = (p) => (p.pbSembol && p.pbSembol !== '₺' ? `${p.pbSembol}${fmtPrice(p.price)}` : `${fmtPrice(p.price)} ₺`);
+const NEW_MS = 3 * 24 * 60 * 60 * 1000; // son 3 günde eklenenler "yeni"
+const isNew = (p) => p.createdAt && Date.now() - new Date(p.createdAt).getTime() < NEW_MS;
+const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 861px)').matches;
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Ürün adına göre sabit bir meyve-sebze rengi (görseli olmayan ürünler için)
+const SWATCHES = ['#e0482f', '#5b9a45', '#e8a51c', '#8a4fbf', '#ef7d2c', '#2f8f7a', '#c23a5b'];
+const swatch = (name) => SWATCHES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % SWATCHES.length];
+
+/* ---------------- Yan kartlar: gerçek ürünlerden fiyat kartları ---------------- */
+
+const SLOTS = 4;
+const CARD_MS = 3800;
+
+function ProductCard({ p, slot }) {
   return (
-    <div className="lx-deck" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <div className="lx-deck-stack" tabIndex={0} role="group" aria-roledescription="kart destesi" aria-label="Canlı kartlar" onKeyDown={onKeyDown}>
-        {cards.map((card, i) => {
-          const pos = (i - active + n) % n;
-          const out = leaving?.i === i;
-          const front = pos === 0 && !out;
-          const dragging = front && dragX !== null;
-          const cls = out
-            ? `is-out is-out-${leaving.dir}`
-            : `pos-${pos}${entering === i ? ' is-enter' : ''}${dragging ? ' is-drag' : ''}`;
-          return (
-            <div
-              key={i}
-              className={`lx-deck-card ${cls}`}
-              aria-hidden={!front}
-              style={dragging ? { transform: `translateX(${dragX}px) rotate(${dragX * 0.045}deg)` } : undefined}
-              {...(front ? { onPointerDown, onPointerMove, onPointerUp, onPointerCancel } : {})}
-            >
-              {card}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="lx-deck-nav">
-        <button type="button" className="lx-deck-btn" onClick={prev} aria-label="Önceki kart"><Icon name="back" size={16} /></button>
-        <div className="lx-deck-dots">
-          {cards.map((_, i) => (
-            <button key={i} type="button" className={i === active ? 'is-on' : ''} onClick={() => goTo(i)} aria-label={`${i + 1}. kart`} aria-current={i === active} />
-          ))}
+    <div className={`kr-pcard kr-slot-${slot}`} aria-hidden="true">
+      <span className="kr-pcard-tape" />
+      <div className="kr-pcard-body" key={p.id}>
+        <div className="kr-pcard-img" style={{ '--sw': swatch(p.name) }}>
+          <span>{p.name.charAt(0).toLocaleUpperCase('tr-TR')}</span>
+          {p.image && <img src={p.image} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }} />}
         </div>
-        <button type="button" className="lx-deck-btn" onClick={() => next('l')} aria-label="Sonraki kart"><Icon name="arrow" size={16} /></button>
+        <div className="kr-pcard-name">{p.name}</div>
+        <div className="kr-pcard-price">{priceText(p)}{p.unit && <small> / {p.unit}</small>}</div>
+        {isNew(p) && <span className="kr-pcard-new">YENİ</span>}
       </div>
     </div>
   );
 }
 
-/* ---------- Mobil başlık: canlı halkalar ----------
- * Telefonda kart destesi yerine büyük halkalar. Her bilgi halkaların farklı bir hâlidir:
- * kaydırınca/dokununca yaylar yeni değerlerine akar, boncuklar yay boyunca kayar,
- * ortadaki daire ve alttaki yazı da değişir. Kendiliğinden de döner.
- */
-const HERO_SWIPE_PX = 40;
+function SideCards({ pool }) {
+  const n = pool.length;
+  const [slots, setSlots] = useState(() => Array.from({ length: Math.min(SLOTS, n) }, (_, i) => i));
+  const cursor = useRef(SLOTS);
 
-function MobileHero({ items, logo, siteName }) {
-  const n = items.length;
-  const [idx, setIdx] = useState(0);
-  const [dir, setDir] = useState(1);
-  const [manual, setManual] = useState(false);
-  const [reduce] = useState(prefersReducedMotion);
-  const [lead, setLead] = useState(introTimeLeft); // açılış animasyonu sürüyorsa ilk geçişi ertele
-  const start = useRef(null);
-
+  // Her seferinde tek bir kart dönüp sıradaki ürüne geçer
   useEffect(() => {
-    if (reduce) return;
-    const t = setTimeout(() => { setDir(1); setIdx(x => (x + 1) % n); setManual(false); setLead(0); }, (manual ? DECK_IDLE_MS : DECK_MS) + lead);
-    return () => clearTimeout(t);
-  }, [idx, manual, reduce, n, lead]);
+    if (n <= SLOTS || reducedMotion()) return;
+    let k = 0;
+    const t = setInterval(() => {
+      const s = k % SLOTS;
+      k += 1;
+      const next = cursor.current % n;
+      cursor.current += 1;
+      setSlots(prev => prev.map((v, i) => (i === s ? next : v)));
+    }, CARD_MS);
+    return () => clearInterval(t);
+  }, [n]);
 
-  const go = (to, d) => { setDir(d); setIdx(((to % n) + n) % n); setManual(true); };
+  return slots.map((idx, s) => (pool[idx] ? <ProductCard key={s} slot={s} p={pool[idx]} /> : null));
+}
 
-  const onPointerDown = (e) => {
-    if (e.target.closest('button')) return; // noktalar kendi tıklamasını yapar
-    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  };
-  const onPointerUp = (e) => {
-    const s = start.current;
-    start.current = null;
-    if (!s || s.id !== e.pointerId) return;
-    const dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (Math.abs(dx) > HERO_SWIPE_PX && Math.abs(dx) > Math.abs(dy)) go(idx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
-    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) go(idx + 1, 1); // dokunma
-  };
+/* ---------------- Alt şerit: son eklenen ürünler ---------------- */
 
-  const item = items[idx];
+function NewArrivals({ items }) {
+  // Kısa listeyi şerit dolsun diye çoğalt
+  const base = [];
+  while (base.length < 10) base.push(...items);
+  const row = (copy) => (
+    <div className="kr-strip-row" aria-hidden={copy ? 'true' : undefined}>
+      {base.map((p, i) => (
+        <span className="kr-strip-item" key={`${p.id}-${i}`}>
+          {isNew(p) && <em>yeni</em>}
+          <b>{p.name}</b>
+          <span className="kr-strip-price">{priceText(p)}</span>
+          {p.unit && <small>/ {p.unit}</small>}
+          <i aria-hidden="true">✿</i>
+        </span>
+      ))}
+    </div>
+  );
   return (
-    <header className="lx-hero" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { start.current = null; }}>
-      <div className="lx-hero-top">
-        <span className="lx-hero-brand"><LogoBadge logo={logo} name={siteName} size={34} /><b>{siteName}</b></span>
-        <span className="lx-hero-live"><i className="lx-pulse" />Canlı</span>
+    <section className="kr-strip" aria-label="Son eklenen ürünler">
+      <div className="kr-strip-label"><i className="kr-strip-dot" /> Tezgâha yeni gelenler</div>
+      <div className="kr-strip-viewport">
+        <div className="kr-strip-track" style={{ '--dur': `${Math.max(30, base.length * 4)}s` }}>
+          {row(false)}{row(true)}
+        </div>
       </div>
-
-      <ScoreRings className="lx-hero-rings" size={184} values={item.values} animate morph delay={250}>
-        <span key={idx} className="lx-hero-core">{item.core}</span>
-      </ScoreRings>
-
-      <div key={idx} className={`lx-hero-cap ${dir > 0 ? 'from-r' : 'from-l'}`} aria-live="polite">
-        <span className="lx-hero-kicker">{item.kicker}</span>
-        <strong className="lx-hero-title">{item.title}</strong>
-      </div>
-
-      <div className="lx-deck-dots lx-hero-dots">
-        {items.map((_, k) => (
-          <button key={k} type="button" className={k === idx ? 'is-on' : ''} onClick={() => go(k, k > idx ? 1 : -1)} aria-label={`${k + 1}. bilgi`} aria-current={k === idx} />
-        ))}
-      </div>
-    </header>
+    </section>
   );
 }
 
-function buildHeroItems({ today, core }) {
-  return [
-    { values: [0.42, 0.62, 0.48], kicker: `Bugün · ${today}`, title: 'Fiyat listeniz güncel', core: <><b>{core.value}</b><small>{core.label}</small></> },
-    { values: [0.26, 0.86, 0.22], kicker: 'Az önce', title: 'Domates fiyatı düştü', core: <><Icon name="trend" size={26} /><small>FİYAT</small></> },
-    { values: [0.62, 0.36, 0.92], kicker: 'Size özel', title: 'Hesabınıza tanımlı fiyatlar', core: <><Icon name="tag" size={24} /><small>ÖZEL</small></> },
-    { values: [0.9, 0.72, 0.3], kicker: 'Canlı', title: 'Stok durumu anlık', core: <><Icon name="box" size={24} /><small>STOK</small></> },
-  ];
+/* ---------------- Şifremi unuttum (etiketin arka yüzü) ---------------- */
+
+const CODE_LEN = 6;
+const CODE_TTL = 5 * 60; // sn — arka uç kodu 5 dk geçerli tutuyor
+const RESEND_WAIT = 60;
+
+function useCountdown() {
+  const [end, setEnd] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!end) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [end]);
+  const left = end ? Math.max(0, Math.ceil((end - now) / 1000)) : 0;
+  return [left, (sec) => { setNow(Date.now()); setEnd(Date.now() + sec * 1000); }];
+}
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+const sendErrorText = (status) => ({
+  404: 'Bu e-posta adresiyle kayıtlı bir hesap bulamadık.',
+  429: 'Bugünlük e-posta gönderim sınırına ulaşıldı. Lütfen yarın tekrar deneyin.',
+  503: 'E-posta servisi şu an çalışmıyor. Lütfen yöneticinizle iletişime geçin.',
+}[status] || 'Kod gönderilemedi. Biraz sonra tekrar deneyin.');
+
+function CodeBoxes({ value, onChange, disabled }) {
+  const refs = useRef([]);
+  const chars = Array.from({ length: CODE_LEN }, (_, i) => value[i] || '');
+  const setAt = (i, ch) => {
+    const arr = chars.slice();
+    arr[i] = ch;
+    onChange(arr.join('').slice(0, CODE_LEN));
+  };
+  const onInput = (i, e) => {
+    const digits = e.target.value.replace(/\D/g, '');
+    if (!digits) { setAt(i, ''); return; }
+    if (digits.length > 1) { // yapıştırma / otomatik doldurma
+      const merged = (chars.slice(0, i).join('') + digits).slice(0, CODE_LEN);
+      onChange(merged);
+      refs.current[Math.min(merged.length, CODE_LEN - 1)]?.focus();
+      return;
+    }
+    setAt(i, digits);
+    if (i < CODE_LEN - 1) refs.current[i + 1]?.focus();
+  };
+  const onKey = (i, e) => {
+    if (e.key === 'Backspace' && !chars[i] && i > 0) { refs.current[i - 1]?.focus(); setAt(i - 1, ''); e.preventDefault(); }
+    if (e.key === 'ArrowLeft' && i > 0) refs.current[i - 1]?.focus();
+    if (e.key === 'ArrowRight' && i < CODE_LEN - 1) refs.current[i + 1]?.focus();
+  };
+  return (
+    <div className="kr-code" role="group" aria-label="6 haneli doğrulama kodu">
+      {chars.map((c, i) => (
+        <input
+          key={i}
+          ref={el => { refs.current[i] = el; }}
+          value={c}
+          onChange={e => onInput(i, e)}
+          onKeyDown={e => onKey(i, e)}
+          onFocus={e => e.target.select()}
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          maxLength={CODE_LEN}
+          disabled={disabled}
+          aria-label={`${i + 1}. hane`}
+          autoFocus={i === 0}
+        />
+      ))}
+    </div>
+  );
 }
 
-// Ekran genişliği mobil mi (değişince yeniden çizer)
-const MOBILE_Q = '(max-width: 860px)';
-const subscribeMobile = (cb) => {
-  const m = window.matchMedia(MOBILE_Q);
-  m.addEventListener('change', cb);
-  return () => m.removeEventListener('change', cb);
-};
-const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE_Q).matches, () => false);
+function ForgotFace({ initialEmail, onBack, onDone }) {
+  const [step, setStep] = useState('email'); // email → code → pass → done
+  const [email, setEmail] = useState(initialEmail);
+  const [kind, setKind] = useState('customer'); // müşteri mi personel mi
+  const [code, setCode] = useState('');
+  const [pass, setPass] = useState('');
+  const [pass2, setPass2] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [ttl, startTtl] = useCountdown();
+  const [wait, startWait] = useCountdown();
 
-const isDesktop = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 861px)').matches;
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  const sendCode = async () => {
+    setError('');
+    const mail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { setError('Geçerli bir e-posta adresi yazın.'); return; }
+    setBusy(true);
+    try {
+      // Önce müşteri hesabı, bulunamazsa personel hesabı
+      let res = await post(`${API_URL}/send-reset-code`, { email: mail });
+      let k = 'customer';
+      if (res.status === 404) { res = await post(`${API_URL}/personeller-reset/send-code`, { email: mail }); k = 'staff'; }
+      if (!res.ok) { setError(sendErrorText(res.status)); return; }
+      setKind(k);
+      setCode('');
+      setStep('code');
+      startTtl(CODE_TTL);
+      startWait(RESEND_WAIT);
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    setError('');
+    if (code.length !== CODE_LEN) { setError('Kodun 6 hanesini de girin.'); return; }
+    if (ttl === 0) { setError('Kodun süresi doldu. Yeni kod isteyin.'); return; }
+    if (kind === 'staff') { setStep('pass'); return; } // personel kodu son adımda doğrulanır
+    setBusy(true);
+    try {
+      const res = await post(`${API_URL}/verify-reset-code`, { email: email.trim(), code });
+      if (res.ok) setStep('pass');
+      else setError('Kod hatalı ya da süresi dolmuş.');
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePass = async () => {
+    setError('');
+    if (pass.length < 6) { setError('Yeni şifre en az 6 karakter olmalı.'); return; }
+    if (pass !== pass2) { setError('İki şifre birbiriyle aynı değil.'); return; }
+    setBusy(true);
+    try {
+      const url = kind === 'staff' ? `${API_URL}/personeller-reset/reset-password` : `${API_URL}/reset-password`;
+      const res = await post(url, { email: email.trim(), code, newPassword: pass });
+      if (res.ok) { setStep('done'); return; }
+      if (res.status === 400) { setStep('code'); setError('Kod hatalı ya da süresi dolmuş. Kontrol edip tekrar deneyin.'); return; }
+      setError('Şifre güncellenemedi. Biraz sonra tekrar deneyin.');
+    } catch {
+      setError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (busy) return;
+    if (step === 'email') sendCode();
+    else if (step === 'code') verify();
+    else if (step === 'pass') savePass();
+    else onDone(email.trim());
+  };
+
+  const stepNo = { email: 1, code: 2, pass: 3, done: 3 }[step];
+
+  return (
+    <form className="kr-face kr-forgot" onSubmit={submit} noValidate>
+      <div className="kr-tag-top">
+        <button type="button" className="kr-back" onClick={onBack}><IcoBack size={15} /> Girişe dön</button>
+        <span className="kr-steps" aria-label={`Adım ${stepNo} / 3`}>
+          {[1, 2, 3].map(i => <i key={i} className={i < stepNo || step === 'done' ? 'is-done' : i === stepNo ? 'is-on' : ''} />)}
+        </span>
+      </div>
+
+      {step === 'email' && (
+        <div className="kr-step" key="email">
+          <div className="kr-hello">Olur böyle şeyler!</div>
+          <h1 className="kr-title">Şifrenizi mi unuttunuz?</h1>
+          <p className="kr-sub">Hesabınızdaki e-posta adresini yazın, size 6 haneli bir kod gönderelim.</p>
+          <label className="kr-field">
+            <span>E-posta adresiniz</span>
+            <input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus />
+          </label>
+        </div>
+      )}
+
+      {step === 'code' && (
+        <div className="kr-step" key="code">
+          <div className="kr-hello">Postanızı kontrol edin</div>
+          <h1 className="kr-title">Kodu yazın</h1>
+          <p className="kr-sub kr-sent"><IcoMail size={15} /> <span><b>{email.trim()}</b> adresine gönderdik.</span></p>
+          <CodeBoxes value={code} onChange={setCode} disabled={busy} />
+          <div className="kr-code-meta">
+            <span className={ttl < 60 ? 'is-low' : ''}>{ttl > 0 ? `Kod ${mmss(ttl)} geçerli` : 'Kodun süresi doldu'}</span>
+            <button type="button" className="kr-inline" disabled={wait > 0 || busy} onClick={sendCode}>
+              {wait > 0 ? `Tekrar gönder (${mmss(wait)})` : 'Kodu tekrar gönder'}
+            </button>
+          </div>
+          <button type="button" className="kr-inline kr-change" onClick={() => { setStep('email'); setError(''); }}>E-postayı değiştir</button>
+        </div>
+      )}
+
+      {step === 'pass' && (
+        <div className="kr-step" key="pass">
+          <div className="kr-hello">Son adım</div>
+          <h1 className="kr-title">Yeni şifrenizi belirleyin</h1>
+          <label className="kr-field">
+            <span>Yeni şifre <button type="button" onClick={() => setShow(v => !v)}>{show ? 'gizle' : 'göster'}</button></span>
+            <input type={show ? 'text' : 'password'} value={pass} onChange={e => setPass(e.target.value)} autoComplete="new-password" autoFocus />
+          </label>
+          <label className="kr-field">
+            <span>Yeni şifre (tekrar)</span>
+            <input type={show ? 'text' : 'password'} value={pass2} onChange={e => setPass2(e.target.value)} autoComplete="new-password" />
+          </label>
+          <ul className="kr-rules">
+            <li className={pass.length >= 6 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> En az 6 karakter</li>
+            <li className={pass && pass === pass2 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> İki şifre aynı</li>
+          </ul>
+        </div>
+      )}
+
+      {step === 'done' && (
+        <div className="kr-step kr-done" key="done">
+          <div className="kr-hello">Tamamdır!</div>
+          <h1 className="kr-title">Şifreniz yenilendi</h1>
+          <p className="kr-sub">Artık yeni şifrenizle giriş yapabilirsiniz.</p>
+          <div className="kr-stamp kr-stamp-static">YENİLENDİ</div>
+        </div>
+      )}
+
+      {error && <p className="kr-error" role="alert"><IcoAlert size={17} /> {error}</p>}
+
+      <button className="kr-stamp-btn" type="submit" disabled={busy}>
+        {busy ? 'Bir saniye…' : { email: 'Kod gönder', code: 'Doğrula', pass: 'Şifremi yenile', done: 'Giriş yap' }[step]}
+      </button>
+    </form>
+  );
+}
+
+/* ---------------- Giriş ekranı ---------------- */
 
 export default function Login({ onLogin }) {
-  const { siteSettings, products, markalar, categories } = useData();
-  const [user, setUser] = useState('');
-  const [pass, setPass] = useState('');
-  const [error, setError] = useState('');
-  const [shake, setShake] = useState(false); // hata olunca kartı salla
-  const [submitting, setSubmitting] = useState(false);
-  const [showLoginPass, setShowLoginPass] = useState(false);
-  const [capsOn, setCapsOn] = useState(false);
-  const [forgot, setForgot] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotError, setForgotError] = useState('');
-  const [forgotMsg, setForgotMsg] = useState('');
-  const [forgotStep, setForgotStep] = useState('email'); // 'email', 'verify', 'newpass'
-  const [resetData, setResetData] = useState({ code: '', newPass: '', confirmNewPass: '' });
-  const [showPass, setShowPass] = useState({ reset: false, resetConfirm: false });
-
+  const { siteSettings, products } = useData();
   const siteName = siteSettings?.site_adi || 'Bostan Manav';
   const logo = siteSettings?.logo || '';
 
-  // Logonun rengine göre tema (önce önbellek, sonra gerçek hesap)
-  const [theme, setTheme] = useState(() => getCachedTheme(logo));
-  useEffect(() => {
-    let alive = true;
-    resolveLogoTheme(logo).then(t => { if (alive) setTheme(t); });
-    return () => { alive = false; };
-  }, [logo]);
+  const [face, setFace] = useState('login'); // login | forgot
+  const [turned, setTurned] = useState(false); // ilk açılışta dönme animasyonu oynamasın
+  const [user, setUser] = useState('');
+  const [pass, setPass] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [capsOn, setCapsOn] = useState(false);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [shake, setShake] = useState(false);
+  const [stamped, setStamped] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [autoFocus] = useState(isDesktop); // mobilde klavye açılıp ekranı kapatmasın
+  const rootRef = useRef(null);
 
-  const identity = useMemo(() => detectIdentity(user), [user]);
-  const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:';
-  const [autoFocus] = useState(isDesktop); // mobilde klavye ekranı kapatmasın
+  const identity = detectIdentity(user);
+  const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
 
-  // Gerçek veriden canlı mağaza bilgisi (veri yoksa gizlenir)
-  const stats = useMemo(() => {
-    const list = Array.isArray(products) ? products : [];
-    let latest = null;
-    for (const p of list) {
-      for (const d of [p.lastPriceChange, p.lastInfoChange, p.updatedAt]) {
-        if (d && (!latest || new Date(d) > latest)) latest = new Date(d);
-      }
-    }
-    return {
-      urun: list.length,
-      marka: Array.isArray(markalar) ? markalar.length : 0,
-      kategori: Array.isArray(categories) ? categories.filter(c => !c.parentId).length : 0,
-      updated: formatUpdated(latest),
-    };
-  }, [products, markalar, categories]);
+  // Gerçek ürünler: fiyatı olanlar, en son eklenen en başta
+  const { recent, pool } = useMemo(() => {
+    const list = (Array.isArray(products) ? products : []).filter(p => p?.name && Number.isFinite(p.price) && p.price > 0);
+    const time = (p) => (p.createdAt ? new Date(p.createdAt).getTime() : 0);
+    const sorted = list.slice().sort((a, b) => (time(b) - time(a)) || ((b.id || 0) - (a.id || 0)));
+    return { recent: sorted.slice(0, 16), pool: sorted.slice(0, 24) };
+  }, [products]);
 
-  const fmt = (n) => n.toLocaleString('tr-TR');
-
-  // Canlı kartlar (masaüstü) ve halka başlığı (mobil): bugünün tarihi, ortada gerçek ürün sayısı (yoksa 7/24)
-  const isMobile = useIsMobile();
-  const { deck, heroItems } = useMemo(() => {
-    const info = {
-      today: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }),
-      core: stats.urun > 0 ? { value: stats.urun.toLocaleString('tr-TR'), label: 'ÜRÜN' } : { value: '7/24', label: 'AÇIK' },
-    };
-    return { deck: buildDeck(info), heroItems: buildHeroItems(info) };
-  }, [stats.urun]);
+  // Etiket fareye doğru hafifçe döner
+  const onMove = (e) => {
+    const el = rootRef.current;
+    if (!el || e.pointerType !== 'mouse') return;
+    const dx = e.clientX / window.innerWidth - 0.5;
+    el.style.setProperty('--kr-sway', `${(dx * 6).toFixed(2)}deg`);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || stamped) return;
     setError('');
+    setNotice('');
+    if (!user.trim() || !pass) {
+      setError('Kullanıcı bilginizi ve şifrenizi yazın.');
+      setShake(true);
+      return;
+    }
     setSubmitting(true);
-
     try {
       const res = await fetch(`${API_URL}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identity: user, password: pass })
+        body: JSON.stringify({ identity: user.trim(), password: pass }),
       });
-
-      if (!res.ok) {
-        throw new Error('Bilgileriniz hatali. Lütfen kontrol edip tekrar deneyin.');
-      }
-
+      if (!res.ok) throw new Error('Bilgileriniz hatalı. Lütfen kontrol edip tekrar deneyin.');
       const data = await res.json();
 
-      // Backend'den gelen veriyi frontend formatina maple
+      // Arka uçtan gelen veriyi ön yüz biçimine çevir
       const mappedUser = {
         id: data.user.id,
         username: data.user.kullanici_adi || data.user.ad_soyad,
@@ -460,12 +426,13 @@ export default function Login({ onLogin }) {
         email: data.user.eposta,
         address: data.user.adres || '',
         discount: data.user.iskonto_orani || '0',
-        fiyatTanimlariId: data.user.fiyat_tanimlari_id ? parseInt(data.user.fiyat_tanimlari_id) : null
+        fiyatTanimlariId: data.user.fiyat_tanimlari_id ? parseInt(data.user.fiyat_tanimlari_id) : null,
       };
-      // Hashlenmiş şifreyi session'da saklama
-      delete mappedUser.sifre;
+      delete mappedUser.sifre; // şifre oturumda tutulmaz
 
-      onLogin(mappedUser);
+      setSubmitting(false);
+      setStamped(true); // önce "ONAYLANDI" mührü basılır
+      setTimeout(() => onLogin(mappedUser), reducedMotion() ? 0 : 750);
     } catch (err) {
       setError(err.message === 'Failed to fetch' ? 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.' : err.message);
       setShake(true);
@@ -473,287 +440,91 @@ export default function Login({ onLogin }) {
     }
   };
 
-  const handleForgot = async (e) => {
-    e.preventDefault();
-    setForgotError('');
-    setForgotMsg('');
-
-    if (forgotStep === 'email') {
-      try {
-        const res = await fetch(`${API_URL}/send-reset-code`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: forgotEmail })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setForgotMsg(data.message);
-          setForgotStep('verify');
-        } else {
-          setForgotError(data.error);
-        }
-      } catch { setForgotError('Bağlantı hatası.'); }
-    } else if (forgotStep === 'verify') {
-      if (resetData.code.length !== 6) return setForgotError('Lütfen 6 haneli kodu girin.');
-      try {
-        const res = await fetch(`${API_URL}/verify-reset-code`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: forgotEmail, code: resetData.code })
-        });
-        if (res.ok) {
-          setForgotStep('newpass');
-        } else {
-          const data = await res.json();
-          setForgotError(data.error || 'Kod geçersiz.');
-        }
-      } catch { setForgotError('Bağlantı hatası.'); }
-    } else if (forgotStep === 'newpass') {
-      if (resetData.newPass.length < 6) return setForgotError('Şifre en az 6 karakter olmalıdır.');
-      if (resetData.newPass !== resetData.confirmNewPass) return setForgotError('Şifreler uyuşmuyor.');
-      try {
-        const res = await fetch(`${API_URL}/reset-password`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: forgotEmail, code: resetData.code, newPassword: resetData.newPass })
-        });
-        if (res.ok) {
-          setForgotMsg('Şifreniz başarıyla güncellendi! Giriş yapabilirsiniz.');
-          setTimeout(() => {
-            setForgot(false);
-            setForgotStep('email');
-            setForgotEmail('');
-            setResetData({ code: '', newPass: '', confirmNewPass: '' });
-          }, 3000);
-        } else {
-          setForgotError('Bir hata oluştu.');
-        }
-      } catch { setForgotError('Bağlantı hatası.'); }
+  const trackCaps = (e) => { if (e.getModifierState) setCapsOn(e.getModifierState('CapsLock')); };
+  const openForgot = () => { setError(''); setNotice(''); setTurned(true); setFace('forgot'); };
+  const backFromForgot = (mail) => {
+    setFace('login');
+    if (typeof mail === 'string' && mail) {
+      setUser(mail);
+      setPass('');
+      setNotice('Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz.');
     }
   };
 
-  const backToLogin = () => { setForgot(false); setForgotStep('email'); setForgotError(''); setForgotMsg(''); };
-  const trackCaps = (e) => { if (e.getModifierState) setCapsOn(e.getModifierState('CapsLock')); };
-
-  const stepIndex = { email: 0, verify: 1, newpass: 2 }[forgotStep];
-  const hasStats = stats.urun > 0;
-
-  const statChips = hasStats ? (
-    <div className="lx-stats">
-      <span className="lx-stat"><b>{fmt(stats.urun)}</b> ürün</span>
-      {stats.marka > 0 && <span className="lx-stat"><b>{fmt(stats.marka)}</b> marka</span>}
-      {stats.kategori > 0 && <span className="lx-stat"><b>{fmt(stats.kategori)}</b> kategori</span>}
-      {stats.updated && <span className="lx-stat lx-stat--live"><i className="lx-pulse" />Liste {stats.updated} güncellendi</span>}
-    </div>
-  ) : null;
-
   return (
-    <div className="lx-root" style={theme.vars}>
-      {/* Fareye tepki veren nokta zemini */}
-      <DotField accent={theme.vars['--lx-accent']} base="196,200,207" />
+    <div
+      className="kr-root"
+      ref={rootRef}
+      onPointerMove={onMove}
+      onPointerLeave={() => rootRef.current?.style.setProperty('--kr-sway', '0deg')}
+    >
+      <div className="kr-stage">
+        {pool.length > 0 && <SideCards pool={pool} />}
 
-      {/* Mobil: canlı halka başlığı */}
-      {isMobile && <MobileHero items={heroItems} logo={logo} siteName={siteName} />}
+        <div className="kr-nail" aria-hidden="true" />
+        <div className={`kr-hang${shake ? ' kr-wobble' : ''}`} onAnimationEnd={e => { if (e.animationName === 'kr-wobble') setShake(false); }}>
+          <div className="kr-swing">
+            <div className="kr-string" aria-hidden="true" />
+            <div className={`kr-tag${turned ? ' kr-turn' : ''}`} key={face}>
+              <span className="kr-hole" aria-hidden="true" />
 
-      <div className="lx-shell">
-        {/* Tek kart: giriş formu + canlı kartlar (referanstaki widget dili) */}
-        <div className={`lx-card${shake ? ' lx-shake' : ''}`} onAnimationEnd={e => { if (e.animationName === 'lx-shake') setShake(false); }}>
-          <div className="lx-brand-top">
-            <LogoBadge logo={logo} name={siteName} size={40} />
-            <span className="lx-brand-name">{siteName}</span>
-          </div>
+              {face === 'login' ? (
+                <form className="kr-face" onSubmit={handleSubmit} noValidate>
+                  <div className="kr-tag-top">
+                    <span>{today.toLocaleUpperCase('tr-TR')}</span>
+                    <span>GÜNLÜK FİYAT</span>
+                  </div>
+                  <div className="kr-hello">Hoş geldiniz!</div>
+                  <h1 className="kr-brand">
+                    {logo && <img src={logo} alt="" />}
+                    <span>{siteName}</span>
+                  </h1>
+                  <p className="kr-sub">Hesabınıza giriş yapın, fiyatlarınız sizi bekliyor.</p>
 
-          <div className="lx-form-side">
-          {!forgot ? (
-            <>
-              <div className="lx-head">
-                <h1 className="lx-title">Hesabınıza giriş yapın</h1>
-                <p className="lx-sub">Hesabınızı biz tanırız; bilgilerinizi yazmanız yeterli.</p>
-              </div>
+                  {notice && <p className="kr-notice" role="status"><IcoCheck size={16} stroke={3} /> {notice}</p>}
 
-              <form onSubmit={handleSubmit} className="lx-form" noValidate>
-                <div className="lx-field">
-                  <label htmlFor="lx-identity">E-posta, telefon veya kullanıcı adı</label>
-                  <div className="lx-input">
-                    <span className="lx-input-ico"><Icon name={identity ? identity.icon : 'user'} /></span>
+                  <label className="kr-field">
+                    <span>Kim geldi? <em>{identity || 'e-posta · telefon · ad'}</em></span>
                     <input
-                      id="lx-identity"
-                      type="text"
-                      placeholder="Giriş bilginizi yazın"
                       value={user}
-                      onChange={e => { setUser(e.target.value); setError(''); }}
-                      onKeyUp={trackCaps}
-                      autoFocus={autoFocus}
+                      onChange={e => setUser(e.target.value)}
                       autoComplete="username"
                       autoCapitalize="none"
-                      autoCorrect="off"
                       spellCheck={false}
+                      autoFocus={autoFocus}
                     />
-                    {identity?.who === 'Müşteri' && (
-                      <span className="lx-chip" key={identity.label}>{identity.label}</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="lx-field">
-                  <label htmlFor="lx-pass">Şifre</label>
-                  <div className="lx-input">
-                    <span className="lx-input-ico"><Icon name="lock" /></span>
+                  </label>
+                  <label className="kr-field">
+                    <span>Şifre <button type="button" onClick={() => setShowPass(v => !v)}>{showPass ? 'gizle' : 'göster'}</button></span>
                     <input
-                      id="lx-pass"
-                      type={showLoginPass ? 'text' : 'password'}
-                      placeholder="Şifreniz"
+                      type={showPass ? 'text' : 'password'}
                       value={pass}
-                      onChange={e => { setPass(e.target.value); setError(''); }}
+                      onChange={e => setPass(e.target.value)}
                       onKeyUp={trackCaps}
                       onKeyDown={trackCaps}
                       autoComplete="current-password"
                     />
-                    <button type="button" className="lx-eye" onClick={() => setShowLoginPass(v => !v)} aria-label={showLoginPass ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-                      <Icon name={showLoginPass ? 'eye-off' : 'eye'} />
-                    </button>
-                  </div>
-                  {capsOn && <span className="lx-hint lx-hint--warn"><Icon name="caps" size={14} /> Caps Lock açık</span>}
-                </div>
+                  </label>
+                  {capsOn && <p className="kr-caps">Büyük harf kilidi (Caps Lock) açık</p>}
 
-                {error && <p className="lx-alert" role="alert"><Icon name="alert" size={18} />{error}</p>}
+                  {error && <p className="kr-error" role="alert"><IcoAlert size={17} /> {error}</p>}
 
-                <button type="submit" className="lx-btn" disabled={submitting}>
-                  {submitting
-                    ? <><span className="lx-spinner" /> Giriş yapılıyor…</>
-                    : <>Giriş Yap <span className="lx-btn-arrow"><Icon name="arrow" size={18} /></span></>}
-                </button>
+                  <button className="kr-stamp-btn" type="submit" disabled={submitting || stamped}>
+                    {submitting ? 'Bakılıyor…' : 'Giriş Yap'}
+                  </button>
+                  <button type="button" className="kr-link" onClick={openForgot}>Şifremi unuttum</button>
 
-                <button type="button" className="lx-link" onClick={() => setForgot(true)}>
-                  Şifremi unuttum
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <div className="lx-head">
-                <button type="button" className="lx-back" onClick={backToLogin}><Icon name="back" size={18} /> Giriş ekranına dön</button>
-                <h1 className="lx-title">Şifre sıfırlama</h1>
-                <div className="lx-steps" aria-label={`Adım ${stepIndex + 1} / 3`}>
-                  {['E-posta', 'Kod', 'Yeni şifre'].map((s, i) => (
-                    <span key={s} className={`lx-step${i < stepIndex ? ' is-done' : ''}${i === stepIndex ? ' is-active' : ''}`}>
-                      <i>{i < stepIndex ? '✓' : i + 1}</i>{s}
-                    </span>
-                  ))}
-                </div>
-                <p className="lx-sub">
-                  {forgotStep === 'email' && 'Sisteme kayıtlı e-posta adresinizi girin, size 6 haneli bir kod gönderelim.'}
-                  {forgotStep === 'verify' && <><b>{forgotEmail}</b> adresine gönderilen 6 haneli kodu girin.</>}
-                  {forgotStep === 'newpass' && 'Yeni şifrenizi belirleyin.'}
-                </p>
-              </div>
-
-              <form onSubmit={handleForgot} className="lx-form">
-                {forgotStep === 'email' && (
-                  <div className="lx-field">
-                    <label htmlFor="lx-femail">E-posta adresi</label>
-                    <div className="lx-input">
-                      <span className="lx-input-ico"><Icon name="mail" /></span>
-                      <input
-                        id="lx-femail"
-                        type="email"
-                        placeholder="ornek@mail.com"
-                        value={forgotEmail}
-                        onChange={e => { setForgotEmail(e.target.value); setForgotError(''); }}
-                        autoFocus={autoFocus}
-                        autoComplete="email"
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {forgotStep === 'verify' && (
-                  <div className="lx-field">
-                    <label htmlFor="lx-code">Doğrulama kodu</label>
-                    <div className="lx-input lx-input--code">
-                      <input
-                        id="lx-code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        placeholder="••••••"
-                        maxLength="6"
-                        value={resetData.code}
-                        onChange={e => { setResetData({ ...resetData, code: e.target.value }); setForgotError(''); }}
-                        autoFocus
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {forgotStep === 'newpass' && (
-                  <>
-                    <div className="lx-field">
-                      <label htmlFor="lx-np1">Yeni şifre</label>
-                      <div className="lx-input">
-                        <span className="lx-input-ico"><Icon name="key" /></span>
-                        <input
-                          id="lx-np1"
-                          type={showPass.reset ? 'text' : 'password'}
-                          placeholder="En az 6 karakter"
-                          value={resetData.newPass}
-                          onChange={e => { setResetData({ ...resetData, newPass: e.target.value }); setForgotError(''); }}
-                          autoComplete="new-password"
-                          autoFocus
-                          required
-                        />
-                        <button type="button" className="lx-eye" onClick={() => setShowPass(p => ({ ...p, reset: !p.reset }))} aria-label="Şifreyi göster/gizle">
-                          <Icon name={showPass.reset ? 'eye-off' : 'eye'} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="lx-field">
-                      <label htmlFor="lx-np2">Yeni şifre (tekrar)</label>
-                      <div className="lx-input">
-                        <span className="lx-input-ico"><Icon name="key" /></span>
-                        <input
-                          id="lx-np2"
-                          type={showPass.resetConfirm ? 'text' : 'password'}
-                          placeholder="Şifreyi tekrar girin"
-                          value={resetData.confirmNewPass}
-                          onChange={e => { setResetData({ ...resetData, confirmNewPass: e.target.value }); setForgotError(''); }}
-                          autoComplete="new-password"
-                          required
-                        />
-                        <button type="button" className="lx-eye" onClick={() => setShowPass(p => ({ ...p, resetConfirm: !p.resetConfirm }))} aria-label="Şifreyi göster/gizle">
-                          <Icon name={showPass.resetConfirm ? 'eye-off' : 'eye'} />
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {forgotError && <p className="lx-alert" role="alert"><Icon name="alert" size={18} />{forgotError}</p>}
-                {forgotMsg && <p className="lx-alert lx-alert--ok" role="status"><Icon name="check" size={18} />{forgotMsg}</p>}
-
-                <button type="submit" className="lx-btn">
-                  {forgotStep === 'email' ? 'Kod Gönder' : (forgotStep === 'verify' ? 'Kodu Doğrula' : 'Şifreyi Güncelle')}
-                  <span className="lx-btn-arrow"><Icon name="arrow" size={18} /></span>
-                </button>
-              </form>
-            </>
-          )}
+                  {stamped && <div className="kr-stamp" aria-live="polite">ONAYLANDI</div>}
+                </form>
+              ) : (
+                <ForgotFace initialEmail={user.includes('@') ? user.trim() : ''} onBack={() => backFromForgot()} onDone={backFromForgot} />
+              )}
+            </div>
           </div>
-
-          {!isMobile && (
-            <aside className="lx-visual">
-              <CardDeck cards={deck} />
-            </aside>
-          )}
-        </div>
-
-        <div className="lx-foot">
-          {statChips}
-          {isSecure && <span className="lx-secure"><Icon name="lock" size={13} /> Güvenli bağlantı</span>}
         </div>
       </div>
+
+      {recent.length > 0 && <NewArrivals items={recent} />}
     </div>
   );
 }

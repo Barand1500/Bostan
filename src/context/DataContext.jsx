@@ -28,7 +28,7 @@ const mapProductRow = (p) => ({
   updatedAt: p.guncelleme_tarihi,
   lastInfoChange: p.bilgi_guncelleme_tarihi || null,
   lastPriceChange: p.son_fiyat_degisimi || p.fiyat_guncelleme_tarihi || null,
-  createdAt: p.created_at || null,
+  createdAt: p.created_at || p.olusturma_tarihi || null,
   para_birimi_id: p.para_birimi_id || 1,
   pbKisaAd: p.pb_kisa_ad || 'TRY',
   pbSembol: p.pb_sembol || '₺',

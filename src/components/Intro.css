@@ -1,29 +1,30 @@
-/* Açılış animasyonu (components/Intro.jsx). Sınıflar "bx-intro" ön ekli. */
+/* Açılış animasyonu (components/Intro.jsx) — "Kese Kağıdı" dili. Sınıflar "bx-intro" ön ekli.
+   Fontlar (Fraunces, Caveat) styles/Login.css içinde yükleniyor. */
 .bx-intro {
   position: fixed;
   inset: 0;
   z-index: 2147483000;
   display: grid;
   place-items: center;
-  background: #f2f3f5;
-  color: #0e0f11;
-  font-family: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  -webkit-font-smoothing: antialiased;
+  color: #2b2118;
+  font-family: 'Fraunces', Georgia, serif;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 45%, rgb(255 240 210 / .4), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    #c9a678;
+  box-shadow: 0 20px 40px rgb(60 35 10 / .35);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity .65s ease, visibility .65s;
+  transition: transform .7s cubic-bezier(.7, 0, .3, 1), visibility .7s;
 }
-/* Halkaların arkasında yavaşça açılan vurgu ışığı */
-.bx-intro::before {
+/* Kâğıdın alt kenarı: yırtık */
+.bx-intro::after {
   content: '';
   position: absolute;
-  width: min(120vw, 760px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--lx-accent-soft, hsl(142 72% 50% / .12)), transparent);
-  opacity: .5;
-  animation: bx-glow 1.6s ease .2s both;
+  left: 0; right: 0; bottom: -10px;
+  height: 10px;
+  background: conic-gradient(from -45deg at top, #c9a678 90deg, transparent 0) top / 16px 10px repeat-x;
 }
 
 .bx-intro-stage {
@@ -31,28 +32,67 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  transition: transform .65s cubic-bezier(.6, 0, .35, 1), opacity .5s ease;
+  transition: transform .6s cubic-bezier(.6, 0, .35, 1), opacity .45s ease;
 }
-.bx-intro-rings { margin-bottom: 30px; --sr-bg: #f2f3f5; --sr-track: rgb(16 24 40 / .06); }
+
+/* Yuvarlak mühür: dönen yazı + krem çekirdek */
+.bx-intro-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(56vw, 230px);
+  aspect-ratio: 1;
+  margin-bottom: 26px;
+  animation: bx-press .55s cubic-bezier(.2, 1.5, .4, 1) .15s both;
+}
+.bx-intro-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: bx-spin 14s linear infinite;
+}
+.bx-intro-ring text {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  fill: #c8372b;
+}
+.bx-intro-core {
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fbf5e6;
+  box-shadow: 0 0 0 4px #c8372b, 0 0 0 9px #fbf5e6, 0 0 0 11px #c8372b, 0 18px 30px -10px rgb(60 35 10 / .5);
+  overflow: hidden;
+}
 .bx-intro-mono {
-  font-size: clamp(28px, 8vw, 40px);
+  font-size: clamp(34px, 10vw, 50px);
   font-weight: 800;
   letter-spacing: -0.04em;
-  color: #0b0b0c;
+  color: #c8372b;
 }
-.bx-intro-logo { width: 74%; height: 74%; object-fit: contain; }
+.bx-intro-logo { width: 70%; height: 70%; object-fit: contain; }
 
 .bx-intro-name {
-  font-size: clamp(26px, 6vw, 34px);
-  font-weight: 700;
+  font-size: clamp(30px, 7vw, 42px);
+  font-weight: 800;
   letter-spacing: -0.03em;
-  animation: bx-rise .6s cubic-bezier(.2, .8, .2, 1) .8s both;
+  line-height: 1;
+  animation: bx-rise .6s cubic-bezier(.2, .8, .2, 1) .6s both;
 }
 .bx-intro-tag {
-  margin-top: 6px;
-  font-size: 15px;
-  color: #6b7078;
-  animation: bx-rise .6s cubic-bezier(.2, .8, .2, 1) .95s both;
+  margin-top: 8px;
+  font-family: 'Caveat', 'Segoe Print', cursive;
+  font-size: 26px;
+  font-weight: 700;
+  color: #3f7a34;
+  transform: rotate(-2deg);
+  animation: bx-write .9s ease .85s both;
 }
 .bx-intro-hint {
   position: absolute;
@@ -60,24 +100,28 @@
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 13px;
-  color: #9aa0a8;
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgb(43 33 24 / .55);
   animation: bx-fade .5s ease .7s both;
 }
 
-/* Çıkış: sahne içine doğru büyür, perde kalkar */
-.bx-intro.is-out { opacity: 0; visibility: hidden; pointer-events: none; }
-.bx-intro.is-out .bx-intro-stage { transform: scale(1.25); opacity: 0; }
+/* Çıkış: kâğıt perde gibi yukarı kalkar, altta giriş ekranı belirir */
+.bx-intro.is-out { transform: translateY(calc(-100% - 20px)); visibility: hidden; pointer-events: none; }
+.bx-intro.is-out .bx-intro-stage { transform: translateY(-40px); opacity: 0; }
 .bx-intro.is-skip,
 .bx-intro.is-skip .bx-intro-stage { transition-duration: .32s; }
 
+@keyframes bx-press { from { opacity: 0; transform: scale(1.8) rotate(-20deg); } }
+@keyframes bx-spin { to { transform: rotate(360deg); } }
 @keyframes bx-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes bx-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes bx-fade { from { opacity: 0; } }
-@keyframes bx-glow { from { opacity: 0; transform: scale(.6); } }
 
 /* Açılış sürerken giriş ekranı animasyonlarını beklet; perde kalkınca oynasın */
-html[data-intro] .lx-root *,
-html[data-intro] .lx-root *::before,
-html[data-intro] .lx-root *::after {
+html[data-intro] .kr-root *,
+html[data-intro] .kr-root *::before,
+html[data-intro] .kr-root *::after {
   animation-play-state: paused !important;
 }
