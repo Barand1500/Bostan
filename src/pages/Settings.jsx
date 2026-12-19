@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useData } from '../context/DataContext';
 import PageHeader from '../components/PageHeader';
 import SectionHelpButton from '../components/SectionHelpButton';
+import LicenseSettingsTab from '../components/LicenseSettingsTab';
 import { DEFAULT_MUSTERI_GORUNUM, MUSTERI_GORUNUM_FIELDS, parseMusteriGorunum } from '../utils/musteriGorunum';
 import '../styles/ExcelTable.css';
 
@@ -20,8 +21,10 @@ const ISKONTO_LABELS = {
   musteri:  { icon: '👤', label: 'Müşteri İskontosu',  desc: 'Müşteriye doğrudan tanımlanan kişisel iskonto' },
 };
 
-export default function Settings() {
+export default function Settings({ session } = {}) {
   const { siteSettings, updateSiteSettings, products, categories, markalar, fetchData } = useData();
+  const isAdmin = session?.role === 'admin';
+  const [settingsTab, setSettingsTab] = useState('general');
 
   const [siteAdi, setSiteAdi] = useState(siteSettings.site_adi || 'Bostan Manav');
   const [logo, setLogo] = useState(siteSettings.logo || '');
@@ -1167,6 +1170,48 @@ export default function Settings() {
       <PageHeader
         title="⚙️ Site Ayarları"
       />
+
+      {isAdmin && (
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
+          <button
+            type="button"
+            onClick={() => setSettingsTab('general')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '10px',
+              border: settingsTab === 'general' ? '1px solid var(--primary)' : '1px solid #e2e8f0',
+              background: settingsTab === 'general' ? 'rgba(5,150,105,0.08)' : '#fff',
+              color: settingsTab === 'general' ? 'var(--primary)' : '#475569',
+              fontWeight: 700,
+              fontSize: '13px',
+              cursor: 'pointer',
+            }}
+          >
+            ⚙️ Genel Ayarlar
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsTab('license')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '10px',
+              border: settingsTab === 'license' ? '1px solid var(--primary)' : '1px solid #e2e8f0',
+              background: settingsTab === 'license' ? 'rgba(5,150,105,0.08)' : '#fff',
+              color: settingsTab === 'license' ? 'var(--primary)' : '#475569',
+              fontWeight: 700,
+              fontSize: '13px',
+              cursor: 'pointer',
+            }}
+          >
+            🔐 Lisans
+          </button>
+        </div>
+      )}
+
+      {isAdmin && settingsTab === 'license' ? (
+        <LicenseSettingsTab />
+      ) : (
+      <>
 
       {/* Uyarı Bandı */}
       <div style={{
@@ -2553,6 +2598,9 @@ export default function Settings() {
             </div>
           </div>
         </div>
+      )}
+
+      </>
       )}
 
     </div>

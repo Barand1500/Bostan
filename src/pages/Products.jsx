@@ -2434,6 +2434,7 @@ export default function Products() {
                           categoriesCount: parsed.categories.length,
                           unitsCount: parsed.units.length,
                           kdvRates: parsed.kdvRates,
+                          warnings: parsed.warnings || [],
                         });
                         setExcelStep('preview');
                       } catch (err) {
@@ -2455,6 +2456,9 @@ export default function Products() {
                 const newCount = effectiveRows.filter(r => !r.existing).length;
                 const updCount = effectiveRows.filter(r => r.existing).length;
                 const previewSlice = effectiveRows.slice(0, 100);
+                const existingUnitSet = new Set((units || []).map(u => String(u.name || '').trim().toLocaleLowerCase('tr-TR')));
+                const newUnits = [...new Set(effectiveRows.map(r => r.birim_adi).filter(Boolean))]
+                  .filter(u => !existingUnitSet.has(u.trim().toLocaleLowerCase('tr-TR')));
                 return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <div style={{ fontSize: '12px', color: '#475569', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
@@ -2471,6 +2475,18 @@ export default function Products() {
                       </>
                     )}
                   </div>
+
+                  {newUnits.length > 0 && (
+                    <div style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '8px 12px' }}>
+                      ⚠️ <strong>Yeni birim oluşacak:</strong> {newUnits.join(', ')} <span style={{ color: '#b45309' }}>(Yazım hatası yoksa devam edebilirsiniz.)</span>
+                    </div>
+                  )}
+
+                  {excelMeta?.warnings?.length > 0 && (
+                    <div style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '8px 12px' }}>
+                      ⚠️ <strong>Otomatik temizlendi:</strong> {excelMeta.warnings.join(' • ')}
+                    </div>
+                  )}
 
                   {/* Seçenekler */}
                   <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '12px', color: '#334155', background: '#f8fafc', padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>

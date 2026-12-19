@@ -245,21 +245,110 @@ export function normalizeUnit(raw) {
   return s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1).toLocaleLowerCase('tr-TR');
 }
 
-function cleanBarcode(val) {
+function clipStr(val, maxLen) {
   const s = String(val ?? '').trim();
-  if (!s || s === '0') return null;
-  return s;
+  if (!s) return { value: null, clipped: false };
+  if (s.length > maxLen) return { value: s.slice(0, maxLen), clipped: true };
+  return { value: s, clipped: false };
+}
+
+function cleanBarcode(val) {
+  let s;
+  if (typeof val === 'number' && Number.isFinite(val) && Math.abs(val) < 1e15) {
+    s = String(Math.round(val));
+  } else {
+    s = String(val ?? '').trim().replace(/\s+/g, '').replace(/\.0+$/, '');
+  }
+  if (!s || /^0+$/.test(s)) return null;
+  return s.slice(0, 100);
 }
 
 function numOrNull(val) {
   if (val === '' || val === null || val === undefined) return null;
-  const n = typeof val === 'number' ? val : parseFloat(String(val).replace(',', '.').trim());
-  return isNaN(n) ? null : n;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  let s = String(val)
+    .replace(/₺|\$|€|%|try|usd|eur|\btl\b/gi, '')
+    .replace(/\s+/g, '')
+    .trim();
+  if (!s || !/^[+-]?\d[\d.,]*$/.test(s)) return null;
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (lastComma !== -1) {
+    const commaCount = (s.match(/,/g) || []).length;
+    s = commaCount === 1 ? s.replace(',', '.') : s.replace(/,/g, '');
+  } else if (lastDot !== -1) {
+    const dotCount = (s.match(/\./g) || []).length;
+    if (dotCount > 1) s = s.replace(/\./g, '');
+  }
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : null;
 }
 
 function roundNum(val, decimals = 3) {
   const factor = Math.pow(10, decimals);
   return Math.round(val * factor) / factor;
+}
+
+function cleanPrice(val) {
+  const isEmpty = val === '' || val === null || val === undefined || String(val).trim() === '';
+  if (isEmpty) return { value: 0, fixed: false };
+  const n = numOrNull(val);
+  if (n === null || n < 0 || n > 99999999.99) return { value: 0, fixed: true };
+  return { value: roundNum(n, 2), fixed: false };
+}
+
+function cleanKdv(val) {
+  const isEmpty = val === '' || val === null || val === undefined || String(val).trim() === '';
+  if (isEmpty) return { value: null, invalid: false };
+  const n = numOrNull(val);
+  if (n === null || n < 0 || n > 100) return { value: null, invalid: true };
+  return { value: roundNum(n, 2), invalid: false };
+}
+
+function cleanPosDec(val, max = 99999999.99) {
+  const n = numOrNull(val);
+  if (n === null || n <= 0 || n > max) return null;
+  return roundNum(n, 2);
+}
+
+function cleanStockQty(val) {
+  const n = numOrNull(val);
+  if (n === null || Math.abs(n) > 999999999.999) return null;
+  return roundNum(n, 3);
+}
+
+function cleanIskonto(val) {
+  const raw = String(val ?? '').trim().replace(/^%+|%+$/g, '').replace(/\s+/g, '').replace(/,/g, '.');
+  if (!raw || !/^\d+(\.\d+)?(\+\d+(\.\d+)?)*$/.test(raw)) return null;
+  const parts = raw.split('+').map(p => roundNum(parseFloat(p), 2));
+  if (!parts.some(n => n > 0)) return null;
+  return parts.join('+');
+}
+
+function parseIskontoWithWarn(val) {
+  const raw = String(val ?? '').trim();
+  if (!raw) return { value: null, invalid: false };
+  const cleaned = cleanIskonto(val);
+  if (cleaned !== null) return { value: cleaned, invalid: false };
+  const zeroCheck = raw.replace(/^%+|%+$/g, '').replace(/\s+/g, '').replace(/,/g, '.');
+  if (/^0+(\.0+)?(\+0+(\.0+)?)*$/.test(zeroCheck)) return { value: null, invalid: false };
+  return { value: null, invalid: true };
+}
+
+function buildWarnings({ invalidIskCount, invalidKdvCount, invalidPriceCount, clippedTextCount, skippedEmptyCount }) {
+  const warnings = [];
+  if (invalidPriceCount > 0) warnings.push(`${invalidPriceCount} satırda geçersiz/negatif fiyat 0 yapıldı`);
+  if (invalidKdvCount > 0) warnings.push(`${invalidKdvCount} satırda geçersiz KDV (0-100 dışı) yoksayıldı`);
+  if (invalidIskCount > 0) warnings.push(`${invalidIskCount} satırda geçersiz iskonto yoksayıldı`);
+  if (clippedTextCount > 0) warnings.push(`${clippedTextCount} satırda uzun metin kırpıldı`);
+  if (skippedEmptyCount > 0) warnings.push(`${skippedEmptyCount} boş ürün satırı atlandı`);
+  return warnings;
 }
 
 function normHdr(val) {
@@ -351,6 +440,11 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
   let duplicateCount = 0;
   let zeroPriceCount = 0;
   let processedSheets = 0;
+  let invalidIskCount = 0;
+  let invalidKdvCount = 0;
+  let invalidPriceCount = 0;
+  let clippedTextCount = 0;
+  const skippedEmptyCount = 0;
 
   const brandSet = new Set();
   const catSet = new Set();
@@ -391,7 +485,8 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
 
       if (!rawName) continue;
 
-      const stokKodu = rawCode || null;
+      const codeClip = clipStr(rawCode, 100);
+      const stokKodu = codeClip.value;
       if (stokKodu) {
         const codeUpper = stokKodu.toLocaleUpperCase('tr-TR');
         if (seenCodes.has(codeUpper)) {
@@ -404,39 +499,65 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
       const bosInfo = stokKodu ? bosMap.get(stokKodu) : null;
 
       const barkod = (cols.barkod >= 0 ? cleanBarcode(r[cols.barkod]) : null) || bosInfo?.barkod || null;
-      const aciklama = cols.aciklama >= 0 ? (String(r[cols.aciklama] ?? '').trim() || null) : null;
-      const koliIciAdet = cols.koliIci >= 0 ? numOrNull(r[cols.koliIci]) : null;
-      const adetGr = cols.adetGr >= 0 ? numOrNull(r[cols.adetGr]) : null;
+      const aciklamaClip = cols.aciklama >= 0 ? clipStr(r[cols.aciklama], 500) : { value: null, clipped: false };
+      const aciklama = aciklamaClip.value;
+      const koliIciAdet = cols.koliIci >= 0 ? cleanPosDec(r[cols.koliIci]) : null;
+      const adetGr = cols.adetGr >= 0 ? cleanPosDec(r[cols.adetGr]) : null;
 
-      let kdvOrani = cols.kdv >= 0 ? numOrNull(r[cols.kdv]) : null;
-      if (kdvOrani === null && bosInfo?.kdv != null) kdvOrani = bosInfo.kdv;
+      let kdvOrani = null;
+      if (cols.kdv >= 0) {
+        const kd = cleanKdv(r[cols.kdv]);
+        kdvOrani = kd.value;
+        if (kd.invalid) invalidKdvCount++;
+      }
+      if (kdvOrani === null && bosInfo?.kdv != null) {
+        const bk = cleanKdv(bosInfo.kdv);
+        kdvOrani = bk.value;
+      }
       const kdvDahil = kdvOrani !== null ? 1 : null;
 
-      let fiyat = cols.listeFiyati >= 0 ? numOrNull(r[cols.listeFiyati]) : null;
-      if ((fiyat === null || fiyat === 0) && bosInfo?.fiyat != null && bosInfo.fiyat > 0) {
-        fiyat = bosInfo.fiyat;
+      let fiyat = 0;
+      if (cols.listeFiyati >= 0) {
+        const fp = cleanPrice(r[cols.listeFiyati]);
+        fiyat = fp.value;
+        if (fp.fixed) invalidPriceCount++;
       }
-      if (fiyat === null || fiyat < 0) fiyat = 0;
-      fiyat = roundNum(fiyat, 2);
+      if (fiyat === 0 && bosInfo?.fiyat != null) {
+        const bf = cleanPrice(bosInfo.fiyat);
+        if (bf.value > 0) fiyat = bf.value;
+      }
       if (fiyat === 0) zeroPriceCount++;
 
-      const iskVal = cols.isk >= 0 ? numOrNull(r[cols.isk]) : null;
-      const iskontoOrani = iskVal !== null && iskVal > 0 ? String(roundNum(iskVal, 2)) : null;
+      let iskontoOrani = null;
+      if (cols.isk >= 0) {
+        const isk = parseIskontoWithWarn(r[cols.isk]);
+        iskontoOrani = isk.value;
+        if (isk.invalid) invalidIskCount++;
+      }
       const iskontoTipi = iskontoOrani ? 'oran' : null;
 
-      let stokMiktari = cols.stokMiktari >= 0 ? numOrNull(r[cols.stokMiktari]) : null;
-      if (stokMiktari === null && bosInfo?.stok != null) stokMiktari = bosInfo.stok;
-      if (stokMiktari !== null) stokMiktari = roundNum(stokMiktari, 3);
+      let stokMiktari = cols.stokMiktari >= 0 ? cleanStockQty(r[cols.stokMiktari]) : null;
+      if (stokMiktari === null && bosInfo?.stok != null) stokMiktari = cleanStockQty(bosInfo.stok);
 
-      const birimAdi = (cols.birim >= 0 && String(r[cols.birim] ?? '').trim())
+      const rawUnit = (cols.birim >= 0 && String(r[cols.birim] ?? '').trim())
         ? normalizeUnit(r[cols.birim])
         : (bosInfo?.birim || 'Adet');
+      const unitClip = clipStr(rawUnit, 50);
+      const birimAdi = unitClip.value || 'Adet';
 
-      const urunAdi = rawName.toLocaleUpperCase('tr-TR');
+      const nameClip = clipStr(rawName.toLocaleUpperCase('tr-TR'), 255);
+      const urunAdi = nameClip.value;
+      const brandClip = clipStr(brandName, 100);
+      const safeBrandName = brandClip.value || 'Markasız';
+      const subcatClip = clipStr(currentSubcat, 100);
+      const safeSubcat = subcatClip.value;
+      if (codeClip.clipped || aciklamaClip.clipped || unitClip.clipped || nameClip.clipped || brandClip.clipped || subcatClip.clipped) {
+        clippedTextCount++;
+      }
 
-      brandSet.add(brandName);
-      catSet.add(brandName);
-      if (currentSubcat) catSet.add(`${brandName} › ${currentSubcat}`);
+      brandSet.add(safeBrandName);
+      catSet.add(safeBrandName);
+      if (safeSubcat) catSet.add(`${safeBrandName} › ${safeSubcat}`);
       unitSet.add(birimAdi);
       if (kdvOrani !== null) kdvSet.add(kdvOrani);
 
@@ -447,9 +568,9 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
         aciklama,
         fiyat,
         birim_adi: birimAdi,
-        marka_adi: brandName,
-        ana_kategori: brandName,
-        alt_kategori: currentSubcat || null,
+        marka_adi: safeBrandName,
+        ana_kategori: safeBrandName,
+        alt_kategori: safeSubcat,
         koli_ici_adet: koliIciAdet,
         adet_gr: adetGr,
         kdv_orani: kdvOrani,
@@ -473,6 +594,7 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
     categories: [...catSet],
     units: [...unitSet],
     kdvRates: [...kdvSet].sort((a, b) => a - b),
+    warnings: buildWarnings({ invalidIskCount, invalidKdvCount, invalidPriceCount, clippedTextCount, skippedEmptyCount }),
   };
 }
 
@@ -483,37 +605,60 @@ function parseSingleSheet(wb) {
     throw new Error('Dosyada hiç veri bulunamadı.');
   }
 
-  const cols = findHeaderCols(data[0]);
-  const isFullTemplate = cols.urunAdi >= 0 && (
-    cols.stokKodu >= 0 || cols.barkod >= 0 || cols.birim >= 0 || cols.marka >= 0 ||
-    cols.anaKategori >= 0 || cols.koliIci >= 0 || cols.adetGr >= 0 || cols.kdv >= 0 ||
-    cols.fiyatFlat >= 0 || cols.listeFiyati >= 0
+  const checkFullTemplate = (c) => c.urunAdi >= 0 && (
+    c.stokKodu >= 0 || c.barkod >= 0 || c.birim >= 0 || c.marka >= 0 ||
+    c.anaKategori >= 0 || c.koliIci >= 0 || c.adetGr >= 0 || c.kdv >= 0 ||
+    c.fiyatFlat >= 0 || c.listeFiyati >= 0
   );
+
+  let headerRowIdx = 0;
+  let cols = findHeaderCols(data[0]);
+  let isFullTemplate = checkFullTemplate(cols);
+  if (!isFullTemplate) {
+    const maxScan = Math.min(10, data.length);
+    for (let rIdx = 1; rIdx < maxScan; rIdx++) {
+      const cand = findHeaderCols(data[rIdx]);
+      if (checkFullTemplate(cand)) {
+        headerRowIdx = rIdx;
+        cols = cand;
+        isFullTemplate = true;
+        break;
+      }
+    }
+  }
 
   const items = [];
   const seenCodes = new Set();
   let duplicateCount = 0;
   let zeroPriceCount = 0;
+  let invalidIskCount = 0;
+  let invalidKdvCount = 0;
+  let invalidPriceCount = 0;
+  let clippedTextCount = 0;
+  let skippedEmptyCount = 0;
   const brandSet = new Set();
   const catSet = new Set();
   const unitSet = new Set();
   const kdvSet = new Set();
 
-  for (let i = 1; i < data.length; i++) {
+  for (let i = headerRowIdx + 1; i < data.length; i++) {
     const r = data[i];
     if (!isFullTemplate) {
       // Eski 2 sütunlu şablon (A = Ürün Adı, B = Fiyat)
-      const name = String(r[0] || '').trim().toLocaleUpperCase('tr-TR');
-      if (!name) continue;
-      const fiyat = numOrNull(r[1]) ?? 0;
-      if (fiyat === 0) zeroPriceCount++;
+      const nameRaw = String(r[0] || '').trim().toLocaleUpperCase('tr-TR');
+      if (!nameRaw) continue;
+      const nameClip = clipStr(nameRaw, 255);
+      if (nameClip.clipped) clippedTextCount++;
+      const fp = cleanPrice(r[1]);
+      if (fp.fixed) invalidPriceCount++;
+      if (fp.value === 0) zeroPriceCount++;
       unitSet.add('Kg');
       items.push({
         stok_kodu: null,
-        urun_adi: name,
+        urun_adi: nameClip.value,
         barkod: null,
         aciklama: null,
-        fiyat: Math.max(0, fiyat),
+        fiyat: fp.value,
         birim_adi: 'Kg',
         marka_adi: null,
         ana_kategori: null,
@@ -531,11 +676,19 @@ function parseSingleSheet(wb) {
       continue;
     }
 
-    const rawName = String(r[cols.urunAdi] ?? '').trim();
-    if (!rawName) continue;
-    const urunAdi = rawName.toLocaleUpperCase('tr-TR');
+    const rowHasAnyContent = r.some(c => String(c ?? '').trim() !== '');
+    if (!rowHasAnyContent) continue;
 
-    const stokKodu = cols.stokKodu >= 0 ? (String(r[cols.stokKodu] ?? '').trim() || null) : null;
+    const rawName = String(r[cols.urunAdi] ?? '').trim();
+    if (!rawName) {
+      skippedEmptyCount++;
+      continue;
+    }
+    const nameClip = clipStr(rawName.toLocaleUpperCase('tr-TR'), 255);
+    const urunAdi = nameClip.value;
+
+    const codeClip = cols.stokKodu >= 0 ? clipStr(r[cols.stokKodu], 100) : { value: null, clipped: false };
+    const stokKodu = codeClip.value;
     if (stokKodu) {
       const codeUpper = stokKodu.toLocaleUpperCase('tr-TR');
       if (seenCodes.has(codeUpper)) {
@@ -546,22 +699,41 @@ function parseSingleSheet(wb) {
     }
 
     const priceIdx = cols.fiyatFlat >= 0 ? cols.fiyatFlat : cols.listeFiyati;
-    let fiyat = priceIdx >= 0 ? (numOrNull(r[priceIdx]) ?? 0) : 0;
-    if (fiyat < 0) fiyat = 0;
-    fiyat = roundNum(fiyat, 2);
+    const fp = priceIdx >= 0 ? cleanPrice(r[priceIdx]) : { value: 0, fixed: false };
+    const fiyat = fp.value;
+    if (fp.fixed) invalidPriceCount++;
     if (fiyat === 0) zeroPriceCount++;
 
-    const birimAdi = cols.birim >= 0 && String(r[cols.birim] ?? '').trim()
+    const rawUnit = cols.birim >= 0 && String(r[cols.birim] ?? '').trim()
       ? normalizeUnit(r[cols.birim])
       : 'Kg';
+    const unitClip = clipStr(rawUnit, 50);
+    const birimAdi = unitClip.value || 'Kg';
+
     const barkod = cols.barkod >= 0 ? cleanBarcode(r[cols.barkod]) : null;
-    const aciklama = cols.aciklama >= 0 ? (String(r[cols.aciklama] ?? '').trim() || null) : null;
-    const markaAdi = cols.marka >= 0 ? (String(r[cols.marka] ?? '').trim() || null) : null;
-    const anaKat = cols.anaKategori >= 0 ? (String(r[cols.anaKategori] ?? '').trim() || null) : null;
-    const altKat = cols.altKategori >= 0 ? (String(r[cols.altKategori] ?? '').trim() || null) : null;
-    const koliIciAdet = cols.koliIci >= 0 ? numOrNull(r[cols.koliIci]) : null;
-    const adetGr = cols.adetGr >= 0 ? numOrNull(r[cols.adetGr]) : null;
-    const kdvOrani = cols.kdv >= 0 ? numOrNull(r[cols.kdv]) : null;
+    const aciklamaClip = cols.aciklama >= 0 ? clipStr(r[cols.aciklama], 500) : { value: null, clipped: false };
+    const markaClip = cols.marka >= 0 ? clipStr(r[cols.marka], 100) : { value: null, clipped: false };
+    const anaKatClip = cols.anaKategori >= 0 ? clipStr(r[cols.anaKategori], 100) : { value: null, clipped: false };
+    const altKatClip = cols.altKategori >= 0 ? clipStr(r[cols.altKategori], 100) : { value: null, clipped: false };
+
+    const aciklama = aciklamaClip.value;
+    const markaAdi = markaClip.value;
+    const anaKat = anaKatClip.value;
+    const altKat = altKatClip.value;
+
+    if (nameClip.clipped || codeClip.clipped || unitClip.clipped || aciklamaClip.clipped || markaClip.clipped || anaKatClip.clipped || altKatClip.clipped) {
+      clippedTextCount++;
+    }
+
+    const koliIciAdet = cols.koliIci >= 0 ? cleanPosDec(r[cols.koliIci]) : null;
+    const adetGr = cols.adetGr >= 0 ? cleanPosDec(r[cols.adetGr]) : null;
+
+    let kdvOrani = null;
+    if (cols.kdv >= 0) {
+      const kd = cleanKdv(r[cols.kdv]);
+      kdvOrani = kd.value;
+      if (kd.invalid) invalidKdvCount++;
+    }
 
     let kdvDahil = null;
     if (kdvOrani !== null) {
@@ -573,13 +745,15 @@ function parseSingleSheet(wb) {
       }
     }
 
-    const rawIsk = cols.isk >= 0 ? String(r[cols.isk] ?? '').trim() : '';
-    const iskNum = rawIsk ? numOrNull(rawIsk) : null;
-    const iskontoOrani = rawIsk && (iskNum === null || iskNum > 0) ? rawIsk : null;
+    let iskontoOrani = null;
+    if (cols.isk >= 0) {
+      const isk = parseIskontoWithWarn(r[cols.isk]);
+      iskontoOrani = isk.value;
+      if (isk.invalid) invalidIskCount++;
+    }
     const iskontoTipi = iskontoOrani ? 'oran' : null;
 
-    const rawStokMiktari = cols.stokMiktari >= 0 ? numOrNull(r[cols.stokMiktari]) : null;
-    const stokMiktari = rawStokMiktari !== null ? roundNum(rawStokMiktari, 3) : null;
+    const stokMiktari = cols.stokMiktari >= 0 ? cleanStockQty(r[cols.stokMiktari]) : null;
     let stokDurumu = true;
     if (cols.stokDurumu >= 0 && String(r[cols.stokDurumu] ?? '').trim() !== '') {
       const sd = normHdr(r[cols.stokDurumu]);
@@ -626,6 +800,7 @@ function parseSingleSheet(wb) {
     categories: [...catSet],
     units: [...unitSet],
     kdvRates: [...kdvSet].sort((a, b) => a - b),
+    warnings: buildWarnings({ invalidIskCount, invalidKdvCount, invalidPriceCount, clippedTextCount, skippedEmptyCount }),
   };
 }
 

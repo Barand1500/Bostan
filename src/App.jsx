@@ -11,6 +11,7 @@ import './styles/global.css';
 import CustomerPortal from './pages/CustomerPortal';
 
 import Navbar from './components/Navbar';
+import LicenseGate from './components/LicenseGate';
 import './components/Navbar.css';
 import { useData } from './context/DataContext';
 
@@ -41,7 +42,7 @@ const setStoredSession = (session) => {
 };
 
 export default function App() {
-  const { loading, apiError, clearApiError, siteSettings } = useData();
+  const { loading, apiError, clearApiError, siteSettings, fetchData } = useData();
   const [session, setSessionState] = useState(getStoredSession);
   const [page, setPage] = useState('products');
   const [showF1Help, setShowF1Help] = useState(false);
@@ -77,6 +78,11 @@ export default function App() {
       setStoredSession(resolved);
       return resolved;
     });
+  };
+
+  const handleLogout = () => {
+    fetch('/api/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    setSession(null);
   };
 
   // Sayfa yüklendiğinde localStorage'dan session kontrol et
@@ -140,19 +146,24 @@ export default function App() {
   ) : null;
 
   if (!session) {
-    return <>{errorToast}<Login onLogin={setSession} /></>;
+    return (
+      <LicenseGate session={null} onLogout={handleLogout} onUnlocked={fetchData}>
+        {errorToast}
+        <Login onLogin={setSession} />
+      </LicenseGate>
+    );
   }
 
   // CUSTOMER VIEW
   if (session.role === 'customer') {
     console.log('📱 CustomerPortal render ediliyor...');
     return (
-      <>
+      <LicenseGate session={session} onLogout={handleLogout} onUnlocked={fetchData}>
         {errorToast}
         <div className="main-content" style={{ marginLeft: 0, padding: '0 20px 20px' }}>
-          <CustomerPortal customer={session} onLogout={() => setSession(null)} onSessionUpdate={setSession} />
+          <CustomerPortal customer={session} onLogout={handleLogout} onSessionUpdate={setSession} />
         </div>
-      </>
+      </LicenseGate>
     );
   }
 
@@ -174,7 +185,7 @@ export default function App() {
       case 'products': return <Products />;
       case 'customers': return <Customers />;
       case 'users': return <Users />;
-      case 'settings': return (isSysAdmin || allowed.includes('settings')) ? <Settings /> : <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2></div>;
+      case 'settings': return (isSysAdmin || allowed.includes('settings')) ? <Settings session={session} /> : <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2></div>;
       default: return <Products />;
     }
   };
@@ -214,14 +225,14 @@ export default function App() {
   ) : null;
 
   return (
-    <>
+    <LicenseGate session={session} onLogout={handleLogout} onUnlocked={fetchData}>
       {errorToast}
       {f1Modal}
       <div className="app-container">
         <Navbar
           active={page}
           onNav={setPage}
-          onLogout={() => setSession(null)}
+          onLogout={handleLogout}
           session={session}
           onSessionUpdate={setSession}
         />
@@ -229,7 +240,7 @@ export default function App() {
           {renderPage()}
         </main>
       </div>
-    </>
+    </LicenseGate>
   );
 }
 

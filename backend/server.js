@@ -55,8 +55,44 @@ function checkDailyLimit() {
 
 const multer = require('multer');
 const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
+const { createLicenseService } = require('./services/licenseService');
+
+const JWT_ADMIN_SECRET = process.env.JWT_SECRET || 'bostan_local_admin_secret_fallback';
+const ADMIN_COOKIE_NAME = 'bostan_admin_token';
+
+function createRateLimiter({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || 'unknown';
+    const arr = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (arr.length >= max) {
+      return res.status(429).json({ error: 'Çok fazla deneme yaptınız. Lütfen daha sonra tekrar deneyin.' });
+    }
+    arr.push(now);
+    hits.set(key, arr);
+    next();
+  };
+}
+
+function requireAdmin(req, res, next) {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (!token) return res.status(403).json({ error: 'Bu işlem için yönetici yetkisi gereklidir.' });
+  try {
+    const decoded = jwt.verify(token, JWT_ADMIN_SECRET);
+    if (decoded?.role !== 'admin') {
+      return res.status(403).json({ error: 'Bu işlem için yönetici yetkisi gereklidir.' });
+    }
+    req.adminUser = decoded;
+    next();
+  } catch {
+    return res.status(403).json({ error: 'Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.' });
+  }
+}
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors({
   origin: true, // veya spesifik origin: 'http://localhost:5173'
   credentials: true // Cookie göndermek için gerekli
@@ -76,6 +112,85 @@ if (!fs.existsSync(uploadsMarkaDir)) fs.mkdirSync(uploadsMarkaDir, { recursive: 
 const uploadsStatic = express.static(path.join(__dirname, 'uploads'));
 app.use('/api/uploads', uploadsStatic);
 app.use('/uploads', uploadsStatic);
+
+// --- SAĞLIK KONTROLÜ & LİSANS PUBLIC UÇLARI (Middleware öncesi muaf) ---
+let licenseService = null;
+const refreshLimiter = createRateLimiter({ windowMs: 5 * 60 * 1000, max: 20 });
+const activateLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 10 });
+
+const healthHandler = (_req, res) => res.json({ ok: true });
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
+app.post('/api/logout', (_req, res) => {
+  res.clearCookie(ADMIN_COOKIE_NAME, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+  });
+  res.json({ ok: true });
+});
+
+const publicLicenseGetHandler = async (req, res) => {
+  try {
+    if (!licenseService) return res.status(503).json({ error: 'Lisans servisi başlatılıyor.' });
+    const raw = await licenseService.getStatus({ forceRefresh: false });
+    const checked = licenseService.applyIpCheck(raw, req.ip);
+    res.json(checked);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+const publicLicenseRefreshHandler = async (req, res) => {
+  try {
+    if (!licenseService) return res.status(503).json({ error: 'Lisans servisi başlatılıyor.' });
+    const raw = await licenseService.getStatus({ forceRefresh: true });
+    const checked = licenseService.applyIpCheck(raw, req.ip);
+    res.json(checked);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+const publicLicenseActivateHandler = async (req, res) => {
+  try {
+    if (!licenseService) return res.status(503).json({ error: 'Lisans servisi başlatılıyor.' });
+    const result = await licenseService.activateKey(req.body?.expectedKey, req.ip);
+    return res.status(result.httpStatus || 200).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+};
+
+app.get('/api/public/license', publicLicenseGetHandler);
+app.get('/public/license', publicLicenseGetHandler);
+app.post('/api/public/license/refresh', refreshLimiter, publicLicenseRefreshHandler);
+app.post('/public/license/refresh', refreshLimiter, publicLicenseRefreshHandler);
+app.post('/api/public/license/activate', activateLimiter, publicLicenseActivateHandler);
+app.post('/public/license/activate', activateLimiter, publicLicenseActivateHandler);
+
+// Lisans doğrulama middleware'i (/api/health, /api/uploads, /api/public/license*, /api/logout muaf)
+app.use('/api', async (req, res, next) => {
+  if (!licenseService) return next();
+  try {
+    const raw = await licenseService.getStatus({ forceRefresh: false });
+    const checked = licenseService.applyIpCheck(raw, req.ip);
+    if (checked.enabled && !checked.valid) {
+      return res.status(403).json({
+        code: 'LICENSE_INVALID',
+        message: checked.message,
+        details: checked,
+      });
+    }
+    req.licenseStatus = checked;
+    next();
+  } catch (err) {
+    return res.status(403).json({
+      code: 'LICENSE_INVALID',
+      message: 'Lisans doğrulaması sırasında hata oluştu.',
+      details: { enabled: true, valid: false, reason: 'SERVER_UNREACHABLE', message: err.message },
+    });
+  }
+});
 
 /** Veritabanındaki görsel yolunu /uploads/... formatına çevirir */
 function normalizeGorselDbPath(gorselYolu) {
@@ -167,6 +282,44 @@ db.getConnection((err, connection) => {
 // DB'yi app.locals'a ata (route'lardan erişim için)
 app.locals.db = db;
 
+// Lisans doğrulama servisini başlat (site_settings tablosu kullanılır, yeni migration gerekmez)
+licenseService = createLicenseService({ db });
+
+const adminLicenseGetHandler = async (req, res) => {
+  try {
+    const info = await licenseService.getAdminInfo(req.ip);
+    const [[row]] = await db.promise().query('SELECT COUNT(*) AS cnt FROM personeller');
+    res.json({
+      fields: info.fields,
+      status: info.status,
+      usage: { activeStaffCount: Number(row?.cnt || 0) },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+const adminLicensePutHandler = async (req, res) => {
+  try {
+    const result = await licenseService.updateAdminKey(req.body?.expectedKey, req.ip);
+    if (!result.ok) {
+      return res.status(result.httpStatus || 400).json(result);
+    }
+    const [[row]] = await db.promise().query('SELECT COUNT(*) AS cnt FROM personeller');
+    res.json({
+      ok: true,
+      fields: result.fields,
+      status: result.status,
+      usage: { activeStaffCount: Number(row?.cnt || 0) },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+};
+app.get('/api/license/info', requireAdmin, adminLicenseGetHandler);
+app.get('/license/info', requireAdmin, adminLicenseGetHandler);
+app.put('/api/license/info', requireAdmin, adminLicensePutHandler);
+app.put('/license/info', requireAdmin, adminLicensePutHandler);
+
 // Startup migration: Yeni kolonlari ekle (MySQL uyumlu, kolon varsa sessizce atla)
 ['bilgi_guncelleme_tarihi'].forEach(col => {
   db.query(`ALTER TABLE urunler ADD COLUMN ${col} TIMESTAMP NULL DEFAULT NULL`, (err) => {
@@ -227,7 +380,7 @@ db.query(`CREATE TABLE IF NOT EXISTS site_settings (
 
 // --- SİTE AYARLARI API ---
 app.get('/api/ayarlar', (req, res) => {
-  db.query('SELECT `key`, `value` FROM site_settings', (err, rows) => {
+  db.query("SELECT `key`, `value` FROM site_settings WHERE `key` != 'lisans_ayarlari'", (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     const settings = {};
     rows.forEach(r => { settings[r.key] = r.value; });
@@ -1233,46 +1386,57 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       createdKdv++;
     };
 
+    const clip = (v, n) => {
+      const s = String(v ?? '').trim();
+      return s ? s.slice(0, n) : null;
+    };
+
     for (const item of items) {
-      const urunAdi = String(item.urun_adi || '').trim();
+      const urunAdi = clip(item.urun_adi, 255);
       if (!urunAdi) { skipped++; continue; }
 
       let fiyat = parseFloat(item.fiyat);
-      if (isNaN(fiyat) || fiyat < 0) fiyat = 0;
+      if (!Number.isFinite(fiyat) || fiyat < 0 || fiyat > 99999999.99) fiyat = 0;
       if (options.skipZeroPrice && fiyat <= 0) { skipped++; continue; }
 
-      const stokMiktari = parseOptNum(item.stok_miktari);
+      const rawStokMiktari = parseOptNum(item.stok_miktari);
+      const stokMiktari = (rawStokMiktari !== null && Number.isFinite(rawStokMiktari) && Math.abs(rawStokMiktari) <= 999999999.999)
+        ? rawStokMiktari
+        : null;
       const stokDurumu = (options.syncStockStatus && stokMiktari !== null)
         ? (stokMiktari > 0 ? 1 : 0)
         : (item.stok_durumu !== undefined ? (item.stok_durumu ? 1 : 0) : 1);
 
-      const stokKodu = item.stok_kodu && String(item.stok_kodu).trim() ? String(item.stok_kodu).trim() : null;
-      const barkodVal = item.barkod && String(item.barkod).trim() ? String(item.barkod).trim() : null;
-      const aciklamaVal = item.aciklama && String(item.aciklama).trim() ? String(item.aciklama).trim() : null;
-      const koliIciAdet = parseOptNum(item.koli_ici_adet);
-      const adetGr = parseOptNum(item.adet_gr);
-      const kdvOrani = parseOptNum(item.kdv_orani);
+      const stokKodu = clip(item.stok_kodu, 100);
+      const barkodVal = clip(item.barkod, 100);
+      const aciklamaVal = clip(item.aciklama, 500);
+      const rawKoli = parseOptNum(item.koli_ici_adet);
+      const koliIciAdet = (rawKoli !== null && Number.isFinite(rawKoli) && rawKoli > 0 && rawKoli <= 99999999.99) ? rawKoli : null;
+      const rawAdetGr = parseOptNum(item.adet_gr);
+      const adetGr = (rawAdetGr !== null && Number.isFinite(rawAdetGr) && rawAdetGr > 0 && rawAdetGr <= 99999999.99) ? rawAdetGr : null;
+      const rawKdv = parseOptNum(item.kdv_orani);
+      const kdvOrani = (rawKdv !== null && Number.isFinite(rawKdv) && rawKdv >= 0 && rawKdv <= 100) ? rawKdv : null;
       const kdvDahil = kdvOrani !== null
         ? (item.kdv_dahil !== undefined && item.kdv_dahil !== null ? (item.kdv_dahil ? 1 : 0) : 1)
         : null;
-      const iskontoOrani = (item.iskonto_orani !== undefined && item.iskonto_orani !== null && String(item.iskonto_orani).trim() !== '')
-        ? String(item.iskonto_orani).trim()
-        : null;
+      const iskontoOrani = clip(item.iskonto_orani, 100);
       const iskontoTipi = iskontoOrani ? (item.iskonto_tipi || 'oran') : null;
       const pbId = parseInt(item.para_birimi_id) || 1;
 
-      const birimId = await ensureUnit(item.birim_adi);
-      const markaId = await ensureBrand(item.marka_adi);
+      const birimId = await ensureUnit(clip(item.birim_adi, 50));
+      const markaId = await ensureBrand(clip(item.marka_adi, 100));
       if (kdvOrani !== null) await ensureKdv(kdvOrani);
 
       let anaCatId = null;
       let leafCatId = null;
-      if (item.ana_kategori && String(item.ana_kategori).trim()) {
-        anaCatId = await ensureCategory(item.ana_kategori, null);
+      const anaKatName = clip(item.ana_kategori, 100);
+      if (anaKatName) {
+        anaCatId = await ensureCategory(anaKatName, null);
         leafCatId = anaCatId;
       }
-      if (item.alt_kategori && String(item.alt_kategori).trim()) {
-        leafCatId = await ensureCategory(item.alt_kategori, anaCatId);
+      const altKatName = clip(item.alt_kategori, 100);
+      if (altKatName) {
+        leafCatId = await ensureCategory(altKatName, anaCatId);
       }
 
       const codeKey = stokKodu ? normUpper(stokKodu) : null;
@@ -1430,11 +1594,31 @@ app.get('/api/personeller', (req, res) => {
   });
 });
 
-app.post('/api/personeller', (req, res) => {
+app.post('/api/personeller', async (req, res) => {
   const { ad_soyad, kullanici_adi, sifre, yetkiler } = req.body;
   if (!ad_soyad || !ad_soyad.trim()) return res.status(400).json({ error: 'Ad Soyad zorunludur.' });
   if (!kullanici_adi || !kullanici_adi.trim()) return res.status(400).json({ error: 'Kullanıcı adı zorunludur.' });
   if (!sifre) return res.status(400).json({ error: 'Şifre zorunludur.' });
+
+  // Lisans kullanıcı limiti kontrolü (yalnızca şablonda kullanici_sayisi ekliyse ve maxUsers tanımlıysa)
+  try {
+    const licStatus = req.licenseStatus || (licenseService ? await licenseService.getStatus({ forceRefresh: false }) : null);
+    if (licStatus?.enabled && licStatus.features?.maxUsers != null) {
+      const [[row]] = await db.promise().query('SELECT COUNT(*) AS cnt FROM personeller');
+      const activeCount = Number(row?.cnt || 0);
+      if (activeCount >= licStatus.features.maxUsers) {
+        return res.status(403).json({
+          code: 'LICENSE_USER_LIMIT_REACHED',
+          error: `Lisans paketinizin maksimum kullanıcı sınırına (${licStatus.features.maxUsers}) ulaştınız.`,
+          maxUsers: licStatus.features.maxUsers,
+          activeStaffCount: activeCount,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Kullanıcı limiti kontrol hatası:', err.message);
+  }
+
   db.query('INSERT INTO personeller (ad_soyad, kullanici_adi, sifre) VALUES (?, ?, ?)',
     [ad_soyad, kullanici_adi, sifre], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
@@ -1556,6 +1740,11 @@ app.post('/api/login', (req, res) => {
     const custSql = 'SELECT * FROM musteriler WHERE (eposta = ? OR telefon = ? OR vkn_tc = ?) AND sifre = ?';
     db.query(custSql, [identity, identity, identity, password], (err2, cust) => {
       if (err2 || !cust || cust.length === 0) return res.status(401).json({ error: 'Bilgiler hatali!' });
+      res.clearCookie(ADMIN_COOKIE_NAME, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+      });
       return res.json({ user: cust[0], role: 'customer' });
     });
   };
@@ -1565,6 +1754,21 @@ app.post('/api/login', (req, res) => {
     if (staff && staff.length > 0) {
       const pId = staff[0].id;
       const isAdmin = staff[0].kullanici_adi === 'admin';
+      if (isAdmin) {
+        const token = jwt.sign({ id: pId, kullanici_adi: staff[0].kullanici_adi, role: 'admin' }, JWT_ADMIN_SECRET, { expiresIn: '7d' });
+        res.cookie(ADMIN_COOKIE_NAME, token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+        });
+      } else {
+        res.clearCookie(ADMIN_COOKIE_NAME, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+        });
+      }
       db.query('SELECT sayfa_adi FROM personel_yetkileri WHERE personel_id = ?', [pId], (err3, perms) => {
         const yetkiler = perms ? perms.map(p => p.sayfa_adi) : [];
         return res.json({ user: { ...staff[0], yetkiler }, role: isAdmin ? 'admin' : 'staff' });
