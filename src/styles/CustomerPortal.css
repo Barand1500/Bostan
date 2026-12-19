@@ -741,23 +741,35 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
   .cp-cartbar-txt small { font-size: 12px; font-weight: 500; line-height: 1; opacity: .8; }
   .cp-cartbar-sum { margin-right: 12px; font-size: 18px; font-weight: 750; letter-spacing: -.02em; animation: cp-num .45s var(--bx-ease); }
 
+  /* Kabartmalı yuva (yönetici menüsüyle aynı dil): aktif sekmenin altında yaylanarak kayan yükseltilmiş düğme */
   .cp-dock {
-    display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
-    position: fixed; z-index: 130; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); width: min(440px, calc(100% - 24px)); height: 66px; padding: 0 6px;
-    border-radius: 24px; background: var(--bx-glass); -webkit-backdrop-filter: var(--bx-glass-blur); backdrop-filter: var(--bx-glass-blur);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .6), 0 0 0 1px var(--line), var(--bx-sh-3);
+    --cp-cell: calc((100% - 20px) / 5);
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center;
+    position: fixed; z-index: 130; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); width: min(420px, calc(100% - 24px)); height: 68px; padding: 0 10px;
+    border-radius: 34px; background: linear-gradient(180deg, #f7f8fb, #e7e9ef);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / .55), inset 0 0 0 1px rgb(20 24 36 / .06), 0 1px 2px rgb(20 24 36 / .12), 0 14px 30px -12px rgb(20 24 36 / .34), 0 0 0 1px rgb(20 24 36 / .05);
     transform: translateX(-50%); animation: cp-dock-in .8s var(--bx-spring) .4s backwards; transition: transform .45s var(--bx-ease);
   }
   .cp-dock.is-hidden { transform: translate(-50%, 160%); }
-  .cp-dock > button { position: relative; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted-2); font-size: 10.5px; font-weight: 600; transition: color .25s; }
-  .cp-dock > button svg { transition: transform .4s var(--bx-spring); }
-  .cp-dock > button.is-on { color: var(--acc-deep); }
-  .cp-dock > button.is-on:not(.cp-dock-main) svg { transform: translateY(-1px) scale(1.1); }
-  .cp-dock > button.is-on:not(.cp-dock-main)::before { content: ''; position: absolute; top: 9px; width: 46px; height: 30px; border-radius: 15px; background: var(--acc-tint); z-index: -1; animation: cp-pop .35s var(--bx-spring); }
-  .cp-dock-main { align-self: start; width: 58px; height: 58px !important; margin: -20px auto 0; border-radius: 50%; background: var(--acc); color: var(--on) !important; box-shadow: 0 0 0 5px rgb(255 255 255 / .92), 0 12px 22px -6px var(--glow) !important; transition: transform .35s var(--bx-spring) !important; }
-  .cp-dock-main:active { transform: scale(.9); }
-  .cp-dock-main .cp-badge { top: -4px; right: -4px; box-shadow: 0 0 0 2px #fff; }
-  .cp-dock-dot { position: absolute; top: 15px; right: calc(50% - 17px); width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px #fff; }
+  .cp-dock-puck {
+    position: absolute; top: 6px; width: 56px; height: 56px; border-radius: 50%; pointer-events: none;
+    left: calc(10px + var(--i, 0) * var(--cp-cell) + (var(--cp-cell) - 56px) / 2);
+    background: linear-gradient(180deg, #fff, #eff1f5);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgb(20 24 36 / .06), 0 2px 3px rgb(20 24 36 / .14), 0 10px 18px -6px rgb(20 24 36 / .3), 0 0 0 1px rgb(20 24 36 / .05);
+    transition: left .6s cubic-bezier(.3, 1.1, .4, 1), opacity .3s;
+  }
+  .cp-dock-puck::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 16px; height: 4px; margin-left: -8px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 10px 1px var(--glow); }
+  .cp-dock[data-on="2"] .cp-dock-puck { opacity: 0; }
+  .cp-dock > button { position: relative; z-index: 1; height: 68px; display: grid; place-items: center; color: #8a909c; transition: color .3s, translate .5s cubic-bezier(.3, 1.1, .4, 1), scale .5s cubic-bezier(.3, 1.1, .4, 1); }
+  .cp-dock > button svg { width: 24px; height: 24px; transition: transform .45s cubic-bezier(.3, 1.1, .4, 1), filter .3s; }
+  .cp-dock > button:active svg { transform: scale(.88); }
+  .cp-dock > button.is-on:not(.cp-dock-main) { color: var(--acc); translate: 0 -4px; scale: 1.08; }
+  .cp-dock > button.is-on:not(.cp-dock-main) svg { filter: drop-shadow(0 0 6px var(--glow)); }
+  .cp-dock-main { width: 54px; height: 54px !important; margin: 0 auto; border-radius: 50%; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 82%, #fff), var(--acc)); color: var(--on) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / .38), 0 2px 3px rgb(20 24 36 / .18), 0 10px 18px -6px var(--glow) !important; }
+  .cp-dock-main.is-on { box-shadow: inset 0 1px 0 rgb(255 255 255 / .38), 0 0 0 3px #fff, 0 0 0 5px var(--acc), 0 10px 18px -6px var(--glow) !important; }
+  .cp-dock-main svg { filter: none !important; }
+  .cp-dock-main .cp-badge { top: -5px; right: -5px; box-shadow: 0 0 0 2px #eef0f4; }
+  .cp-dock-dot { position: absolute; top: 15px; right: calc(50% - 17px); width: 9px; height: 9px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2.5px #eef0f4; }
 
   .cp-sheet, .cp-drawer { width: 100%; max-height: 94dvh; }
   .cp-in-row { grid-template-columns: 1fr; }

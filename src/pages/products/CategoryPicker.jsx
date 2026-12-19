@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import CatCreateRow from './CatCreateRow';
+import { useCatCreate } from './hooks';
 import { I } from './icons';
 import { lower } from './helpers';
 
@@ -14,10 +16,16 @@ export default function CategoryPicker({ value, onChange, catIndex, startOpen = 
   }, [q, catIndex]);
 
   const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const cc = useCatCreate(q, catIndex.flat, (id) => { onChange(value.includes(id) ? value : [...value, id]); setQ(''); });
+  const onSearchKey = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (list.length === 0) cc.create(); else if (q.trim()) toggle(list[0].id);
+  };
 
   return (
     <div className="pr-catpick">
-      <div className="pr-catpick-sel">
+      <div className={`pr-catpick-sel${startOpen && value.length === 0 ? ' is-none' : ''}`}>
         {value.map((id) => {
           const c = catIndex.byId.get(id);
           return c ? (
@@ -27,18 +35,20 @@ export default function CategoryPicker({ value, onChange, catIndex, startOpen = 
             </span>
           ) : null;
         })}
-        <button type="button" className={`pr-chip is-add${open ? ' is-open' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <I.plus size={14} stroke={2.4} /> {value.length ? 'Ekle' : 'Kategori seç'}
-        </button>
+        {!startOpen && (
+          <button type="button" className={`pr-chip is-add${open ? ' is-open' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            <I.plus size={14} stroke={2.4} /> {value.length ? 'Ekle' : 'Kategori seç'}
+          </button>
+        )}
       </div>
       {open && (
         <div className="pr-catpick-panel">
           <div className="pr-catpick-search">
             <I.search size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kategori ara…" aria-label="Kategori ara" />
+            <input autoFocus={startOpen} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} placeholder="Kategori ara veya yeni yaz…" aria-label="Kategori ara" />
           </div>
           <div className="pr-catpick-list" role="listbox" aria-multiselectable="true">
-            {list.length === 0 && <div className="pr-catpick-empty">Sonuç yok</div>}
+            {list.length === 0 && !cc.canCreate && <div className="pr-catpick-empty">Sonuç yok</div>}
             {list.map((c) => {
               const on = value.includes(c.id);
               return (
@@ -56,6 +66,7 @@ export default function CategoryPicker({ value, onChange, catIndex, startOpen = 
                 </button>
               );
             })}
+            {cc.canCreate && <CatCreateRow {...cc} />}
           </div>
         </div>
       )}

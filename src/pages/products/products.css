@@ -166,7 +166,7 @@
 .pr-desc { font-size: 12.5px; line-height: 1.4; color: var(--bx-mute-2); max-width: 100%; }
 
 .pr-tablewrap { width: 100%; }
-.pr-table { width: 100%; min-width: 1380px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.pr-table { width: 100%; min-width: 1450px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .pr-table th { padding: 15px 6px 13px 16px; background: #fff; border-bottom: 1px solid var(--bx-line); text-align: left; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--bx-mute-2); white-space: nowrap; }
 .pr-table th:first-child, .pr-table td:first-child { padding-left: 20px; }
 .pr-table th:nth-child(2) { padding-left: 16px; }
@@ -214,7 +214,8 @@
 .pr-c-desc { display: block; flex: 1 1 0; min-width: 40px; min-height: 26px; padding: 2px 10px; font-size: 12.5px; color: var(--bx-mute-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pr-c-desc .pr-desc { display: block; }
 .pr-c-price { gap: 5px; align-items: baseline; }
-.pr-c-price b { font-size: 16px; font-weight: 800; letter-spacing: -.025em; }
+.pr-c-price { white-space: nowrap; }
+.pr-c-price b { font-size: 17px; font-weight: 800; letter-spacing: -.025em; }
 .pr-c-price em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--bx-mute); }
 .pr-c-pack { min-height: 26px; padding: 2px 8px; font-size: 12.5px; color: var(--bx-ink-2); }
 .pr-c-pack.is-empty { color: var(--bx-mute-2); }
@@ -252,10 +253,12 @@
 .pr-in[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .pr-in[type=number]::-webkit-inner-spin-button, .pr-in[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .pr-add-sub { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; margin-top: 8px; }
-.pr-add-price { display: flex; gap: 6px; }
-.pr-add-price .pr-in:first-child { flex: 1; font-weight: 700; font-size: 15px; }
-.pr-add-price .is-sel { flex: none; width: 82px; padding-left: 8px; font-size: 13px; }
-.pr-add-isk { display: flex; gap: 4px; padding-top: 4px; }
+.pr-add-price { display: flex; flex-direction: column; gap: 6px; }
+.pr-add-price .pr-in:first-child { font-weight: 700; font-size: 16px; }
+.pr-add-price .pr-selbtn.is-cur { width: 100%; height: 34px; padding: 0 10px 0 12px; border-radius: 10px; font-size: 13px; color: var(--bx-ink-2); }
+.pr-add-isk { display: flex; flex-direction: column; gap: 6px; }
+.pr-add-isk .pr-selbtn.is-tiny { width: 100%; height: 34px; padding: 0 8px 0 10px; gap: 2px; letter-spacing: -.02em; border-radius: 10px; font-size: 13px; }
+.pr-add-isk .pr-in.is-mini { height: 40px; padding: 0 11px; border-radius: 11px; font-size: 14px; }
 .pr-td-pack .pr-in + .pr-in, .pr-td-stock .pr-switch + .pr-in { margin-top: 6px; }
 .pr-addrow td:not(.pr-td-main) .pr-in.is-mini:only-child, .pr-addrow td > .pr-in.is-sel { margin-top: 0; }
 .pr-addrow td:nth-child(4) .pr-in.is-sel, .pr-addrow td:nth-child(5) .pr-in.is-sel, .pr-addrow td:nth-child(8) .pr-in.is-sel { height: 40px; }
@@ -335,7 +338,7 @@
 .pr-m-stock .pr-switch { margin: -8px -8px -4px 0; padding: 8px; }
 .pr-m-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 
-@media (max-width: 1419px) { .pr-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; } .pr-table th { position: static; } }
+@media (max-width: 1509px) { .pr-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; } .pr-table th { position: static; } }
 
 /* ---------- Sayfalama ---------- */
 .pr-pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 16px 24px; border-top: 1px solid var(--bx-line); }
@@ -679,3 +682,14 @@
 
 /* Genel stil gövdeye overflow-x: hidden veriyor; bu, yapışkan tablo başlığını bozar. clip kaydırma alanı oluşturmaz. */
 body:has(.pr-page) { overflow-x: clip; }
+
+/* Hızlı ekle: aranan marka / kategori yoksa listenin sonunda çıkar */
+.pr-opt.is-create, .pr-catpick-item.is-create { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 4px; padding: 9px 10px; border-radius: 12px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-size: 14px; font-weight: 700; text-align: left; box-shadow: inset 0 0 0 1px var(--bx-accent-soft); transition: background .2s, transform .3s var(--bx-spring); }
+.pr-opt.is-create:hover, .pr-catpick-item.is-create:hover { background: var(--bx-accent-soft); }
+.pr-opt.is-create:active, .pr-catpick-item.is-create:active { transform: scale(.98); }
+.pr-opt.is-create:disabled, .pr-catpick-item.is-create:disabled { opacity: .7; cursor: progress; }
+.pr-opt.is-create > span:nth-child(2), .pr-catpick-item.is-create .pr-catpick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-opt-plus { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--bx-accent); color: var(--bx-on-accent); }
+.pr-opt-plus .pr-spin { width: 12px; height: 12px; border-width: 2px; }
+.pr-opt.is-create kbd, .pr-catpick-item.is-create kbd { flex: none; padding: 2px 6px; border-radius: 6px; background: #fff; font: 600 10.5px var(--bx-display); color: var(--bx-accent-deep); box-shadow: inset 0 0 0 1px var(--bx-accent-soft); }
+.pr-catpick-sel.is-none { display: none; }

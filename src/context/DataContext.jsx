@@ -184,7 +184,8 @@ export function DataProvider({ children }) {
         parentId: data.ust_kategori_id ? parseInt(data.ust_kategori_id) : null,
         sira: data.sira || 0
       }]);
-    } catch { setApiError('Kategori eklenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true, id: data.id };
+    } catch { setApiError('Kategori eklenemedi. Sunucu bağlantısını kontrol edin.'); return { ok: false }; }
   };
   const updateCategory = async (id, name, parentId = null, iskontoOrani = undefined, iskontoTipi = undefined, sira = undefined) => {
     try {

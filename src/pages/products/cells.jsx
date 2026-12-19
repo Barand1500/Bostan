@@ -115,9 +115,10 @@ export function TextCell({ r, c, value, display, onCommit, kind = 'text', upper 
 }
 
 // Küçük / aranabilir seçenek listesi (ok tuşları + Enter)
-export function OptionList({ options, value, onPick, empty = 'Seçenek yok', searchable = false, searchPlaceholder = 'Ara…' }) {
-  const showSearch = searchable || options.length > 12;
+export function OptionList({ options, value, onPick, empty = 'Seçenek yok', searchable = false, searchPlaceholder = 'Ara…', onCreate, createLabel = (n) => `“${n}” ekle` }) {
+  const showSearch = searchable || !!onCreate || options.length > 12;
   const [q, setQ] = useState('');
+  const [creating, setCreating] = useState(false);
   const filtered = useMemo(() => {
     const s = lower(q.trim());
     if (!s) return options;
@@ -137,10 +138,23 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
     listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
   }, [safeActive, filtered.length]);
 
+  // Aranan ad listede yoksa: oradan hızlıca yeni kayıt oluştur
+  const typed = q.trim();
+  const canCreate = !!onCreate && typed !== '' && !options.some((o) => lower(String(o.label)) === lower(typed));
+  const create = async () => {
+    if (creating || !canCreate) return;
+    setCreating(true);
+    try { await onCreate(typed); } finally { setCreating(false); }
+  };
+
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(Math.max(0, filtered.length - 1), a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (filtered[safeActive]) onPick(filtered[safeActive].value); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filtered[safeActive]) onPick(filtered[safeActive].value);
+      else create();
+    }
   };
 
   return (
@@ -164,7 +178,7 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
         </div>
       )}
       <div className="pr-optlist" ref={listRef} tabIndex={showSearch ? -1 : 0} role="listbox" onKeyDown={showSearch ? undefined : onKey}>
-        {filtered.length === 0 && <div className="pr-optlist-empty">{empty}</div>}
+        {filtered.length === 0 && !canCreate && <div className="pr-optlist-empty">{empty}</div>}
         {filtered.map((o, i) => {
           const isSel = o.value === value;
           return (
@@ -189,6 +203,13 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
             </button>
           );
         })}
+        {canCreate && (
+          <button type="button" className="pr-opt is-create" onMouseDown={(e) => e.preventDefault()} onClick={create} disabled={creating} tabIndex={-1}>
+            <span className="pr-opt-plus">{creating ? <i className="pr-spin" /> : <I.plus size={14} stroke={2.6} />}</span>
+            <span>{createLabel(typed)}</span>
+            <kbd>Enter ↵</kbd>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -284,6 +305,8 @@ export function SelectDropdown({
   className = '',
   minWidth = 170,
   disabled = false,
+  onCreate,
+  createLabel,
   ...btnProps
 }) {
   const [pos, setPos] = useState(null);
@@ -354,6 +377,8 @@ export function SelectDropdown({
             empty={empty}
             searchable={searchable}
             searchPlaceholder={searchPlaceholder}
+            onCreate={onCreate ? async (name) => { const v = await onCreate(name); if (v != null) { onChange(v); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } } : undefined}
+            createLabel={createLabel}
             onPick={(v) => { onChange(v); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); }}
           />
         </div>,

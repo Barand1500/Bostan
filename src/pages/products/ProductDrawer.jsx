@@ -41,7 +41,7 @@ function initialDraft(p, units, kdvOranlari) {
 }
 
 export default function ProductDrawer({ product, paraBirimleri, catIndex, onClose, onDelete, onSaved }) {
-  const { units, markalar, kdvOranlari, addProduct, updateProduct, refetchProducts } = useData();
+  const { units, markalar, kdvOranlari, addProduct, addMarka, updateProduct, refetchProducts } = useData();
   const isNew = !product;
   const [d, setD] = useState(() => initialDraft(product, units, kdvOranlari));
   const [imgChanged, setImgChanged] = useState(false);
@@ -214,20 +214,19 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
           </div>
 
           <div className="pr-grid-2">
-            {markalar.length > 0 && (
-              <div className="pr-field">
-                <span>Marka</span>
-                <SelectDropdown
-                  value={d.marka_id || ''}
-                  options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
-                  onChange={(v) => set('marka_id', v === '' ? null : v)}
-                  placeholder="Marka yok"
-                  searchable
-                  searchPlaceholder="Marka ara…"
-                  ariaLabel="Marka"
-                />
-              </div>
-            )}
+            <div className="pr-field">
+              <span>Marka</span>
+              <SelectDropdown
+                value={d.marka_id || ''}
+                options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+                onChange={(v) => set('marka_id', v === '' ? null : v)}
+                placeholder="Marka yok"
+                searchable
+                searchPlaceholder="Marka ara veya yeni yaz…"
+                ariaLabel="Marka"
+                onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
+              />
+            </div>
             <label className="pr-field">
               <span>Stok miktarı <i>isteğe bağlı</i></span>
               <input type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />

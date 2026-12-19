@@ -2,7 +2,10 @@ import { memo, useState } from 'react';
 import ClampText from '../../components/ClampText';
 import Thumb from './Thumb';
 import Switch from './Switch';
+import { useData } from '../../context/DataContext';
 import { TextCell, PopCell, OptionList } from './cells';
+import CatCreateRow from './CatCreateRow';
+import { useCatCreate } from './hooks';
 import { I } from './icons';
 import { COLS, fmtDateTime, isDahil, iskontoLabel, leafCategories, lower, sanitizeIskonto } from './helpers';
 
@@ -12,11 +15,17 @@ function CatPanel({ ids, catIndex, onChange, close }) {
   const s = lower(q.trim());
   const list = s ? catIndex.flat.filter((c) => lower(c.path).includes(s)) : catIndex.flat;
   const toggle = (id) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const cc = useCatCreate(q, catIndex.flat, (id) => { if (!ids.includes(id)) onChange([...ids, id]); setQ(''); });
+  const onSearchKey = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (list.length === 0) cc.create(); else if (s) toggle(list[0].id);
+  };
   return (
     <div className="pr-catpanel">
-      <div className="pr-catpick-search"><I.search size={16} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kategori ara…" aria-label="Kategori ara" /></div>
+      <div className="pr-catpick-search"><I.search size={16} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} placeholder="Kategori ara veya yeni yaz…" aria-label="Kategori ara" /></div>
       <div className="pr-catpick-list">
-        {list.length === 0 && <div className="pr-catpick-empty">Sonuç yok</div>}
+        {list.length === 0 && !cc.canCreate && <div className="pr-catpick-empty">Sonuç yok</div>}
         {list.map((c) => {
           const on = ids.includes(c.id);
           return (
@@ -26,6 +35,7 @@ function CatPanel({ ids, catIndex, onChange, close }) {
             </button>
           );
         })}
+        {cc.canCreate && <CatCreateRow {...cc} />}
       </div>
       <div className="pr-pop-foot"><span>{ids.length} seçili</span><button type="button" className="adm-btn pr-btn-sm" onClick={() => close()}>Tamam</button></div>
     </div>
@@ -58,6 +68,7 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const hasImg = !!p.image && !/^\s*$/.test(p.image);
 
+  const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
 
   const kdvOptions = [{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}`, raw: k.oran }))];
@@ -138,7 +149,17 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
       <td>
         <PopCell r={r} c={COLS.marka} title="Marka" width={240} display={p.markaAd ? <span className="pr-brand">{p.markaAd}</span> : p.markaGorsel ? <img className="pr-brandimg" src={p.markaGorsel} alt="" /> : <span className="pr-dash">—</span>}>
           {({ close }) => (
-            <OptionList searchable searchPlaceholder="Marka ara…" options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]} value={p.markaId || ''} onPick={(v) => { up({ marka_id: v === '' ? null : v }); close(); }} />
+            <OptionList
+              searchable
+              searchPlaceholder="Marka ara veya yeni yaz…"
+              options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+              value={p.markaId || ''}
+              onPick={(v) => { up({ marka_id: v === '' ? null : v }); close(); }}
+              onCreate={async (name) => {
+                const r = await addMarka(name);
+                if (r?.ok) { up({ marka_id: r.id }); close(); } else notify('Marka eklenemedi.', 'err');
+              }}
+            />
           )}
         </PopCell>
       </td>

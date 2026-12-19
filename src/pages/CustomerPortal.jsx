@@ -772,17 +772,24 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           <b className="cp-cartbar-sum" key={cartSum.total}>{fmtNum(cartSum.total)} ₺</b>
         </button>
       </div>
-      <nav className={`cp-dock${dockHidden && !sheet ? ' is-hidden' : ''}`} aria-label="Hızlı menü">
-        <button type="button" className={!sheet && !showCart && !showProfile ? 'is-on' : ''} onClick={() => { setSheet(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Ico.home /><span>Ürünler</span></button>
-        <button type="button" className={sheet === 'cats' ? 'is-on' : ''} onClick={() => setSheet('cats')}><Ico.layers /><span>Reyonlar</span></button>
-        <button type="button" className={`cp-dock-main${showCart ? ' is-on' : ''}`} data-cart-target onClick={() => setShowCart(true)} aria-label="Sepetim">
-          <Ico.basket size={24} />{cartCount > 0 && <i className="cp-badge">{cartCount}</i>}
-        </button>
-        <button type="button" className={sheet === 'filters' || sortBy !== 'default' || brands.length ? 'is-on' : ''} onClick={() => setSheet('filters')}>
-          <Ico.sliders /><span>Sırala</span>{(sortBy !== 'default' || brands.length > 0) && <i className="cp-dock-dot" />}
-        </button>
-        <button type="button" className={showProfile ? 'is-on' : ''} onClick={() => setShowProfile(true)}><Ico.user /><span>Hesabım</span></button>
-      </nav>
+      {(() => {
+        // Kabartmalı yuva: aktif sekmenin altında yaylanarak kayan yükseltilmiş düğme (sepet ortadaki özel düğme)
+        const dockOn = showCart ? 2 : showProfile ? 4 : sheet === 'cats' ? 1 : sheet === 'filters' ? 3 : 0;
+        return (
+          <nav className={`cp-dock${dockHidden && !sheet ? ' is-hidden' : ''}`} style={{ '--i': dockOn }} data-on={dockOn} aria-label="Hızlı menü">
+            <i className="cp-dock-puck" aria-hidden="true" />
+            <button type="button" className={dockOn === 0 ? 'is-on' : ''} aria-label="Ürünler" title="Ürünler" onClick={() => { setSheet(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><Ico.home /></button>
+            <button type="button" className={dockOn === 1 ? 'is-on' : ''} aria-label="Reyonlar" title="Reyonlar" onClick={() => setSheet('cats')}><Ico.layers /></button>
+            <button type="button" className={`cp-dock-main${showCart ? ' is-on' : ''}`} data-cart-target onClick={() => setShowCart(true)} aria-label="Sepetim" title="Sepetim">
+              <Ico.basket size={24} />{cartCount > 0 && <i className="cp-badge">{cartCount}</i>}
+            </button>
+            <button type="button" className={dockOn === 3 ? 'is-on' : ''} aria-label="Sırala ve filtrele" title="Sırala ve filtrele" onClick={() => setSheet('filters')}>
+              <Ico.sliders />{(sortBy !== 'default' || brands.length > 0) && <i className="cp-dock-dot" />}
+            </button>
+            <button type="button" className={dockOn === 4 ? 'is-on' : ''} aria-label="Hesabım" title="Hesabım" onClick={() => setShowProfile(true)}><Ico.user /></button>
+          </nav>
+        );
+      })()}
 
       {sheet === 'cats' && (
         <Sheet title="Reyonlar" onClose={() => setSheet(null)}>

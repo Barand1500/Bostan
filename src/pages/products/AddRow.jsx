@@ -17,7 +17,7 @@ const blank = (units) => ({
 
 // Tablonun en üstündeki sürekli görünen "Excel gibi" ekleme satırı
 export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
-  const { units, markalar, kdvOranlari, products, addProduct, refetchProducts } = useData();
+  const { units, markalar, kdvOranlari, products, addProduct, addMarka, refetchProducts } = useData();
   const [d, setD] = useState(() => blank(units));
   const [bad, setBad] = useState({});
   const [saving, setSaving] = useState(false);
@@ -222,10 +222,14 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
           {({ close }) => (
             <OptionList
               searchable
-              searchPlaceholder="Marka ara…"
+              searchPlaceholder="Marka ara veya yeni yaz…"
               options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
               value={d.marka_id || ''}
               onPick={(v) => { set('marka_id', v === '' ? null : v); close(); }}
+              onCreate={async (name) => {
+                const r = await addMarka(name);
+                if (r?.ok) { set('marka_id', r.id); close(); } else notify('Marka eklenemedi.', 'err');
+              }}
             />
           )}
         </PopCell>
@@ -236,10 +240,10 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
           <SelectDropdown
             data-t="isktip"
             className="is-cell is-tiny"
-            minWidth={110}
+            minWidth={160}
             value={d.iskonto_tipi}
             onChange={(v) => set('iskonto_tipi', v)}
-            options={[{ value: 'oran', label: '%' }, { value: 'tutar', label: '₺' }]}
+            options={[{ value: 'oran', label: '% Yüzde' }, { value: 'tutar', label: '₺ Tutar' }]}
             ariaLabel="İskonto türü"
           />
           <input data-t="isk" className="pr-in is-mini" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="İskonto" aria-label="İskonto değeri" />
