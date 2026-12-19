@@ -115,7 +115,8 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
   if (step === 'done' && done) {
     body = (
       <div className="cp-done">
-        <div className="cp-done-stamp"><span>SİPARİŞ</span><b>YOLDA</b><span>#{done.no}</span></div>
+        <div className="cp-done-stamp"><Ico.check size={44} stroke={2.6} /></div>
+        <span className="cp-done-no">Sipariş yolda · #{done.no}</span>
         <h3>Teşekkürler{customer.name ? `, ${customer.name.split(' ')[0]}` : ''}!</h3>
         {done.kanal === 'eposta'
           ? <p>{done.count} kalemlik siparişiniz yöneticinin e-postasına ulaştı. En kısa sürede sizinle iletişime geçilecek.</p>

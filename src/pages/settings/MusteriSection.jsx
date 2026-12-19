@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { useData } from '../../context/DataContext';
+import { DEFAULT_MUSTERI_GORUNUM, MUSTERI_GORUNUM_FIELDS, parseMusteriGorunum } from '../../utils/musteriGorunum';
+import { I } from './icons';
+import { useSection, useNotify } from './registry';
+import { Card, SectionHead, Switch } from './ui';
+
+/* Alanların simgeleri ve önizlemede nasıl görüneceği (örnek veri sektöre özel değildir) */
+const ALAN = {
+  stok_kodu:      { icon: 'hash',    preview: () => <span className="st-pv-meta"><I.hash size={13} />ÜR-1042</span> },
+  barkod:         { icon: 'barcode', preview: () => <span className="st-pv-meta"><I.barcode size={13} />869 0000 12345</span> },
+  koli_ici_adet:  { icon: 'package', preview: () => <span className="st-pv-chip">Koli içi 12</span> },
+  adet_gr:        { icon: 'scale',   preview: () => <span className="st-pv-chip">500 gr</span> },
+  aciklama:       { icon: 'text',    preview: () => <span className="st-pv-desc">Kısa ürün açıklaması bu satırda görünür.</span> },
+  stok_miktari:   { icon: 'stock',   preview: () => <span className="st-pv-meta"><I.stock size={13} />240 adet stokta</span> },
+  kdv:            { icon: 'receipt', preview: () => <span className="st-pv-meta"><I.receipt size={13} />KDV %10 · Dahil</span> },
+  son_guncelleme: { icon: 'clock',   preview: () => <span className="st-pv-meta"><I.clock size={13} />{new Date().toLocaleDateString('tr-TR')}</span> },
+};
+
+/** Müşteri ekranında ürün kartında hangi bilgilerin gösterileceği: anında canlı önizleme */
+export default function MusteriSection() {
+  const { siteSettings, updateSiteSettings } = useData();
+  const notify = useNotify();
+  const base = parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari);
+  const [edit, setEdit] = useState(null); // null = değişiklik yok
+  const [saving, setSaving] = useState(false);
+  const v = edit || base;
+  const dirty = !!edit && MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]);
+  const openCount = MUSTERI_GORUNUM_FIELDS.filter(f => v[f.key]).length;
+
+  const toggle = (key) => setEdit(prev => ({ ...(prev || base), [key]: !(prev || base)[key] }));
+  const allOn = () => { const all = {}; MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; }); setEdit(all); };
+  const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM });
+
+  const save = async () => {
+    setSaving(true);
+    const result = await updateSiteSettings({ musteri_gorunum_ayarlari: JSON.stringify(v) });
+    setSaving(false);
+    if (result.success) { setEdit(null); notify({ ok: true, text: 'Müşteri ekranı görünümü kaydedildi.' }); }
+    else notify({ ok: false, text: result.error || 'Ayarlar kaydedilemedi.' });
+  };
+
+  useSection('musteri', {
+    dirty, saving,
+    summary: `${MUSTERI_GORUNUM_FIELDS.filter(f => base[f.key]).length} / ${MUSTERI_GORUNUM_FIELDS.length} bilgi açık`,
+    onSave: save, onDiscard: () => setEdit(null),
+  });
+
+  return (
+    <>
+      <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Ürün kartlarında müşterinin hangi bilgileri göreceğini seçin." />
+      <div className="st-split">
+        <Card title="Gösterilecek bilgiler" sub="İsim, fiyat, birim ve görsel her zaman görünür."
+          right={(
+            <div className="st-tools">
+              <button type="button" className="st-btn is-soft is-sm" onClick={allOn}><I.check size={16} />Tümünü aç</button>
+              <button type="button" className="st-btn is-ghost is-sm" onClick={defaults}><I.refresh size={16} />Varsayılan</button>
+            </div>
+          )}>
+          <ul className="st-toggles">
+            {MUSTERI_GORUNUM_FIELDS.map(f => {
+              const Ic = I[ALAN[f.key]?.icon || 'info'];
+              return (
+                <li key={f.key} id={`st-f-gor-${f.key}`} className={v[f.key] ? 'is-on' : ''}>
+                  <button type="button" className="st-toggle-hit" onClick={() => toggle(f.key)} aria-label={f.label} tabIndex={-1} />
+                  <span className="st-toggle-ico"><Ic size={19} /></span>
+                  <div><b>{f.label}</b><p>{f.desc}</p></div>
+                  <Switch checked={!!v[f.key]} onChange={() => toggle(f.key)} label={f.label} />
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        <aside className="st-pvcol" aria-label="Önizleme">
+          <span className="st-bp-cap">Müşteri ürün kartı · {openCount} bilgi açık</span>
+          <div className="st-pv">
+            <div className="st-pv-img"><I.package size={34} /></div>
+            <div className="st-pv-body">
+              <b className="st-pv-name">Örnek ürün</b>
+              {MUSTERI_GORUNUM_FIELDS.map(f => (
+                <div key={f.key} className={`st-pv-row${v[f.key] ? '' : ' is-off'}`}>
+                  <div>{ALAN[f.key]?.preview()}</div>
+                </div>
+              ))}
+              <div className="st-pv-price"><b>125,00 ₺</b><span>/ birim</span></div>
+            </div>
+            <span className="st-pv-add"><I.plus size={18} /></span>
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

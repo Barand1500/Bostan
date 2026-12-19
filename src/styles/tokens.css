@@ -1,36 +1,68 @@
 /* =====================================================================
-   TASARIM DİLİ — "Gazete Baskısı" (Tasarım 3.0)
-   Sektörden bağımsız: manav da olur, fabrika da. Marka rengi logodan gelir.
-   60-30-10:  %60 kâğıt (açık, sıcak nötr)  ·  %30 mürekkep (siyaha yakın)  ·  %10 vurgu (logodan)
-   Değişkenler "--bx-" ön ekli; vurgu renkleri çalışma anında utils/brandTheme.js ile üzerine yazılır.
-   Fontlar index.html içinde yüklenir (Bricolage Grotesque · Instrument Serif · JetBrains Mono).
+   TASARIM DİLİ — "Temiz ve Ferah" (Tasarım 3.0)
+   Sektörden bağımsız: manav da olur, fabrika da. Renkler sabit ve yumuşak; logoya göre değişmez.
+   60-30-10:  %60 beyaz/açık zemin  ·  %30 koyu metin ve ince çizgiler  ·  %10 vurgu (sabit indigo)
+   İlkeler: bol boşluk, ince gri çizgi, yumuşak gölge, yuvarlak köşe, tek yazı tipi.
+   Büyük koyu yüzey YOK. Mono yazı, tane (grain), keskin siyah çerçeve YOK.
+   Değişkenler "--bx-" ön ekli.
+   Font index.html içinde yüklenir (Plus Jakarta Sans).
    ===================================================================== */
 :root {
-  --bx-paper: #f3f1ea;
-  --bx-paper-2: #e9e6db;
-  --bx-card: #fbfaf6;
-  --bx-ink: #0e0f0c;
-  --bx-ink-2: #1a1c17;
-  --bx-mute: #666960;
-  --bx-line: rgb(14 15 12 / .12);
+  /* Yüzeyler */
+  --bx-paper: #f6f7f9;      /* sayfa zemini */
+  --bx-paper-2: #eef0f4;    /* ikincil zemin, hover, boş alan */
+  --bx-card: #ffffff;       /* kart, panel */
+  --bx-line: #e6e8ee;       /* ince çizgi */
+  --bx-line-2: #d5d9e2;     /* vurgulu çizgi (input, hover) */
 
-  /* Logodan türetilir (bkz. utils/brandTheme.js); logo yoksa taze yeşil */
-  --bx-accent: hsl(142 88% 50%);
-  --bx-on-accent: #0e0f0c;
-  --bx-accent-deep: hsl(142 80% 26%);
-  --bx-accent-soft: hsl(142 88% 50% / .18);
-  --bx-accent-glow: hsl(142 88% 50% / .45);
+  /* Metin */
+  --bx-ink: #14161a;        /* ana metin */
+  --bx-ink-2: #2a2e36;
+  --bx-mute: #6b7280;       /* ikincil metin */
+  --bx-mute-2: #9aa1ae;     /* soluk metin, placeholder */
 
-  --bx-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
-  --bx-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  --bx-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  /* Durum renkleri */
+  --bx-ok: #12805c;
+  --bx-warn: #b45309;
+  --bx-bad: #d92d20;
+  --bx-bad-soft: #fef0ee;
+
+  /* Vurgu: SABİT, sakin indigo (logodan türetilmez; bkz. utils/brandTheme.js ile aynı değerler) */
+  --bx-accent: #4f63e0;
+  --bx-on-accent: #ffffff;
+  --bx-accent-deep: #3a49b8;
+  --bx-accent-soft: rgb(79 99 224 / .11);
+  --bx-accent-tint: #f1f3fe;
+  --bx-accent-glow: rgb(79 99 224 / .32);
+
+  /* Yazı: tek aile. Eski kodlar --bx-serif / --bx-mono kullanıyorsa aynı aileye düşer. */
+  --bx-display: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bx-serif: var(--bx-display);
+  --bx-mono: var(--bx-display);
+
+  /* Köşe yarıçapları */
+  --bx-r-xs: 8px;
+  --bx-r-sm: 12px;
+  --bx-r: 16px;
+  --bx-r-lg: 22px;
+  --bx-r-xl: 30px;
+
+  /* Gölgeler: yumuşak ve dağınık, kenar çizgisi yerine derinlik */
+  --bx-sh-1: 0 1px 2px rgb(20 22 26 / .05), 0 1px 1px rgb(20 22 26 / .03);
+  --bx-sh-2: 0 4px 14px -4px rgb(20 22 26 / .10), 0 2px 4px rgb(20 22 26 / .04);
+  --bx-sh-3: 0 18px 40px -14px rgb(20 22 26 / .22), 0 4px 10px rgb(20 22 26 / .05);
+  --bx-sh-pop: 0 30px 70px -20px rgb(20 22 26 / .35), 0 8px 20px -8px rgb(20 22 26 / .12);
+
+  /* Cam efekti (yüzen menü, üst şeritler) */
+  --bx-glass: rgb(255 255 255 / .78);
+  --bx-glass-blur: saturate(1.6) blur(18px);
 
   --bx-ease: cubic-bezier(.22, 1, .36, 1);
   --bx-ease-io: cubic-bezier(.76, 0, .24, 1);
   --bx-spring: cubic-bezier(.34, 1.56, .64, 1);
 
-  /* İnce kâğıt tanesi: yüzeylere "baskı" hissi verir */
-  --bx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* Eski "kâğıt tanesi" kaldırıldı; değişken boş bir katman olarak duruyor ki eski kullanımlar bozulmasın */
+  --bx-grain: linear-gradient(transparent, transparent);
 }
 
 /* ---------- Açılış / yükleniyor ekranı ---------- */
@@ -46,18 +78,17 @@
   color: var(--bx-ink);
   font-family: var(--bx-display);
 }
-.bx-boot img { width: 72px; height: 72px; object-fit: contain; border-radius: 18px; background: #fff; padding: 8px; box-shadow: 0 0 0 1px var(--bx-line); }
-.bx-boot b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.bx-boot img { width: 72px; height: 72px; object-fit: contain; border-radius: 20px; background: #fff; padding: 10px; box-shadow: var(--bx-sh-2); }
+.bx-boot b { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 .bx-boot-dots { display: flex; gap: 7px; }
 .bx-boot-dots i {
   width: 9px; height: 9px; border-radius: 50%;
   background: var(--bx-accent);
-  box-shadow: 0 0 0 1.5px var(--bx-ink);
   animation: bx-boot-hop .9s var(--bx-ease) infinite;
 }
 .bx-boot-dots i:nth-child(2) { animation-delay: .12s; }
 .bx-boot-dots i:nth-child(3) { animation-delay: .24s; }
-@keyframes bx-boot-hop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-9px); } }
+@keyframes bx-boot-hop { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-9px); opacity: 1; } }
 
 /* ---------- Bağlantı hatası bildirimi ---------- */
 .bx-toast {
@@ -70,16 +101,18 @@
   align-items: flex-start;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--bx-ink);
-  color: #fff;
+  border-radius: var(--bx-r);
+  background: var(--bx-card);
+  color: var(--bx-ink);
+  border: 1px solid var(--bx-line);
+  border-left: 4px solid var(--bx-bad);
   font-family: var(--bx-display);
-  box-shadow: 0 18px 40px -12px rgb(14 15 12 / .45);
+  box-shadow: var(--bx-sh-3);
   animation: bx-toast-in .5s var(--bx-spring);
 }
-.bx-toast strong { display: block; font-size: 14px; font-weight: 700; color: #ff8a7a; }
-.bx-toast span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: rgb(255 255 255 / .75); }
-.bx-toast button { margin-left: auto; background: none; border: 0; color: rgb(255 255 255 / .6); font-size: 20px; line-height: 1; cursor: pointer; }
-.bx-toast button:hover { color: #fff; }
+.bx-toast strong { display: block; font-size: 14px; font-weight: 700; color: var(--bx-bad); }
+.bx-toast span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--bx-mute); }
+.bx-toast button { margin-left: auto; background: none; border: 0; color: var(--bx-mute-2); font-size: 20px; line-height: 1; cursor: pointer; }
+.bx-toast button:hover { color: var(--bx-ink); }
 @keyframes bx-toast-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }
 @media (max-width: 860px) { .bx-toast { right: 16px; left: 16px; bottom: 16px; max-width: none; } }

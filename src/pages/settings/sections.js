@@ -1,0 +1,121 @@
+/* Ayarlar bölümlerinin tanımı: gezgin, arama ve yardım bunu kullanır */
+
+export const GROUPS = [
+  { id: 'magaza', title: 'Mağaza' },
+  { id: 'fiyat', title: 'Fiyatlandırma' },
+  { id: 'katalog', title: 'Katalog' },
+  { id: 'sistem', title: 'Sistem' },
+];
+
+export const SECTIONS = [
+  { id: 'firma',    group: 'magaza',  icon: 'store',    title: 'Firma ve marka',          desc: 'Ad, logo, favicon',
+    words: ['site adı', 'isim', 'logo', 'favicon', 'simge', 'ikon', 'varsayılan ürün görseli', 'resim', 'sıfırla', 'kimlik'] },
+  { id: 'musteri',  group: 'magaza',  icon: 'layout',   title: 'Müşteri ekranı',          desc: 'Ürün kartında görünen bilgiler',
+    words: ['görünüm', 'ürün kartı', 'gösterim', 'portal', 'liste'] },
+  { id: 'siparis',  group: 'magaza',  icon: 'cart',     title: 'Sipariş kanalları',       desc: 'E-posta, WhatsApp, sepet notu',
+    words: ['sipariş', 'sepet', 'mail', 'e-posta', 'eposta', 'whatsapp', 'telefon', 'not', 'bildirim'] },
+  { id: 'para',     group: 'fiyat',   icon: 'coins',    title: 'Para birimleri ve kurlar', desc: 'Döviz, TCMB kuru',
+    words: ['döviz', 'kur', 'dolar', 'euro', 'tcmb', 'usd', 'eur', 'tl', 'para birimi', 'sterlin'] },
+  { id: 'fiyat',    group: 'fiyat',   icon: 'tag',      title: 'Fiyat tanımları',         desc: 'Toptan, bayi gibi fiyat grupları',
+    words: ['fiyat tipi', 'fiyat listesi', 'toptan', 'bayi', 'vip', 'tarih', 'grup'] },
+  { id: 'iskonto',  group: 'fiyat',   icon: 'layers',   title: 'İndirim öncelik sırası',  desc: 'Hangi iskonto önce uygulanır',
+    words: ['iskonto', 'indirim', 'öncelik', 'sıra', 'oran'] },
+  { id: 'kategori', group: 'katalog', icon: 'folder',   title: 'Kategoriler',             desc: 'Ağaç, alt kategori, sıralama',
+    words: ['kategori', 'alt kategori', 'üst kategori', 'grup', 'sırala', 'ağaç'] },
+  { id: 'marka',    group: 'katalog', icon: 'bookmark', title: 'Markalar',                desc: 'Marka listesi ve logolar',
+    words: ['marka', 'logo', 'üretici', 'sırala'] },
+  { id: 'gorsel',   group: 'sistem',  icon: 'image',    title: 'Görsel saklama',          desc: 'Veritabanı veya dosya sistemi',
+    words: ['görsel', 'resim', 'fotoğraf', 'saklama', 'depolama', 'dosya', 'veritabanı', 'taşı', 'migrasyon'] },
+  { id: 'yedek',    group: 'sistem',  icon: 'database', title: 'Yedekleme',               desc: 'SQL yedeği al / geri yükle',
+    words: ['yedek', 'yedekle', 'geri yükle', 'sql', 'indir', 'restore', 'backup'] },
+  { id: 'lisans',   group: 'sistem',  icon: 'shield',   title: 'Lisans',                  desc: 'Durum ve anahtar', adminOnly: true, lazy: true,
+    words: ['lisans', 'anahtar', 'key', 'süre', 'demo', 'güvenlik', 'kullanıcı limiti'] },
+];
+
+/** Arama dizini: bölüm başlıkları + alan düzeyinde girdiler (anchor = sayfadaki öğe kimliği) */
+export const FIELD_INDEX = [
+  { section: 'firma', label: 'Site adı', anchor: 'st-f-siteadi' },
+  { section: 'firma', label: 'Logo', anchor: 'st-f-logo' },
+  { section: 'firma', label: 'Favicon', anchor: 'st-f-favicon' },
+  { section: 'firma', label: 'Varsayılan ürün görseli', anchor: 'st-f-varsayilan' },
+  { section: 'firma', label: 'Kimliği varsayılana sıfırla', anchor: 'st-f-sifirla' },
+  { section: 'musteri', label: 'Stok kodu göster', anchor: 'st-f-gor-stok_kodu' },
+  { section: 'musteri', label: 'Barkod göster', anchor: 'st-f-gor-barkod' },
+  { section: 'musteri', label: 'Koli içi adet göster', anchor: 'st-f-gor-koli_ici_adet' },
+  { section: 'musteri', label: 'Gramaj göster', anchor: 'st-f-gor-adet_gr' },
+  { section: 'musteri', label: 'Ürün açıklaması göster', anchor: 'st-f-gor-aciklama' },
+  { section: 'musteri', label: 'Stok miktarı göster', anchor: 'st-f-gor-stok_miktari' },
+  { section: 'musteri', label: 'KDV oranı göster', anchor: 'st-f-gor-kdv' },
+  { section: 'musteri', label: 'Son güncelleme tarihi göster', anchor: 'st-f-gor-son_guncelleme' },
+  { section: 'siparis', label: 'Sipariş e-postası', anchor: 'st-f-eposta' },
+  { section: 'siparis', label: 'WhatsApp numarası', anchor: 'st-f-whatsapp' },
+  { section: 'siparis', label: 'Sepet notu', anchor: 'st-f-not' },
+  { section: 'para', label: 'Kurları TCMB\'den güncelle', anchor: 'st-f-kurguncelle' },
+  { section: 'fiyat', label: 'Yeni fiyat tanımı ekle', anchor: 'st-f-fiyatekle' },
+  { section: 'iskonto', label: 'İskonto öncelik sırası', anchor: 'st-f-iskonto' },
+  { section: 'kategori', label: 'Yeni kategori ekle', anchor: 'st-f-kategoriekle' },
+  { section: 'kategori', label: 'Kategori sıralaması', anchor: 'st-f-siralama' },
+  { section: 'marka', label: 'Yeni marka ekle', anchor: 'st-f-markaekle' },
+  { section: 'marka', label: 'Marka sıralaması', anchor: 'st-f-markasira' },
+  { section: 'gorsel', label: 'Görsel saklama yöntemi', anchor: 'st-f-saklama' },
+  { section: 'yedek', label: 'SQL yedeği indir', anchor: 'st-f-yedekindir' },
+  { section: 'yedek', label: 'Yedekten geri yükle', anchor: 'st-f-yedekyukle' },
+  { section: 'lisans', label: 'Lisans anahtarı', anchor: 'st-f-lisansanahtar' },
+];
+
+/* Yardım içeriği (sayfa yardımı, bölüm yardımı ve F1 listesi aynı kaynaktan beslenir) */
+export const HELP = {
+  firma: [
+    { ico: 'store', t: 'Site adı', d: 'Yükleme ekranında, üst menüde ve tarayıcı sekmesinde görünür. Değişiklik tüm kullanıcılar için geçerlidir.' },
+    { ico: 'image', t: 'Logo ve favicon', d: 'Görseli kutuya sürükleyin ya da seçin. Logo en fazla 500 KB, favicon 200 KB olabilir; büyük görseller kendiliğinden küçültülür. Üstteki önizleme sonucu hemen gösterir.' },
+    { ico: 'package', t: 'Varsayılan ürün görseli', d: 'Resmi olmayan ürünlerde gösterilecek simge ya da kendi yüklediğiniz görsel.' },
+    { ico: 'refresh', t: 'Sıfırlama', d: 'Tehlikeli bölgedeki düğme ad, logo ve favicon\'u ilk haline döndürür. Geri alınamaz.' },
+  ],
+  musteri: [
+    { ico: 'eye', t: 'Bilgileri aç / kapat', d: 'Müşteri portalında ürün kartlarında ve listede hangi ek bilgilerin görüneceğini seçin. İsim, fiyat, birim ve görsel her zaman görünür.' },
+    { ico: 'layout', t: 'Canlı önizleme', d: 'Sağdaki örnek kart, seçimlerinizi anında yansıtır. Kaydet\'e basana kadar müşteriler değişikliği görmez.' },
+  ],
+  siparis: [
+    { ico: 'mail', t: 'E-posta', d: 'Sipariş tablo halinde bu adres(ler)e gelir. Birden fazla adresi virgülle ayırabilirsiniz; e-postayı yanıtlarsanız cevap müşteriye gider.' },
+    { ico: 'phone', t: 'WhatsApp', d: 'Müşterinin WhatsApp\'ında sipariş listesi bu numaraya hazır mesaj olarak açılır. Boş bırakırsanız seçenek gösterilmez.' },
+    { ico: 'note', t: 'Sepet notu', d: 'Sepette müşteriye gösterilen kısa bilgi (örn. teslimat saati). İsteğe bağlıdır.' },
+  ],
+  para: [
+    { ico: 'coins', t: 'Para birimi ekleme', d: '"Ekle" ile ad, kısa ad (USD) ve sembol girin. Kur tipini TCMB (otomatik) seçerseniz güncel kur kendiliğinden gelir.' },
+    { ico: 'globe', t: 'Manuel ya da TCMB', d: 'Manuel kurda değeri kendiniz yazarsınız. TCMB seçerseniz kur otomatik güncellenir; Alış/Satış ve Efektif türlerinden birini seçebilirsiniz.' },
+    { ico: 'refresh', t: 'Kur güncelleme', d: '"Kurları güncelle" tüm TCMB kurlarını tek seferde çeker; satırdaki yenile düğmesi yalnızca o birimi günceller.' },
+    { ico: 'trash', t: 'Silme', d: 'Bir para birimi silinirse onunla etiketli ürünlerin fiyatları Türk Lirası\'na döner.' },
+  ],
+  fiyat: [
+    { ico: 'tag', t: 'Fiyat tanımı nedir?', d: 'Müşterilere uygulanan fiyat grubudur: "Toptan", "Bayi", "VIP" gibi. Müşteriler sayfasından müşterilere atanır.' },
+    { ico: 'calendar', t: 'Geçerlilik tarihi', d: 'Başlangıç ve bitiş isteğe bağlıdır. Rozet; aktif, yakında, süresi doldu ya da süresiz olduğunu gösterir.' },
+    { ico: 'trash', t: 'Silme', d: 'Silinen tanıma atanmış müşterilerin fiyat tipi otomatik temizlenir.' },
+  ],
+  iskonto: [
+    { ico: 'layers', t: 'Sıralama mantığı', d: 'Bir ürüne birden fazla iskonto tanımlıysa sistem listeyi yukarıdan aşağıya tarar; ilk bulunan iskonto uygulanır.' },
+    { ico: 'star', t: 'Sabit ilk sıra', d: 'Müşteriye atanmış özel fiyat listesi her zaman en yüksek önceliktedir ve sıralamanın dışındadır.' },
+    { ico: 'warn', t: 'Önemli', d: 'Kaydettiğiniz sıralama müşteri portalındaki tüm fiyat görüntülemelerini anında etkiler; kaydetmeden önce onay istenir.' },
+  ],
+  kategori: [
+    { ico: 'plus', t: 'Ekleme', d: 'Adı yazıp Ekle\'ye basın. Alt kategori için üst kategoriyi seçin ya da satırdaki + düğmesini kullanın.' },
+    { ico: 'sort', t: 'Sıralama', d: 'Aynı seviyedeki kategorileri sürükleyin ya da okları kullanın. Sıralama değişince alttaki çubuktan kaydedin.' },
+    { ico: 'edit', t: 'Düzenleme', d: 'Kalem düğmesiyle ad ve üst kategori değiştirilir. Silince ürünler etkilenmez, yalnızca bağlantı kopar.' },
+  ],
+  marka: [
+    { ico: 'plus', t: 'Ekleme', d: 'Marka adını yazın; isterseniz soldaki kutuya logo yükleyin. Logolar müşteri ekranında görünür.' },
+    { ico: 'sort', t: 'Sıralama', d: 'Sürükleyin ya da okları kullanın; sonra alttaki çubuktan kaydedin.' },
+  ],
+  gorsel: [
+    { ico: 'database', t: 'Veritabanı', d: 'Görseller veritabanına yazılır. Kurulum gerektirmez ama çok görselde veritabanı büyür.' },
+    { ico: 'folder', t: 'Dosya sistemi', d: 'Görseller sunucudaki uploads klasörüne kaydedilir; veritabanı küçük kalır, sayfalar hızlanır.' },
+    { ico: 'refresh', t: 'Yöntem değiştirme', d: 'Geçerken "görselleri taşı" seçeneğiyle eski görseller yeni yere aktarılır.' },
+  ],
+  yedek: [
+    { ico: 'download', t: 'SQL yedeği', d: 'Tüm tablolar, görseller ve veriler tek bir .sql dosyasına indirilir. Düzenli almanız önerilir.' },
+    { ico: 'upload', t: 'Geri yükleme', d: 'Daha önce aldığınız yedeği yükleyebilirsiniz. Mevcut veriler silinip yedekle değiştirilir; geri alınamaz, yönetici hesabı korunur.' },
+  ],
+  lisans: [
+    { ico: 'shield', t: 'Lisans durumu', d: 'Lisansın geçerlilik, süre ve paket bilgileri burada görünür. "Durumu yenile" lisans sunucusundan güncel durumu çeker.' },
+    { ico: 'key', t: 'Lisans anahtarı', d: 'Yeni anahtar kaydedilmeden önce doğrulanır; geçersiz anahtar kaydedilmez.' },
+  ],
+};

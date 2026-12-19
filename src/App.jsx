@@ -12,7 +12,6 @@ import CustomerPortal from './pages/CustomerPortal';
 
 import Navbar from './components/Navbar';
 import LicenseGate from './components/LicenseGate';
-import './components/Navbar.css';
 import { useData } from './context/DataContext';
 
 // Session storage key
@@ -201,7 +200,7 @@ export default function App() {
     <LicenseGate session={session} onLogout={handleLogout} onUnlocked={fetchData}>
       {errorToast}
       {f1Modal}
-      <div className="app-container">
+      <div className="app-container adm-root">
         <Navbar
           active={page}
           onNav={setPage}

@@ -12,11 +12,11 @@ import { computePricing, fmtNum, parseDiscount, resolveIskontoOrder, sortPriceTL
 import '../styles/CustomerPortal.css';
 
 /*
- * MÜŞTERİ PORTALI — "Gazete Baskısı" dili (giriş ekranıyla aynı aile)
- * Masaüstü: yapışkan üst bant + arama, dev karşılama başlığı, solda reyon/marka menüsü, sağda ürün ızgarası.
+ * MÜŞTERİ PORTALI — "Temiz ve Ferah" dili
+ * Masaüstü: cam üst şerit + arama, kompakt karşılama, solda reyon/marka menüsü, sağda tam genişlik ürün ızgarası.
  * Mobil (uygulama gibi): yapışkan arama, kaydırılabilir reyon çipleri, iki sütun kartlar,
- *   sepet özeti çubuğu, yüzen alt menü, alttan açılan sayfalar.
- * 60-30-10: %60 kâğıt · %30 mürekkep · %10 logodan gelen vurgu
+ *   sepet özeti çubuğu, yüzen cam alt menü, alttan açılan sayfalar.
+ * 60-30-10: %60 beyaz zemin · %30 koyu metin + ince çizgi · %10 sabit yumuşak vurgu (tokens.css)
  */
 
 const API_URL = '/api';
@@ -384,8 +384,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           if (still >= 6 || performance.now() - t0 > 2200) {
             // WAAPI: kartın kendi giriş animasyonuna dokunmadan vurgu halkası
             el.animate([
-              { transform: 'scale(1)', boxShadow: '0 0 0 0 var(--bx-accent)' },
-              { transform: 'scale(1.03)', boxShadow: '0 0 0 9px var(--bx-accent)', offset: 0.45 },
+              { transform: 'scale(1)', boxShadow: '0 0 0 0 var(--bx-accent-glow)' },
+              { transform: 'scale(1.03)', boxShadow: '0 0 0 9px var(--bx-accent-glow), 0 18px 40px -14px var(--bx-accent-glow)', offset: 0.45 },
               { transform: 'scale(1)', boxShadow: '0 0 0 0 transparent' },
             ], { duration: 1300, iterations: 3, easing: 'ease-in-out' });
           } else requestAnimationFrame(wait);

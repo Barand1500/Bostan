@@ -1,4 +1,4 @@
-/* Açılış animasyonu (components/Intro.jsx). Sınıflar "bx-intro" ön ekli; renkler styles/tokens.css'ten. */
+/* Açılış animasyonu (components/Intro.jsx) — "Temiz ve Ferah". Sınıflar "bx-intro" ön ekli; renkler styles/tokens.css'ten. */
 
 .bx-intro {
   position: fixed;
@@ -9,37 +9,66 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--bx-accent);
-  color: var(--bx-on-accent);
+  background: linear-gradient(180deg, #fff 0%, var(--bx-paper) 100%);
+  color: var(--bx-ink);
   font-family: var(--bx-display);
+  -webkit-font-smoothing: antialiased;
   cursor: pointer;
-  transition: transform .75s var(--bx-ease-io);
+  transition: opacity .7s var(--bx-ease), transform .9s var(--bx-ease), filter .7s var(--bx-ease);
 }
-.bx-intro::before { /* kâğıt tanesi */
+/* Yumuşak ışık lekeleri */
+.bx-intro::before, .bx-intro::after {
   content: '';
   position: absolute;
-  inset: 0;
-  background: var(--bx-grain);
-  opacity: .35;
+  border-radius: 50%;
   pointer-events: none;
 }
+.bx-intro::before {
+  width: 90vmax; height: 90vmax; left: -30vmax; top: -45vmax;
+  background: radial-gradient(circle, var(--bx-accent-glow) 0%, transparent 62%);
+  opacity: .7;
+  animation: bx-intro-glow 2.4s var(--bx-ease) both;
+}
+.bx-intro::after {
+  width: 80vmax; height: 80vmax; right: -34vmax; bottom: -42vmax;
+  background: radial-gradient(circle, var(--bx-accent-soft) 0%, transparent 64%);
+  animation: bx-intro-glow 2.4s var(--bx-ease) .2s both;
+}
+@keyframes bx-intro-glow { from { opacity: 0; transform: scale(.7); } }
 
 .bx-intro-stage {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(14px, 3vh, 30px);
+  gap: clamp(16px, 3vh, 28px);
   width: 100%;
   padding: 0 24px;
   text-align: center;
-  transition: transform .75s var(--bx-ease-io), opacity .5s ease;
+  transition: transform .8s var(--bx-ease), opacity .5s ease;
 }
 
-.bx-intro-seal { animation: bx-intro-pop 1s var(--bx-spring) .1s both; }
-.bx-intro-seal.bx-seal { background: var(--bx-ink); color: var(--bx-accent); box-shadow: none; }
-.bx-intro-seal .bx-seal-core { background: #fff; box-shadow: 0 0 0 1.5px var(--bx-accent); }
-@keyframes bx-intro-pop { from { transform: scale(.15) rotate(-120deg); opacity: 0; } }
+.bx-intro-mark {
+  position: relative;
+  width: 104px; height: 104px;
+  display: grid; place-items: center;
+  border-radius: 32px;
+  background: var(--bx-card);
+  color: var(--bx-accent-deep);
+  font-size: 44px; font-weight: 800;
+  box-shadow: var(--bx-sh-3), 0 0 0 1px var(--bx-line);
+  animation: bx-intro-pop 1s var(--bx-spring) .1s both;
+}
+.bx-intro-mark img { width: 100%; height: 100%; object-fit: contain; padding: 14px; border-radius: inherit; display: block; }
+.bx-intro-mark::before {
+  content: '';
+  position: absolute; inset: -12px;
+  border-radius: 42px;
+  border: 2px solid var(--bx-accent-soft);
+  animation: bx-intro-ring 1.9s var(--bx-ease) .5s infinite;
+}
+@keyframes bx-intro-pop { from { transform: scale(.4) translateY(24px); opacity: 0; } }
+@keyframes bx-intro-ring { from { transform: scale(.88); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
 
 .bx-intro-name {
   display: flex;
@@ -48,35 +77,32 @@
   column-gap: .26em;
   max-width: 100%;
   font-weight: 800;
-  line-height: .96;
-  letter-spacing: -.055em;
+  line-height: 1;
+  letter-spacing: -.04em;
 }
-.bx-intro-word { display: inline-block; white-space: nowrap; overflow: hidden; padding: .04em .06em .12em; margin: -.04em -.06em -.12em; }
+.bx-intro-word { display: inline-block; white-space: nowrap; overflow: hidden; padding: .06em .06em .16em; margin: -.06em -.06em -.16em; }
 .bx-intro-ch {
   display: inline-block;
   animation: bx-intro-rise .9s var(--bx-ease) both;
-  animation-delay: calc(var(--i) * 45ms + 420ms);
+  animation-delay: calc(var(--i) * 45ms + 380ms);
 }
-@keyframes bx-intro-rise { from { transform: translateY(110%) rotate(6deg); } }
+@keyframes bx-intro-rise { from { transform: translateY(110%); opacity: 0; } }
 
-.bx-intro-foot {
+.bx-intro-bar { width: 132px; height: 4px; border-radius: 3px; background: var(--bx-line); overflow: hidden; animation: bx-intro-fade .6s ease .6s both; }
+.bx-intro-bar i { display: block; height: 100%; border-radius: inherit; background: var(--bx-accent); transform-origin: left; animation: bx-intro-fill 1.7s var(--bx-ease-io) .7s both; }
+@keyframes bx-intro-fill { from { transform: scaleX(0); } }
+.bx-intro-tag { margin-top: -6px; font-size: 14px; font-weight: 600; letter-spacing: .01em; color: var(--bx-mute); animation: bx-intro-fade .7s ease .9s both; }
+.bx-intro-hint {
   position: absolute;
-  left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: space-between;
-  padding: 0 clamp(20px, 4vw, 40px);
-  font-family: var(--bx-mono);
-  font-size: 11px;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  animation: bx-intro-fade .6s ease .9s both;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  font-size: 12.5px; font-weight: 500; color: var(--bx-mute-2);
+  animation: bx-intro-fade .6s ease 1.2s both;
 }
-.bx-intro-hint { opacity: .6; }
 @keyframes bx-intro-fade { from { opacity: 0; } }
 
-/* Çıkış: perde yukarı kalkar, altta giriş ekranı belirir */
-.bx-intro.is-out { transform: translateY(-100%); pointer-events: none; }
-.bx-intro.is-out .bx-intro-stage { transform: translateY(-14vh); opacity: 0; }
+/* Çıkış: perde yumuşakça solar ve hafifçe büyür; altta giriş ekranı belirir */
+.bx-intro.is-out { opacity: 0; transform: scale(1.04); filter: blur(6px); pointer-events: none; }
+.bx-intro.is-out .bx-intro-stage { transform: translateY(-10px) scale(1.04); opacity: 0; }
 .bx-intro.is-skip,
 .bx-intro.is-skip .bx-intro-stage { transition-duration: .34s; }
 

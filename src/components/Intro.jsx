@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { markIntroEnd } from '../utils/introClock';
-import Seal from './Seal';
 import './Intro.css';
 
 /**
- * Siteye ilk girişte kısa açılış animasyonu ("Gazete Baskısı" dili).
- * Vurgu renginde tam ekran perde: mühür belirir, işletme adı harf harf yükselir; sonra perde yukarı kalkıp giriş ekranını açar.
+ * Siteye ilk girişte kısa açılış animasyonu ("Temiz ve Ferah" dili).
+ * Açık zeminde logo yaylanarak belirir, işletme adı harf harf yükselir, ince bir ilerleme çizgisi dolar;
+ * sonra perde yumuşakça solup giriş ekranını açar.
  * - Toplam ~2,5 sn; tıklayınca, dokununca veya herhangi bir tuşa basınca hemen geçilir.
  * - Her tarayıcı oturumunda (sekme) bir kez gösterilir; sayfa yenilenince tekrar çıkmaz.
  * - "Hareketi azalt" ayarı açık olanlara hiç gösterilmez.
@@ -33,7 +33,7 @@ if (SHOULD_SHOW) markIntroEnd(HOLD_MS + OUT_MS);
 // Yazı boyutu: en uzun kelime ekrana sığacak kadar; telefonda kelimeler alt alta dizilir
 const nameSize = (words) => {
   const longest = Math.max(...words.map((w) => w.length), 4);
-  return `min(calc((100vw - 56px) / ${(longest * 0.62).toFixed(2)}), 180px, 24vh)`;
+  return `min(calc((100vw - 56px) / ${(longest * 0.62).toFixed(2)}), 84px, 13vh)`;
 };
 
 export default function Intro() {
@@ -88,7 +88,9 @@ export default function Intro() {
       role="presentation"
     >
       <div className="bx-intro-stage">
-        <Seal className="bx-intro-seal" logo={logo} name={siteName} size={116} />
+        <span className="bx-intro-mark">
+          {logo ? <img src={logo} alt="" /> : siteName.charAt(0).toLocaleUpperCase('tr-TR')}
+        </span>
         <div className="bx-intro-name" style={{ fontSize: nameSize(words) }} aria-label={siteName}>
           {words.map((word, w) => (
             <span className="bx-intro-word" key={w} aria-hidden="true">
@@ -96,11 +98,10 @@ export default function Intro() {
             </span>
           ))}
         </div>
+        <span className="bx-intro-bar" aria-hidden="true"><i /></span>
+        <span className="bx-intro-tag">Günlük fiyat listesi</span>
       </div>
-      <span className="bx-intro-foot">
-        <span>Günlük fiyat listesi</span>
-        <span className="bx-intro-hint">{hint}</span>
-      </span>
+      <span className="bx-intro-hint">{hint}</span>
     </div>
   );
 }

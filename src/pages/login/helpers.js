@@ -27,11 +27,6 @@ export function detectIdentity(value) {
   return 'Kullanıcı adı';
 }
 
-const fmtPrice = (n) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-export const priceText = (p) =>
-  p.pbSembol && p.pbSembol !== '₺' ? `${p.pbSembol}${fmtPrice(p.price)}` : `${fmtPrice(p.price)} ₺`;
-
 export const firstName = (full) => (full || '').trim().split(/\s+/)[0] || '';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

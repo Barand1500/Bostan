@@ -1,0 +1,37 @@
+import { memo } from 'react';
+import Thumb from './Thumb';
+import Switch from './Switch';
+import { fmtMoney, isDahil, iskontoLabel, leafCategories } from './helpers';
+
+// Telefon: dokununca alttan açılan düzenleme sayfası; stok anahtarı kartın üzerinde
+function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoom }) {
+  const cats = leafCategories(p.categoryIds || [], catById);
+  const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
+  const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
+  const meta = [p.stokKodu, p.markaAd].filter(Boolean);
+
+  return (
+    <div className={`pr-card-row${p.inStock ? '' : ' is-out'}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
+      <div className="pr-m-thumb"><Thumb src={p.image} settings={settings} onClick={(e) => { e.stopPropagation(); onZoom(p.image); }} /></div>
+      <div className="pr-m-main">
+        <button type="button" className="pr-m-name" onClick={() => onOpen(p)}>{p.name}</button>
+        {meta.length > 0 && <div className="pr-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>}
+        <div className="pr-m-price"><b>{fmtMoney(p.price, p.pbSembol)}</b><span>/ {p.unit || '—'}</span></div>
+      </div>
+      <div className="pr-m-stock">
+        <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />
+        {p.stokMiktari != null && <span className={`pr-qty${p.stokMiktari <= 0 ? ' is-zero' : ''}`}>{p.stokMiktari}</span>}
+      </div>
+      {(cats.length > 0 || hasKdv || isk) && (
+        <div className="pr-m-tags">
+          {cats.slice(0, 2).map((c) => <span key={c.id} className="pr-chip">{c.name}</span>)}
+          {cats.length > 2 && <span className="pr-chip is-more">+{cats.length - 2}</span>}
+          {hasKdv && <span className="pr-pill">KDV %{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'dahil' : 'hariç'}</span>}
+          {isk && <span className="pr-pill is-accent">İskonto {isk.text}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default memo(ProductCard);
