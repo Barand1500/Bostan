@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import Thumb from './Thumb';
 import { Skeleton } from './ListStates';
+import { SelectDropdown } from './cells';
 import { I } from './icons';
 import { isDahil, sanitizeDecimal, iskontoLabel } from './helpers';
 
@@ -24,9 +25,15 @@ function RowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onS
   const upd = (k, v) => setForm((p) => ({ ...p, [k]: v }));
   return (
     <form className="pr-plform" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
-      <label className="pr-field"><span>Birim</span>
-        <select value={form.birim_id} onChange={(e) => upd('birim_id', e.target.value)}>{units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-      </label>
+      <div className="pr-field"><span>Birim</span>
+        <SelectDropdown
+          value={form.birim_id}
+          onChange={(v) => upd('birim_id', v)}
+          options={units.map((u) => ({ value: u.id, label: u.name }))}
+          minWidth={150}
+          ariaLabel="Birim"
+        />
+      </div>
       <label className="pr-field"><span>Çarpan</span>
         <input type="number" min="0" step="0.0001" value={form.carpan} onChange={(e) => upd('carpan', e.target.value)} />
       </label>
@@ -34,15 +41,26 @@ function RowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onS
         <input autoFocus inputMode="decimal" value={form.fiyat} onChange={(e) => upd('fiyat', sanitizeDecimal(e.target.value))} placeholder="0,00" />
       </label>
       {paraBirimleri.length > 1 && (
-        <label className="pr-field"><span>Para birimi</span>
-          <select value={form.para_birimi_id} onChange={(e) => upd('para_birimi_id', parseInt(e.target.value))}>{paraBirimleri.map((pb) => <option key={pb.id} value={pb.id}>{pb.sembol} {pb.kisa_ad}</option>)}</select>
-        </label>
+        <div className="pr-field"><span>Para birimi</span>
+          <SelectDropdown
+            value={form.para_birimi_id}
+            onChange={(v) => upd('para_birimi_id', parseInt(v, 10))}
+            options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+            minWidth={140}
+            ariaLabel="Para birimi"
+          />
+        </div>
       )}
-      <label className="pr-field"><span>KDV</span>
-        <select value={form.kdv_oran_id} onChange={(e) => setForm((p) => ({ ...p, kdv_oran_id: e.target.value, kdv_dahil: e.target.value ? (p.kdv_dahil ?? 1) : null }))}>
-          <option value="">KDV yok</option>{kdvOranlari.map((k) => <option key={k.id} value={k.id}>%{parseFloat(k.oran)}</option>)}
-        </select>
-      </label>
+      <div className="pr-field"><span>KDV</span>
+        <SelectDropdown
+          value={form.kdv_oran_id}
+          onChange={(v) => setForm((p) => ({ ...p, kdv_oran_id: v, kdv_dahil: v ? (p.kdv_dahil ?? 1) : null }))}
+          options={[{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: k.id, label: `%${parseFloat(k.oran)}` }))]}
+          placeholder="KDV yok"
+          minWidth={140}
+          ariaLabel="KDV"
+        />
+      </div>
       {form.kdv_oran_id ? (
         <div className="pr-field"><span>KDV durumu</span>
           <div className="pr-seg is-fill">
@@ -51,11 +69,16 @@ function RowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onS
           </div>
         </div>
       ) : null}
-      <label className="pr-field"><span>İskonto</span>
-        <select value={form.iskonto_tipi} onChange={(e) => setForm((p) => ({ ...p, iskonto_tipi: e.target.value, iskonto_orani: '' }))}>
-          <option value="">Yok</option><option value="oran">% Oran</option><option value="tutar">Tutar</option>
-        </select>
-      </label>
+      <div className="pr-field"><span>İskonto</span>
+        <SelectDropdown
+          value={form.iskonto_tipi}
+          onChange={(v) => setForm((p) => ({ ...p, iskonto_tipi: v, iskonto_orani: '' }))}
+          options={[{ value: '', label: 'Yok' }, { value: 'oran', label: '% Oran' }, { value: 'tutar', label: 'Tutar' }]}
+          placeholder="Yok"
+          minWidth={140}
+          ariaLabel="İskonto türü"
+        />
+      </div>
       {form.iskonto_tipi ? (
         <label className="pr-field"><span>İskonto değeri</span>
           <input type="number" min="0" step="0.01" value={form.iskonto_orani} onChange={(e) => upd('iskonto_orani', e.target.value)} />

@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useData } from '../context/DataContext';
-import PageHeader from '../components/PageHeader';
 import Toolbar from './products/Toolbar';
 import ProductTable from './products/ProductTable';
 import ProductCard from './products/ProductCard';
@@ -14,7 +13,6 @@ import ProductDrawer from './products/ProductDrawer';
 import ManageModal from './products/ManageModal';
 import ExcelImportModal from './products/ExcelImportModal';
 import { ConfirmDialog, NewPriceListDialog, Lightbox, Toast } from './products/dialogs';
-import { PageHelp, PageHelpMobile } from './products/helpContent';
 import { I } from './products/icons';
 import { buildCategoryIndex, lower } from './products/helpers';
 import './products/products.css';
@@ -115,19 +113,6 @@ export default function Products() {
     return counts;
   }, [products, catIndex]);
 
-  const { topChips, subChips } = useMemo(() => {
-    const activeTop = catFilter != null ? catIndex.topOf(catFilter) : null;
-    const top = catIndex.top
-      .filter((c) => (catCounts.get(c.id) || 0) > 0)
-      .map((c) => ({ id: c.id, name: c.name, count: catCounts.get(c.id), active: activeTop?.id === c.id }));
-    const subs = activeTop
-      ? (catIndex.kids.get(activeTop.id) || [])
-        .filter((c) => (catCounts.get(c.id) || 0) > 0)
-        .map((c) => ({ id: c.id, parentId: activeTop.id, name: c.name, count: catCounts.get(c.id), active: catFilter === c.id }))
-      : [];
-    return { topChips: top, subChips: subs };
-  }, [catIndex, catCounts, catFilter]);
-
   const filtered = useMemo(() => {
     const s = lower(search.trim());
     const catSet = catFilter != null ? catIndex.descendants(catFilter) : null;
@@ -197,11 +182,8 @@ export default function Products() {
 
   return (
     <div className="pr-page">
-      <div className="pr-ph">
-        <PageHeader title="Stok Listesi" helpContent={<PageHelp />} helpContentMobile={<PageHelpMobile />} />
-      </div>
-
       <Toolbar
+        isMobile={isMobile}
         total={products.length}
         outCount={outCount}
         search={search}
@@ -211,8 +193,8 @@ export default function Products() {
         activeTab={isStandard ? 'standart' : activeTab}
         onTab={(t) => { setActiveTab(t); setPage(1); }}
         onNewList={() => setNewListOpen(true)}
-        topChips={topChips}
-        subChips={subChips}
+        catIndex={catIndex}
+        catCounts={catCounts}
         catFilter={catFilter}
         onCat={onCat}
         status={status}

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import SectionHelpButton from '../../components/SectionHelpButton';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { I } from './icons';
-import { SectionHelp } from './helpContent';
+import HelpSheet from './helpContent';
+import { lower } from './helpers';
 
 const MANAGE_ITEMS = [
   { type: 'categories', label: 'Kategoriler', hint: 'Grupla ve alt kategori ekle', icon: 'folder' },
@@ -47,10 +48,161 @@ function EditMenu({ counts, onManage }) {
   );
 }
 
+function CategoryFilter({ total, catIndex, catCounts, catFilter, onCat }) {
+  const [pos, setPos] = useState(null);
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(0);
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+  const searchRef = useRef(null);
+  const listRef = useRef(null);
+  const open = pos !== null;
+
+  const activeCat = catFilter != null ? catIndex.byId.get(catFilter) : null;
+  const activeCount = activeCat ? (catCounts.get(activeCat.id) || 0) : total;
+
+  const list = useMemo(() => {
+    const base = catIndex.flat.filter((c) => (catCounts.get(c.id) || 0) > 0);
+    const s = lower(q.trim());
+    if (!s) return base;
+    return base.filter((c) => lower(c.path).includes(s));
+  }, [catIndex, catCounts, q]);
+
+  const rows = useMemo(() => {
+    if (q.trim()) return list.map((c) => ({ id: c.id, label: c.path, count: catCounts.get(c.id) || 0, level: 0, title: c.path }));
+    return [
+      { id: null, label: 'Tüm kategoriler', count: total, level: 0, title: 'Tüm kategoriler' },
+      ...list.map((c) => ({ id: c.id, label: c.name, count: catCounts.get(c.id) || 0, level: c.level, title: c.path })),
+    ];
+  }, [list, q, catCounts, total]);
+
+  const safeActive = rows.length === 0 ? 0 : Math.min(active, rows.length - 1);
+
+  const openPop = () => {
+    const rect = btnRef.current.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
+    const below = window.innerHeight - rect.bottom;
+    setQ('');
+    const idx = catFilter == null ? 0 : Math.max(0, list.findIndex((c) => c.id === catFilter) + 1);
+    setActive(idx);
+    setPos(below < 200 && rect.top > below
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(340, rect.top - 16) }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(340, Math.max(180, below - 16)) });
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = requestAnimationFrame(() => searchRef.current?.focus());
+    const away = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null); };
+    const shut = () => setPos(null);
+    const shutScroll = (e) => { if (!popRef.current?.contains(e.target)) setPos(null); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', esc, true);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shutScroll, true);
+    return () => {
+      cancelAnimationFrame(t);
+      document.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', esc, true);
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('scroll', shutScroll, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+  }, [open, safeActive, rows.length]);
+
+  const pick = (id) => {
+    onCat(id);
+    setPos(null);
+    requestAnimationFrame(() => btnRef.current?.focus());
+  };
+
+  const onSearchKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(Math.max(0, rows.length - 1), a + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[safeActive]) pick(rows[safeActive].id); }
+  };
+
+  return (
+    <div className="pr-catfilter">
+      <button
+        ref={btnRef}
+        type="button"
+        className={`pr-catbtn${activeCat ? ' is-on' : ''}${open ? ' is-open' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? setPos(null) : openPop())}
+      >
+        <I.filter size={16} />
+        <span className="pr-catbtn-lbl">{activeCat ? activeCat.name : 'Kategori'}</span>
+        <em>{activeCount}</em>
+        {activeCat ? (
+          <span
+            role="button"
+            tabIndex={-1}
+            className="pr-catbtn-x"
+            aria-label="Kategori filtresini temizle"
+            onClick={(e) => { e.stopPropagation(); onCat(null); setPos(null); }}
+          >
+            <I.x size={13} stroke={2.4} />
+          </span>
+        ) : (
+          <I.chevDown size={15} className="pr-caret" />
+        )}
+      </button>
+      {open && createPortal(
+        <div ref={popRef} className="pr-pop" style={pos}>
+          <div className="pr-catpick-search">
+            <I.search size={15} />
+            <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onSearchKey} placeholder="Kategori ara…" aria-label="Kategori ara" />
+            {q && (
+              <button type="button" className="pr-search-x" style={{ width: 26, height: 26 }} onClick={() => { setQ(''); setActive(0); searchRef.current?.focus(); }} aria-label="Temizle">
+                <I.x size={13} />
+              </button>
+            )}
+          </div>
+          <div ref={listRef} className="pr-optlist pr-catfilter-list" role="listbox" aria-label="Kategori filtresi">
+            {rows.length === 0 && <div className="pr-optlist-empty">Sonuç yok</div>}
+            {rows.map((row, i) => {
+              const on = row.id == null ? catFilter == null : catFilter === row.id;
+              return (
+                <button
+                  key={row.id == null ? '__all__' : row.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={`pr-opt pr-catfilter-item${i === safeActive ? ' is-active' : ''}${on ? ' is-on' : ''}`}
+                  style={{ paddingLeft: 12 + row.level * 16 }}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(row.id)}
+                  title={row.title}
+                >
+                  <span>{row.label}</span>
+                  <span className="pr-opt-end">
+                    <small>{row.count}</small>
+                    {on && <I.check size={15} className="pr-opt-chk" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
+
 export default function Toolbar({
+  isMobile = false,
   total, outCount, search, onSearch, searchRef,
   priceLists, activeTab, onTab, onNewList,
-  topChips, subChips, catFilter, onCat,
+  catIndex, catCounts, catFilter, onCat,
   status, onStatus,
   counts, onAdd, onImport, onManage,
 }) {
@@ -63,7 +215,7 @@ export default function Toolbar({
             <b>{total}</b> ürün
             {outCount > 0 && <> · <span className="is-out">{outCount} stokta yok</span></>}
           </p>
-          <SectionHelpButton title="Stok Listesi" content={<SectionHelp />} />
+          <HelpSheet isMobile={isMobile} />
         </div>
         <div className="pr-actions">
           <EditMenu counts={counts} onManage={onManage} />
@@ -78,7 +230,7 @@ export default function Toolbar({
 
       <div className="pr-findrow">
         <label className="pr-search">
-          <I.search size={21} />
+          <I.search size={19} />
           <input
             ref={searchRef}
             type="search"
@@ -92,6 +244,14 @@ export default function Toolbar({
           ) : <kbd aria-hidden="true">/</kbd>}
         </label>
 
+        <CategoryFilter total={total} catIndex={catIndex} catCounts={catCounts} catFilter={catFilter} onCat={onCat} />
+
+        <div className="pr-seg" role="group" aria-label="Stok durumu">
+          <button type="button" className={status === 'all' ? 'is-on' : ''} onClick={() => onStatus('all')}>Tümü</button>
+          <button type="button" className={status === 'in' ? 'is-on' : ''} onClick={() => onStatus('in')}>Stokta var</button>
+          <button type="button" className={status === 'out' ? 'is-on' : ''} onClick={() => onStatus('out')}>Stokta yok</button>
+        </div>
+
         <div className="pr-tabs" role="tablist" aria-label="Fiyat listeleri">
           <button type="button" role="tab" aria-selected={activeTab === 'standart'} className={activeTab === 'standart' ? 'is-on' : ''} onClick={() => onTab('standart')}>Varsayılan</button>
           {priceLists.map((t) => (
@@ -100,27 +260,6 @@ export default function Toolbar({
           <button type="button" className="pr-tabs-add" onClick={onNewList} title="Yeni fiyat listesi" aria-label="Yeni fiyat listesi"><I.plus size={17} stroke={2.2} /></button>
         </div>
       </div>
-
-      <div className="pr-filters">
-        <div className="pr-chips" role="group" aria-label="Kategori filtresi">
-          <button type="button" className={`pr-fchip${catFilter == null ? ' is-on' : ''}`} onClick={() => onCat(null)}>Tümü <em>{total}</em></button>
-          {topChips.map((c) => (
-            <button key={c.id} type="button" className={`pr-fchip${c.active ? ' is-on' : ''}`} onClick={() => onCat(c.active && catFilter === c.id ? null : c.id)}>{c.name} <em>{c.count}</em></button>
-          ))}
-        </div>
-        <div className="pr-seg" role="group" aria-label="Stok durumu">
-          <button type="button" className={status === 'all' ? 'is-on' : ''} onClick={() => onStatus('all')}>Tümü</button>
-          <button type="button" className={status === 'in' ? 'is-on' : ''} onClick={() => onStatus('in')}>Stokta var</button>
-          <button type="button" className={status === 'out' ? 'is-on' : ''} onClick={() => onStatus('out')}>Stokta yok</button>
-        </div>
-      </div>
-      {subChips.length > 0 && (
-        <div className="pr-chips is-sub" role="group" aria-label="Alt kategori filtresi">
-          {subChips.map((c) => (
-            <button key={c.id} type="button" className={`pr-fchip is-small${c.active ? ' is-on' : ''}`} onClick={() => onCat(c.active ? c.parentId : c.id)}>{c.name} <em>{c.count}</em></button>
-          ))}
-        </div>
-      )}
     </header>
   );
 }

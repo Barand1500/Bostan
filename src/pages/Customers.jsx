@@ -184,20 +184,16 @@ export default function Customers() {
             ? <button type="button" className="cu-clear" onClick={() => { setSearch(''); setLimit(PAGE); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={15} /></button>
             : <kbd>/</kbd>}
         </label>
-        <div className="cu-tools-row">
-          <div className="cu-chips" role="tablist" aria-label="Filtre">
-            {chips.map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={filter === k} className={`cu-chip${filter === k ? ' is-on' : ''}`} onClick={() => { setFilter(k); setLimit(PAGE); }}>
-                {label}<b>{counts[k]}</b>
-              </button>
-            ))}
-          </div>
-          <div className="cu-tools-end">
-            <button type="button" className="cu-sort" onClick={() => { setSort(s => s === 'name' ? 'new' : 'name'); setLimit(PAGE); }} title="Sıralamayı değiştir">
-              <I.sort size={16} />{sort === 'name' ? 'A – Z' : 'En yeni'}
+        <div className="cu-chips" role="tablist" aria-label="Filtre">
+          {chips.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={filter === k} className={`cu-chip${filter === k ? ' is-on' : ''}`} onClick={() => { setFilter(k); setLimit(PAGE); }}>
+              {label}<b>{counts[k]}</b>
             </button>
-          </div>
+          ))}
         </div>
+        <button type="button" className="cu-sort" onClick={() => { setSort(s => s === 'name' ? 'new' : 'name'); setLimit(PAGE); }} title="Sıralamayı değiştir">
+          <I.sort size={16} />{sort === 'name' ? 'A – Z' : 'En yeni'}
+        </button>
       </div>
 
       {mobile ? (

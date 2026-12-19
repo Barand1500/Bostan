@@ -3,6 +3,7 @@ import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import Switch from './Switch';
 import CategoryPicker from './CategoryPicker';
+import { SelectDropdown } from './cells';
 import { I } from './icons';
 import { fmtDateTime, isDahil, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
@@ -173,24 +174,32 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
                   <input inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" />
                 </label>
                 {paraBirimleri.length > 1 && (
-                  <label className="pr-field is-short">
+                  <div className="pr-field is-short">
                     <span>Para birimi</span>
-                    <select value={d.para_birimi_id} onChange={(e) => set('para_birimi_id', parseInt(e.target.value))}>
-                      {paraBirimleri.map((pb) => <option key={pb.id} value={pb.id}>{pb.sembol} {pb.kisa_ad}</option>)}
-                    </select>
-                  </label>
+                    <SelectDropdown
+                      value={d.para_birimi_id}
+                      onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
+                      options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+                      minWidth={140}
+                      ariaLabel="Para birimi"
+                    />
+                  </div>
                 )}
               </div>
             </div>
           </div>
 
           <div className="pr-grid-2">
-            <label className="pr-field">
+            <div className="pr-field">
               <span>Birim</span>
-              <select value={d.birim_id ?? ''} onChange={(e) => set('birim_id', parseInt(e.target.value))}>
-                {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-            </label>
+              <SelectDropdown
+                value={d.birim_id ?? ''}
+                onChange={(v) => set('birim_id', parseInt(v, 10))}
+                options={units.map((u) => ({ value: u.id, label: u.name }))}
+                minWidth={160}
+                ariaLabel="Birim"
+              />
+            </div>
             <div className="pr-field">
               <span>Stok durumu</span>
               <div className="pr-stockbox">
@@ -206,13 +215,18 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
 
           <div className="pr-grid-2">
             {markalar.length > 0 && (
-              <label className="pr-field">
+              <div className="pr-field">
                 <span>Marka</span>
-                <select value={d.marka_id || ''} onChange={(e) => set('marka_id', e.target.value ? parseInt(e.target.value) : null)}>
-                  <option value="">Marka yok</option>
-                  {markalar.map((m) => <option key={m.id} value={m.id}>{m.ad}</option>)}
-                </select>
-              </label>
+                <SelectDropdown
+                  value={d.marka_id || ''}
+                  options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+                  onChange={(v) => set('marka_id', v === '' ? null : v)}
+                  placeholder="Marka yok"
+                  searchable
+                  searchPlaceholder="Marka ara…"
+                  ariaLabel="Marka"
+                />
+              </div>
             )}
             <label className="pr-field">
               <span>Stok miktarı <i>isteğe bağlı</i></span>
@@ -241,13 +255,17 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
                 <label className="pr-field"><span>Adet gramajı (gr)</span><input type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="250" /></label>
               </div>
               <div className="pr-grid-2">
-                <label className="pr-field">
+                <div className="pr-field">
                   <span>KDV oranı</span>
-                  <select value={d.kdv} onChange={(e) => set('kdv', e.target.value)}>
-                    <option value="">KDV yok</option>
-                    {kdvOptions.map((k) => <option key={k} value={k}>%{k}</option>)}
-                  </select>
-                </label>
+                  <SelectDropdown
+                    value={d.kdv}
+                    onChange={(v) => set('kdv', v)}
+                    options={[{ value: '', label: 'KDV yok' }, ...kdvOptions.map((k) => ({ value: k, label: `%${k}` }))]}
+                    placeholder="KDV yok"
+                    minWidth={140}
+                    ariaLabel="KDV oranı"
+                  />
+                </div>
                 <div className="pr-field">
                   <span>KDV durumu</span>
                   <div className={`pr-seg is-fill${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV durumu">

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { cleanByKind, focusCell, moveCell } from './helpers';
+import { cleanByKind, focusCell, lower, moveCell } from './helpers';
+import { I } from './icons';
 
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -113,38 +114,82 @@ export function TextCell({ r, c, value, display, onCommit, kind = 'text', upper 
   );
 }
 
-// Küçük seçenek listesi (ok tuşları + Enter)
-export function OptionList({ options, value, onPick, empty = 'Seçenek yok' }) {
+// Küçük / aranabilir seçenek listesi (ok tuşları + Enter)
+export function OptionList({ options, value, onPick, empty = 'Seçenek yok', searchable = false, searchPlaceholder = 'Ara…' }) {
+  const showSearch = searchable || options.length > 12;
+  const [q, setQ] = useState('');
+  const filtered = useMemo(() => {
+    const s = lower(q.trim());
+    if (!s) return options;
+    return options.filter((o) => lower(o.label).includes(s));
+  }, [options, q]);
   const [active, setActive] = useState(() => Math.max(0, options.findIndex((o) => o.value === value)));
-  const ref = useRef(null);
+  const safeActive = filtered.length === 0 ? 0 : Math.min(active, filtered.length - 1);
+  const listRef = useRef(null);
+  const searchRef = useRef(null);
 
-  useEffect(() => { ref.current?.focus(); }, []);
-  useEffect(() => { ref.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  useEffect(() => {
+    if (showSearch) searchRef.current?.focus();
+    else listRef.current?.focus();
+  }, [showSearch]);
+
+  useEffect(() => {
+    listRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+  }, [safeActive, filtered.length]);
 
   const onKey = (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(Math.max(0, filtered.length - 1), a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (options[active]) onPick(options[active].value); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (filtered[safeActive]) onPick(filtered[safeActive].value); }
   };
 
   return (
-    <div className="pr-optlist" ref={ref} tabIndex={0} role="listbox" onKeyDown={onKey}>
-      {options.length === 0 && <div className="pr-optlist-empty">{empty}</div>}
-      {options.map((o, i) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          role="option"
-          aria-selected={o.value === value}
-          className={`pr-opt${i === active ? ' is-active' : ''}${o.value === value ? ' is-on' : ''}`}
-          onMouseEnter={() => setActive(i)}
-          onClick={() => onPick(o.value)}
-          tabIndex={-1}
-        >
-          <span>{o.label}</span>
-          {o.hint && <small>{o.hint}</small>}
-        </button>
-      ))}
+    <div className="pr-poplist">
+      {showSearch && (
+        <div className="pr-catpick-search">
+          <I.search size={15} />
+          <input
+            ref={searchRef}
+            value={q}
+            onChange={(e) => { setQ(e.target.value); setActive(0); }}
+            onKeyDown={onKey}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+          />
+          {q && (
+            <button type="button" className="pr-search-x" style={{ width: 26, height: 26 }} onClick={() => { setQ(''); setActive(0); searchRef.current?.focus(); }} aria-label="Temizle">
+              <I.x size={13} />
+            </button>
+          )}
+        </div>
+      )}
+      <div className="pr-optlist" ref={listRef} tabIndex={showSearch ? -1 : 0} role="listbox" onKeyDown={showSearch ? undefined : onKey}>
+        {filtered.length === 0 && <div className="pr-optlist-empty">{empty}</div>}
+        {filtered.map((o, i) => {
+          const isSel = o.value === value;
+          return (
+            <button
+              key={String(o.value)}
+              type="button"
+              role="option"
+              aria-selected={isSel}
+              className={`pr-opt${i === safeActive ? ' is-active' : ''}${isSel ? ' is-on' : ''}`}
+              onMouseEnter={() => setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(o.value)}
+              tabIndex={-1}
+            >
+              <span>{o.label}</span>
+              {(o.hint || isSel) && (
+                <span className="pr-opt-end">
+                  {o.hint && <small>{o.hint}</small>}
+                  {isSel && <I.check size={16} className="pr-opt-chk" />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -171,9 +216,9 @@ export function PopCell({ r, c, display, className = '', title, width = 260, chi
     const w = Math.min(width, window.innerWidth - 24);
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
     const below = window.innerHeight - rect.bottom;
-    setPos(below < 240 && rect.top > below
-      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(380, rect.top - 20) }
-      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(380, below - 20) });
+    setPos(below < 180 && rect.top > below
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(320, rect.top - 16) }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(320, Math.max(180, below - 16)) });
   };
 
   useEffect(() => {
@@ -219,6 +264,98 @@ export function PopCell({ r, c, display, className = '', title, width = 260, chi
       {open && createPortal(
         <div ref={popRef} className="pr-pop" style={pos}>
           {children({ close })}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+/** Form içi (örn. ProductDrawer, AddRow, ManageModal, PriceListView) aşağı doğru açılan, sabit yükseklikli, kaydırılabilir ve aranabilir seçim kutusu */
+export function SelectDropdown({
+  value,
+  options,
+  onChange,
+  placeholder = 'Seç…',
+  searchable = false,
+  searchPlaceholder = 'Ara…',
+  empty = 'Sonuç yok',
+  ariaLabel,
+  className = '',
+  minWidth = 170,
+  disabled = false,
+  ...btnProps
+}) {
+  const [pos, setPos] = useState(null);
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+  const open = pos !== null;
+
+  const selected = options.find((o) => String(o.value) === String(value));
+
+  const openPop = () => {
+    if (disabled) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const w = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
+    const below = window.innerHeight - rect.bottom;
+    setPos(below < 180 && rect.top > below
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(300, rect.top - 16) }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(300, Math.max(160, below - 16)) });
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null); };
+    const shut = () => setPos(null);
+    const shutScroll = (e) => { if (!popRef.current?.contains(e.target)) setPos(null); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
+    document.addEventListener('mousedown', away);
+    window.addEventListener('keydown', esc, true);
+    window.addEventListener('resize', shut);
+    window.addEventListener('scroll', shutScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      window.removeEventListener('keydown', esc, true);
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('scroll', shutScroll, true);
+    };
+  }, [open]);
+
+  const onKeyDown = (e) => {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === ' ')) {
+      e.preventDefault();
+      openPop();
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        className={`pr-selbtn${className ? ` ${className}` : ''}${open ? ' is-open' : ''}${!selected || value === '' ? ' is-empty' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => (open ? setPos(null) : openPop())}
+        onKeyDown={onKeyDown}
+        {...btnProps}
+      >
+        <span>{selected ? selected.label : placeholder}</span>
+        <I.chevDown size={15} className="pr-caret" />
+      </button>
+      {open && createPortal(
+        <div ref={popRef} className="pr-pop" style={pos} onMouseDown={(e) => e.preventDefault()}>
+          <OptionList
+            options={options}
+            value={selected ? selected.value : value}
+            empty={empty}
+            searchable={searchable}
+            searchPlaceholder={searchPlaceholder}
+            onPick={(v) => { onChange(v); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); }}
+          />
         </div>,
         document.body
       )}

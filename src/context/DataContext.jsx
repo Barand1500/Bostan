@@ -453,8 +453,15 @@ export function DataProvider({ children }) {
       if (product.imageFile instanceof File) {
         console.log('📸 ImageFile bulundu, upload ediliyor...');
         const uploaded = await uploadGorsel(product.imageFile, 'urun');
-        if (uploaded) gorselYolu = uploaded;
+        if (uploaded) {
+          gorselYolu = uploaded;
+        } else {
+          gorselYolu = null;
+          setApiError('Görsel yüklenemedi (maks. 5 MB).');
+        }
         console.log('🖼️ Upload sonucu gorselYolu:', gorselYolu);
+      } else if (typeof gorselYolu === 'string' && gorselYolu.startsWith('blob:')) {
+        gorselYolu = null;
       }
       const payload = {
         urun_adi: product.name,
@@ -520,11 +527,21 @@ export function DataProvider({ children }) {
     console.log('🔍 imageFile var mı?', updates.imageFile instanceof File, updates.imageFile);
     const current = products.find(p => p.id === id);
     let gorselYolu = updates.image !== undefined ? updates.image : current.image;
+    let uploadFailed = false;
     if (updates.imageFile instanceof File) {
       console.log('📸 ImageFile bulundu, upload ediliyor...');
       const uploaded = await uploadGorsel(updates.imageFile, 'urun');
-      if (uploaded) gorselYolu = uploaded;
+      if (uploaded) {
+        gorselYolu = uploaded;
+      } else {
+        uploadFailed = true;
+        gorselYolu = current.image || null;
+        setApiError('Görsel yüklenemedi (maks. 5 MB).');
+      }
       console.log('🖼️ Upload sonucu gorselYolu:', gorselYolu);
+    } else if (typeof gorselYolu === 'string' && gorselYolu.startsWith('blob:')) {
+      uploadFailed = true;
+      gorselYolu = current.image || null;
     }
     const fullData = {
       urun_adi: updates.name || current.name,
@@ -575,9 +592,9 @@ export function DataProvider({ children }) {
     if (updates.aciklama !== undefined) localMapped.aciklama = updates.aciklama || null;
     if (updates.iskonto_orani !== undefined) localMapped.iskontoOrani = updates.iskonto_orani;
     if (updates.iskonto_tipi !== undefined) localMapped.iskontoTipi = updates.iskonto_tipi;
-    const resolvedImage = updates.imageFile instanceof File && gorselYolu
-      ? resolveGorselUrl(gorselYolu)
-      : (updates.image !== undefined ? resolveGorselUrl(updates.image) : undefined);
+    const resolvedImage = updates.imageFile instanceof File
+      ? (uploadFailed ? (current.image || null) : resolveGorselUrl(gorselYolu))
+      : (updates.image !== undefined ? (typeof updates.image === 'string' && updates.image.startsWith('blob:') ? (current.image || null) : resolveGorselUrl(updates.image)) : undefined);
     setProducts(prev => prev.map(p => p.id === id ? {
       ...p,
       ...updates,

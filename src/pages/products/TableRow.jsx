@@ -138,7 +138,7 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
       <td>
         <PopCell r={r} c={COLS.marka} title="Marka" width={240} display={p.markaAd ? <span className="pr-brand">{p.markaAd}</span> : p.markaGorsel ? <img className="pr-brandimg" src={p.markaGorsel} alt="" /> : <span className="pr-dash">—</span>}>
           {({ close }) => (
-            <OptionList options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]} value={p.markaId || ''} onPick={(v) => { up({ marka_id: v === '' ? null : v }); close(); }} />
+            <OptionList searchable searchPlaceholder="Marka ara…" options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]} value={p.markaId || ''} onPick={(v) => { up({ marka_id: v === '' ? null : v }); close(); }} />
           )}
         </PopCell>
       </td>

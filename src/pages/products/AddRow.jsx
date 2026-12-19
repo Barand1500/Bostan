@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import CategoryPicker from './CategoryPicker';
 import Switch from './Switch';
-import { PopCell } from './cells';
+import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
 import { COLS, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 // Tab sırası: ad → fiyat → ... → stok miktarı → (isteğe bağlı kodlar) → ekle düğmesi
-const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-t="marka"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
+const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
 
 const blank = (units) => ({
   name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1,
@@ -23,11 +23,21 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
   const [saving, setSaving] = useState(false);
   const nameRef = useRef(null);
   const fileRef = useRef(null);
+  const blobRef = useRef(null);
+
+  const revokeBlob = () => {
+    if (blobRef.current) {
+      URL.revokeObjectURL(blobRef.current);
+      blobRef.current = null;
+    }
+  };
+
+  useEffect(() => () => revokeBlob(), []);
 
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setBad((b) => (b[k] ? { ...b, [k]: false } : b)); };
   const birimId = d.birim_id ?? units[0]?.id ?? '';
 
-  const reset = () => { setD(blank(units)); setBad({}); requestAnimationFrame(() => nameRef.current?.focus()); };
+  const reset = () => { revokeBlob(); setD(blank(units)); setBad({}); requestAnimationFrame(() => nameRef.current?.focus()); };
 
   const add = async () => {
     if (saving) return;
@@ -102,20 +112,41 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
   const pickImage = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    setD((p) => ({ ...p, imageFile: file, image: URL.createObjectURL(file) }));
+    revokeBlob();
+    const url = URL.createObjectURL(file);
+    blobRef.current = url;
+    setD((p) => ({ ...p, imageFile: file, image: url }));
     e.target.value = '';
   };
 
+  const clearImage = () => {
+    revokeBlob();
+    setD((p) => ({ ...p, image: '', imageFile: null }));
+  };
+
   const catCount = d.categoryIds.length;
+  const selectedMarka = d.marka_id ? markalar.find((m) => m.id === d.marka_id) : null;
+  const hasImg = validImg(d.image);
 
   return (
     <tr className="pr-addrow" onKeyDown={onKeyDown} aria-label="Yeni ürün ekleme satırı">
       <td className="pr-td-img">
         <input ref={fileRef} type="file" hidden accept="image/*" onChange={pickImage} />
         <div className="pr-imgcell">
-          <button type="button" className={`pr-addimg${validImg(d.image) ? ' has-img' : ''}`} onClick={() => (validImg(d.image) ? setD((p) => ({ ...p, image: '', imageFile: null })) : fileRef.current?.click())} title={validImg(d.image) ? 'Görseli kaldır' : 'Görsel ekle'} aria-label="Görsel">
-            {validImg(d.image) ? <img src={d.image} alt="" /> : <I.camera size={20} stroke={1.6} />}
+          <button
+            type="button"
+            className={`pr-addimg${hasImg ? ' has-img' : ''}`}
+            onClick={() => fileRef.current?.click()}
+            title={hasImg ? 'Görseli değiştir' : 'Görsel ekle'}
+            aria-label={hasImg ? 'Görseli değiştir' : 'Görsel ekle'}
+          >
+            {hasImg ? <img src={d.image} alt="" /> : <I.camera size={20} stroke={1.6} />}
           </button>
+          {hasImg && (
+            <button type="button" className="pr-imgbtn is-x" title="Görseli kaldır" aria-label="Görseli kaldır" onClick={clearImage}>
+              <I.x size={11} stroke={3} />
+            </button>
+          )}
         </div>
       </td>
 
@@ -132,27 +163,45 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         <div className="pr-add-price">
           <input data-add="price" className={`pr-in${bad.price ? ' is-bad' : ''}`} inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Fiyat" />
           {paraBirimleri.length > 1 && (
-            <select data-t="cur" className="pr-in is-sel" value={d.para_birimi_id} onChange={(e) => set('para_birimi_id', parseInt(e.target.value))} aria-label="Para birimi">
-              {paraBirimleri.map((pb) => <option key={pb.id} value={pb.id}>{pb.sembol} {pb.kisa_ad}</option>)}
-            </select>
+            <SelectDropdown
+              data-t="cur"
+              className="is-cell is-cur"
+              minWidth={120}
+              value={d.para_birimi_id}
+              onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
+              options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+              ariaLabel="Para birimi"
+            />
           )}
         </div>
       </td>
 
       <td>
-        <select data-t="kdv" className="pr-in is-sel" value={d.kdv} onChange={(e) => set('kdv', e.target.value)} aria-label="KDV oranı">
-          <option value="">KDV yok</option>
-          {kdvOranlari.map((k) => <option key={k.id} value={String(parseFloat(k.oran))}>%{parseFloat(k.oran)}</option>)}
-        </select>
+        <SelectDropdown
+          data-t="kdv"
+          className="is-cell"
+          minWidth={130}
+          value={d.kdv}
+          onChange={(v) => set('kdv', v)}
+          options={[{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}` }))]}
+          placeholder="KDV yok"
+          ariaLabel="KDV oranı"
+        />
         {d.kdv !== '' && (
           <button type="button" data-t="kdvd" className="pr-minitog" onClick={() => set('kdv_dahil', d.kdv_dahil ? 0 : 1)} aria-label="KDV dahil mi hariç mi">{d.kdv_dahil ? 'Dahil' : 'Hariç'}</button>
         )}
       </td>
 
       <td>
-        <select data-t="birim" className="pr-in is-sel" value={birimId} onChange={(e) => set('birim_id', parseInt(e.target.value))} aria-label="Birim">
-          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
+        <SelectDropdown
+          data-t="birim"
+          className="is-cell"
+          minWidth={150}
+          value={birimId}
+          onChange={(v) => set('birim_id', parseInt(v, 10))}
+          options={units.map((u) => ({ value: u.id, label: u.name }))}
+          ariaLabel="Birim"
+        />
       </td>
 
       <td className="pr-td-pack">
@@ -169,18 +218,30 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       </td>
 
       <td>
-        <select data-t="marka" className="pr-in is-sel" value={d.marka_id || ''} onChange={(e) => set('marka_id', e.target.value ? parseInt(e.target.value) : null)} aria-label="Marka">
-          <option value="">Marka yok</option>
-          {markalar.map((m) => <option key={m.id} value={m.id}>{m.ad}</option>)}
-        </select>
+        <PopCell r={-1} c={COLS.marka} title="Marka" width={240} asButton className="pr-addcat" display={<span><span>{selectedMarka ? selectedMarka.ad : 'Marka yok'}</span><I.chevDown size={14} /></span>}>
+          {({ close }) => (
+            <OptionList
+              searchable
+              searchPlaceholder="Marka ara…"
+              options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+              value={d.marka_id || ''}
+              onPick={(v) => { set('marka_id', v === '' ? null : v); close(); }}
+            />
+          )}
+        </PopCell>
       </td>
 
       <td>
         <div className="pr-add-isk">
-          <select data-t="isktip" className="pr-in is-sel is-tiny" value={d.iskonto_tipi} onChange={(e) => set('iskonto_tipi', e.target.value)} aria-label="İskonto türü">
-            <option value="oran">%</option>
-            <option value="tutar">₺</option>
-          </select>
+          <SelectDropdown
+            data-t="isktip"
+            className="is-cell is-tiny"
+            minWidth={110}
+            value={d.iskonto_tipi}
+            onChange={(v) => set('iskonto_tipi', v)}
+            options={[{ value: 'oran', label: '%' }, { value: 'tutar', label: '₺' }]}
+            ariaLabel="İskonto türü"
+          />
           <input data-t="isk" className="pr-in is-mini" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="İskonto" aria-label="İskonto değeri" />
         </div>
       </td>

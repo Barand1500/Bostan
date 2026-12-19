@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import Layer from './Layer';
+import { SelectDropdown } from './cells';
 import { I } from './icons';
 import { iskontoLabel, lower, sanitizeIskonto } from './helpers';
 
@@ -33,12 +34,19 @@ function IskontoEdit({ orani, tipi, onSave }) {
   return (
     <div
       className="pr-iskedit"
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) commit(); }}
+      onBlur={(e) => {
+        if (e.relatedTarget && (e.currentTarget.contains(e.relatedTarget) || e.relatedTarget.closest?.('.pr-pop'))) return;
+        commit();
+      }}
     >
-      <select value={draft.tipi} onChange={(e) => setDraft((p) => ({ ...p, tipi: e.target.value }))} aria-label="İskonto türü">
-        <option value="oran">%</option>
-        <option value="tutar">₺</option>
-      </select>
+      <SelectDropdown
+        className="is-sm"
+        minWidth={110}
+        value={draft.tipi}
+        onChange={(v) => setDraft((p) => ({ ...p, tipi: v }))}
+        options={[{ value: 'oran', label: '%' }, { value: 'tutar', label: '₺' }]}
+        ariaLabel="İskonto türü"
+      />
       <input
         autoFocus
         value={draft.orani}
@@ -201,10 +209,15 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
             </button>
           </div>
           {type === 'categories' && (
-            <select className="pr-select" value={parent} onChange={(e) => setParent(e.target.value)} aria-label="Üst kategori">
-              <option value="">Ana kategori</option>
-              {catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => <option key={c.id} value={c.id}>{c.path}</option>)}
-            </select>
+            <SelectDropdown
+              searchable
+              searchPlaceholder="Üst kategori ara…"
+              value={parent}
+              onChange={setParent}
+              options={[{ value: '', label: 'Ana kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
+              placeholder="Ana kategori"
+              ariaLabel="Üst kategori"
+            />
           )}
           {error && <div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div>}
         </form>

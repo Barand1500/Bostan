@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { I } from './icons';
 import useCopy from './useCopy';
 import Avatar from './Avatar';
+import CuSelect from './CuSelect';
 import {
   discountInfo, formatPhone, displayDiscount, formatPhoneDynamic,
   formatDate, randomPassword, trUpper,
@@ -188,16 +189,17 @@ function FormPane({ mode, c, customers, fiyatTanimlari, onSave, onCancel }) {
                 <em className="cu-hint">{rate > 0 ? <>Tüm fiyatlarda <b>%{rate}</b> indirim görür{chain ? ` (${chain})` : ''}.</> : 'İndirim uygulanmaz.'}</em>
               )}
             </label>
-            <label className="adm-field">
+            <div className="adm-field">
               <span>Fiyat tipi <i>iskontonun yerine geçer</i></span>
-              <div className="cu-select">
-                <select value={v.fiyatTanimlariId || ''} onChange={e => set('fiyatTanimlariId', e.target.value ? parseInt(e.target.value) : null)}>
-                  <option value="">Yok (liste fiyatı)</option>
-                  {fiyatTanimlari.map(ft => <option key={ft.id} value={ft.id}>{ft.ad}</option>)}
-                </select>
-                <I.down size={17} />
-              </div>
-            </label>
+              <CuSelect
+                className="cu-dr-sel"
+                value={v.fiyatTanimlariId || ''}
+                onChange={(val) => set('fiyatTanimlariId', val ? parseInt(val, 10) : null)}
+                options={[{ value: '', label: 'Yok (liste fiyatı)' }, ...fiyatTanimlari.map((ft) => ({ value: String(ft.id), label: ft.ad }))]}
+                placeholder="Yok (liste fiyatı)"
+                ariaLabel="Fiyat tipi"
+              />
+            </div>
             <label className="adm-field">
               <span>Adres</span>
               <textarea className="cu-textarea" rows={3} value={v.address} onChange={e => set('address', e.target.value)} placeholder="Teslimat adresi" />

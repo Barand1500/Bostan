@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { getSections } from './utils/helpRegistry';
 import Login from './pages/login/Login';
 import Products from './pages/Products';
@@ -162,38 +163,40 @@ export default function App() {
     }
   };
 
-  // F1 toplu yardım modalı
-  const f1Modal = showF1Help ? (
-    <div className="modal-overlay help-overlay" style={{ zIndex: 10000 }}>
-      <div className="help-modal" style={{ maxWidth: '640px' }} onClick={e => e.stopPropagation()}>
-        <div className="help-modal-head">
-          <div className="help-modal-icon">💡</div>
+  // F1 toplu yardım modalı (Tasarım 3.0)
+  const f1Modal = showF1Help ? createPortal(
+    <div className="adm-layer is-center" style={{ zIndex: 10000 }} role="dialog" aria-modal="true" aria-label="Sayfa Rehberi">
+      <div className="adm-scrim" onClick={() => setShowF1Help(false)} />
+      <div className="adm-sheet" style={{ width: 'min(100%, 620px)', maxHeight: 'min(88dvh, 760px)' }} onClick={(e) => e.stopPropagation()}>
+        <span className="adm-grip" />
+        <div className="adm-sheet-head">
           <div>
-            <div className="help-modal-title">Sayfa Rehberi</div>
-            <div className="help-modal-sub">Tüm bölümlerin açıklamaları</div>
+            <h2>Sayfa Rehberi</h2>
+            <p>Tüm bölümlerin kısa açıklamaları</p>
           </div>
-          <button className="help-modal-close" onClick={() => setShowF1Help(false)}>
-            ✕ <span style={{ fontSize: '10px', opacity: 0.6 }}>ESC</span>
+          <button type="button" className="adm-x" onClick={() => setShowF1Help(false)} aria-label="Kapat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        <div className="help-modal-body" style={{ maxHeight: '62vh', overflowY: 'auto' }}>
+        <div className="adm-sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {f1Sections.map((sec, i) => (
             <div key={sec.id}>
-              <div style={{ fontWeight: '800', fontSize: '14px', color: '#0f172a', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '4px', height: '20px', background: 'var(--primary)', borderRadius: '2px', flexShrink: 0, display: 'inline-block' }} />
+              <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--bx-ink)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 4, height: 18, background: 'var(--bx-accent)', borderRadius: 2, flexShrink: 0, display: 'inline-block' }} />
                 {sec.title}
               </div>
               {sec.content}
-              {i < f1Sections.length - 1 && <div style={{ height: '1px', background: '#f1f5f9', margin: '20px 0' }} />}
+              {i < f1Sections.length - 1 && <div style={{ height: 1, background: 'var(--bx-line)', marginTop: 20 }} />}
             </div>
           ))}
         </div>
-        <div className="help-modal-footer">
-          <div className="help-modal-shortcut">⌨️ <strong>F1</strong> veya <strong>ESC</strong> ile kapat</div>
-          <button className="help-modal-btn" onClick={() => setShowF1Help(false)}>Anladım ✓</button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 24px 18px', borderTop: '1px solid var(--bx-line)', background: '#fff' }}>
+          <span style={{ fontSize: 13, color: 'var(--bx-mute)' }}><strong>F1</strong> veya <strong>ESC</strong> ile kapat</span>
+          <button type="button" className="adm-btn" style={{ height: 40, padding: '0 18px', borderRadius: 12, fontSize: 14 }} onClick={() => setShowF1Help(false)}>Anladım</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   ) : null;
 
   return (
