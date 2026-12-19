@@ -13,9 +13,6 @@
 .us-head h1 { font-size: clamp(28px, 3.2vw, 38px); font-weight: 800; letter-spacing: -.04em; line-height: 1.05; }
 .us-head p { margin-top: 8px; max-width: 46ch; font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--bx-mute); }
 .us-head-a { display: flex; align-items: center; gap: 10px; flex: none; }
-.us-new { height: 52px; padding: 0 24px 0 20px; border-radius: 16px; }
-.us-new svg { transition: transform .4s var(--bx-spring); }
-.us-new:hover svg { transform: rotate(90deg); }
 
 /* küçük yuvarlak ikon düğmesi */
 .us-layer .us-ib, .us-ib { width: 40px; height: 40px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: var(--bx-mute); transition: background .2s, color .2s, transform .35s var(--bx-spring); }
@@ -219,7 +216,6 @@
   .us-head { margin: 4px 2px 18px; align-items: center; }
   .us-head p { display: none; }
   .us-head-a { gap: 8px; }
-  .us-new { height: 48px; padding: 0 18px 0 14px; }
   .us-help-btn { width: 48px; height: 48px; }
   .us-tools { margin-bottom: 16px; }
   .us-search { height: 52px; border-radius: 16px; }
@@ -254,8 +250,6 @@
   .us-sub { font-size: 13px; }
 }
 @media (max-width: 380px) {
-  .us-new span { display: none; }
-  .us-new { padding: 0; width: 48px; border-radius: 50%; }
   .us-perm { padding: 0 11px; font-size: 13px; }
   .us-perm-l { gap: 6px; }
 }
@@ -366,7 +360,13 @@
 }
 .us-snack-ok.is-err { background: var(--bx-bad-soft); color: var(--bx-bad); }
 
-@media (min-width: 861px) { .us-new { display: none; } }
+/* Telefonda yeni kullanıcı: Ürünler ve Müşteriler gibi yüzen "+" düğmesi */
+.us-fab {
+  position: fixed; z-index: 90; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); width: 58px; height: 58px; display: grid; place-items: center; border-radius: 22px;
+  background: var(--bx-accent); color: var(--bx-on-accent); box-shadow: 0 14px 28px -10px var(--bx-accent-glow), var(--bx-sh-2);
+  animation: us-pop .6s var(--bx-spring) .3s both; transition: transform .3s var(--bx-spring);
+}
+.us-fab:active { transform: scale(.9); }
 
 /* Genel stil gövdeye overflow-x: hidden veriyor; bu, yapışkan (sticky) tablo başlığını bozar. clip kaydırma alanı oluşturmaz. */
 body:has(.us-page) { overflow-x: clip; }

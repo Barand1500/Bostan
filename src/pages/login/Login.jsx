@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import Backdrop from './Backdrop';
 import ForgotForm from './ForgotForm';
 import Morph from './Morph';
 import Preview from './Preview';
+import Strip from './Strip';
 import { playCurtain } from './curtain';
 import { IcoAlert, IcoArrow, IcoCheck, IcoEye, IcoEyeOff, IcoLock, IcoUser } from './icons';
 import { API_URL, detectIdentity, firstName, hasFinePointer, isDesktop, reducedMotion, sleep } from './helpers';
@@ -18,7 +19,7 @@ import './login.css';
  */
 
 export default function Login({ onLogin }) {
-  const { siteSettings } = useData();
+  const { siteSettings, products } = useData();
   const siteName = siteSettings?.site_adi || 'Bostan Manav';
   const logo = siteSettings?.logo || '';
   const initial = siteName.charAt(0).toLocaleUpperCase('tr-TR');
@@ -40,6 +41,16 @@ export default function Login({ onLogin }) {
   const typingTimer = useRef(0);
 
   const identity = detectIdentity(user);
+
+  // Alt şerit: fiyatı olan gerçek ürünler, en yeni en başta (az ürün varsa liste tekrarlanıp doldurulur)
+  const stripItems = useMemo(() => {
+    const list = (Array.isArray(products) ? products : []).filter((p) => p?.name && Number.isFinite(p.price) && p.price > 0);
+    const time = (p) => (p.createdAt ? new Date(p.createdAt).getTime() : 0);
+    const top = list.slice().sort((a, b) => (time(b) - time(a)) || ((b.id || 0) - (a.id || 0))).slice(0, 20);
+    const out = [];
+    while (top.length && out.length < 8) out.push(...top);
+    return out.length ? out : top;
+  }, [products]);
 
   // Klavye açıkken (mobil) üst alan küçülür, form görünür kalır
   const onFocus = () => { clearTimeout(typingTimer.current); setTyping(true); };
@@ -160,7 +171,7 @@ export default function Login({ onLogin }) {
   };
 
   return (
-    <div className={`lx${typing ? ' is-typing' : ''}${done ? ' is-done' : ''}`} ref={rootRef}>
+    <div className={`lx${typing ? ' is-typing' : ''}${done ? ' is-done' : ''}${stripItems.length ? ' has-strip' : ''}`} ref={rootRef}>
       <Backdrop />
 
       <div className="lx-shell">
@@ -192,7 +203,6 @@ export default function Login({ onLogin }) {
             <Preview logo={logo} siteName={siteName} />
           </div>
 
-          <p className="lx-foot">© {new Date().getFullYear()} {siteName}</p>
         </section>
 
         <section className="lx-stage">
@@ -279,6 +289,8 @@ export default function Login({ onLogin }) {
           </Morph>
         </section>
       </div>
+
+      <Strip items={stripItems} />
     </div>
   );
 }

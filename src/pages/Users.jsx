@@ -129,7 +129,6 @@ export default function Users() {
     return '';
   };
 
-  const focusAdd = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.querySelector('.us-add input')?.focus(), 250); };
   const onAdded = (name, username) => { say(`${name} eklendi`); setFresh(username); };
 
   const current = drawer !== null && drawer !== 'new' ? users.find((u) => u.id === drawer) : null;
@@ -164,9 +163,6 @@ export default function Users() {
         </div>
         <div className="us-head-a">
           <HelpSheet />
-          <button type="button" className="adm-btn us-new" onClick={() => (mobile ? setDrawer('new') : focusAdd())}>
-            <I.plus size={19} stroke={2.3} /><span>Yeni kullanıcı</span>
-          </button>
         </div>
       </header>
 
@@ -255,6 +251,9 @@ export default function Users() {
         </div>
       )}
 
+      {mobile && !drawerOpen && (
+        <button type="button" className="us-fab" onClick={() => setDrawer('new')} aria-label="Yeni kullanıcı"><I.plus size={26} /></button>
+      )}
       {drawerOpen && mobile && (
         <UserDrawer
           key={drawer}
