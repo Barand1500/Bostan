@@ -7,7 +7,7 @@ const FADE_MS = 520;
 
 export function playCurtain({ x, y, name }) {
   const el = document.createElement('div');
-  el.className = 'lg-curtain';
+  el.className = 'lx-curtain';
 
   const hello = document.createElement('span');
   hello.textContent = 'Hoş geldiniz';

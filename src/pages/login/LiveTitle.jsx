@@ -13,7 +13,7 @@ const IDLE_MS = 2600; // fare bu kadar durursa dalgaya dönülür
 
 const Letters = ({ text, from }) =>
   [...text].map((ch, i) => (
-    <span className="lg-ch" style={{ '--i': from + i }} key={i}>{ch === ' ' ? '\u00A0' : ch}</span>
+    <span className="lx-ch" style={{ '--i': from + i }} key={i}>{ch === ' ' ? '\u00A0' : ch}</span>
   ));
 
 export default function LiveTitle({ paused = false }) {
@@ -24,7 +24,7 @@ export default function LiveTitle({ paused = false }) {
   useEffect(() => {
     const el = root.current;
     if (!el || reducedMotion()) return undefined;
-    const chars = [...el.querySelectorAll('.lg-ch')];
+    const chars = [...el.querySelectorAll('.lx-ch')];
     const cur = chars.map(() => 700);
     const fine = hasFinePointer();
     const pointer = { x: -9999, y: -9999, t: 0 };
@@ -71,11 +71,11 @@ export default function LiveTitle({ paused = false }) {
   }, []);
 
   return (
-    <h2 className="lg-title" ref={root} aria-label="Size özel fiyatlar hazır.">
-      <span className="lg-line" aria-hidden="true"><Letters text="Size özel" from={0} /></span>
-      <span className="lg-line" aria-hidden="true"><Letters text="fiyatlar" from={9} /></span>
-      <span className="lg-line lg-line-serif" aria-hidden="true">
-        <span className="lg-hl"><i className="lg-hl-bar" /><em>hazır.</em></span>
+    <h2 className="lx-title" ref={root} aria-label="Size özel fiyatlar hazır.">
+      <span className="lx-line" aria-hidden="true"><Letters text="Size özel" from={0} /></span>
+      <span className="lx-line" aria-hidden="true"><Letters text="fiyatlar" from={9} /></span>
+      <span className="lx-line lx-line-serif" aria-hidden="true">
+        <span className="lx-hl"><i className="lx-hl-bar" /><em>hazır.</em></span>
       </span>
     </h2>
   );

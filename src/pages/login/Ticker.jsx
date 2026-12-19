@@ -8,20 +8,20 @@ import { hasFinePointer, priceText, reducedMotion } from './helpers';
  */
 
 const Item = ({ p }) => (
-  <span className="lg-ti">
-    {p.image && <img className="lg-ti-img" src={p.image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-    <span className="lg-ti-name">{p.name}</span>
-    <span className="lg-ti-price">{priceText(p)}{p.unit && <small>/{p.unit}</small>}</span>
-    <i className="lg-ti-sep" aria-hidden="true" />
+  <span className="lx-ti">
+    {p.image && <img className="lx-ti-img" src={p.image} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+    <span className="lx-ti-name">{p.name}</span>
+    <span className="lx-ti-price">{priceText(p)}{p.unit && <small>/{p.unit}</small>}</span>
+    <i className="lx-ti-sep" aria-hidden="true" />
   </span>
 );
 
 // Kayan şerit: içerik iki kez yazılır, -%50 kaydırılınca kesintisiz döner
 function Track({ items, seconds }) {
   return (
-    <div className="lg-track" style={{ '--dur': `${seconds}s` }}>
+    <div className="lx-track" style={{ '--dur': `${seconds}s` }}>
       {[0, 1].map((copy) => (
-        <div className="lg-track-half" key={copy} aria-hidden={copy ? 'true' : undefined}>
+        <div className="lx-track-half" key={copy} aria-hidden={copy ? 'true' : undefined}>
           {items.map((p, i) => <Item key={`${p.id}-${i}`} p={p} />)}
         </div>
       ))}
@@ -60,10 +60,10 @@ export default function Ticker({ items }) {
   const seconds = Math.max(40, items.length * 7);
 
   return (
-    <section className="lg-ticker" ref={root} aria-label="Güncel ürün fiyatları">
-      <div className="lg-row">
-        <div className="lg-layer lg-layer-base"><Track items={items} seconds={seconds} /></div>
-        <div className="lg-layer lg-layer-fill" aria-hidden="true"><Track items={items} seconds={seconds} /></div>
+    <section className="lx-ticker" ref={root} aria-label="Güncel ürün fiyatları">
+      <div className="lx-row">
+        <div className="lx-layer lx-layer-base"><Track items={items} seconds={seconds} /></div>
+        <div className="lx-layer lx-layer-fill" aria-hidden="true"><Track items={items} seconds={seconds} /></div>
       </div>
     </section>
   );

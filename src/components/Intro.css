@@ -81,8 +81,8 @@
 .bx-intro.is-skip .bx-intro-stage { transition-duration: .34s; }
 
 /* Açılış sürerken giriş ekranı animasyonlarını beklet; perde kalkınca oynasın */
-html[data-intro] .lg *,
-html[data-intro] .lg *::before,
-html[data-intro] .lg *::after {
+html[data-intro] .lx *,
+html[data-intro] .lx *::before,
+html[data-intro] .lx *::after {
   animation-play-state: paused !important;
 }

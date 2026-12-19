@@ -53,7 +53,7 @@ function CodeBoxes({ value, onChange, disabled }) {
     if (e.key === 'ArrowRight' && i < CODE_LEN - 1) refs.current[i + 1]?.focus();
   };
   return (
-    <div className="lg-code" role="group" aria-label="6 haneli doğrulama kodu">
+    <div className="lx-code" role="group" aria-label="6 haneli doğrulama kodu">
       {chars.map((c, i) => (
         <input
           key={i}
@@ -159,53 +159,53 @@ export default function ForgotForm({ initialEmail, onBack, onDone }) {
   const stepNo = { email: 1, code: 2, pass: 3, done: 3 }[step];
 
   return (
-    <form className="lg-form lg-forgot lg-swap" onSubmit={submit} noValidate>
-      <div className="lg-card-top">
-        <button type="button" className="lg-back" onClick={onBack}><IcoBack size={15} /> Girişe dön</button>
-        <span className="lg-stepno" aria-label={`Adım ${stepNo} / 3`}>0{stepNo}<i>/03</i></span>
+    <form className="lx-form lx-forgot lx-swap" onSubmit={submit} noValidate>
+      <div className="lx-card-top">
+        <button type="button" className="lx-back" onClick={onBack}><IcoBack size={15} /> Girişe dön</button>
+        <span className="lx-stepno" aria-label={`Adım ${stepNo} / 3`}>0{stepNo}<i>/03</i></span>
       </div>
 
       {step === 'email' && (
-        <div className="lg-step" key="email">
-          <h1 className="lg-h">Şifrenizi mi <em>unuttunuz?</em></h1>
-          <p className="lg-p">Hesabınızdaki e-posta adresini yazın, size 6 haneli bir kod gönderelim.</p>
-          <label className="lg-field">
-            <span className="lg-label"><b>E-posta adresiniz</b></span>
+        <div className="lx-step" key="email">
+          <h1 className="lx-h">Şifrenizi mi <em>unuttunuz?</em></h1>
+          <p className="lx-p">Hesabınızdaki e-posta adresini yazın, size 6 haneli bir kod gönderelim.</p>
+          <label className="lx-field">
+            <span className="lx-label"><b>E-posta adresiniz</b></span>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus />
-            <i className="lg-underline" />
+            <i className="lx-underline" />
           </label>
         </div>
       )}
 
       {step === 'code' && (
-        <div className="lg-step" key="code">
-          <h1 className="lg-h">Kodu <em>yazın.</em></h1>
-          <p className="lg-p lg-sent"><IcoMail size={15} /> <span><b>{email.trim()}</b> adresine gönderdik.</span></p>
+        <div className="lx-step" key="code">
+          <h1 className="lx-h">Kodu <em>yazın.</em></h1>
+          <p className="lx-p lx-sent"><IcoMail size={15} /> <span><b>{email.trim()}</b> adresine gönderdik.</span></p>
           <CodeBoxes value={code} onChange={setCode} disabled={busy} />
-          <div className="lg-code-meta">
+          <div className="lx-code-meta">
             <span className={ttl < 60 ? 'is-low' : ''}>{ttl > 0 ? `Kod ${mmss(ttl)} geçerli` : 'Kodun süresi doldu'}</span>
-            <button type="button" className="lg-inline" disabled={wait > 0 || busy} onClick={sendCode}>
+            <button type="button" className="lx-inline" disabled={wait > 0 || busy} onClick={sendCode}>
               {wait > 0 ? `Tekrar gönder (${mmss(wait)})` : 'Kodu tekrar gönder'}
             </button>
           </div>
-          <button type="button" className="lg-inline lg-change" onClick={() => { setStep('email'); setError(''); }}>E-postayı değiştir</button>
+          <button type="button" className="lx-inline lx-change" onClick={() => { setStep('email'); setError(''); }}>E-postayı değiştir</button>
         </div>
       )}
 
       {step === 'pass' && (
-        <div className="lg-step" key="pass">
-          <h1 className="lg-h">Yeni şifrenizi <em>belirleyin.</em></h1>
-          <label className="lg-field">
-            <span className="lg-label"><b>Yeni şifre</b><button type="button" className="lg-toggle" onClick={() => setShow((v) => !v)}>{show ? 'gizle' : 'göster'}</button></span>
+        <div className="lx-step" key="pass">
+          <h1 className="lx-h">Yeni şifrenizi <em>belirleyin.</em></h1>
+          <label className="lx-field">
+            <span className="lx-label"><b>Yeni şifre</b><button type="button" className="lx-toggle" onClick={() => setShow((v) => !v)}>{show ? 'gizle' : 'göster'}</button></span>
             <input type={show ? 'text' : 'password'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" autoFocus />
-            <i className="lg-underline" />
+            <i className="lx-underline" />
           </label>
-          <label className="lg-field">
-            <span className="lg-label"><b>Yeni şifre (tekrar)</b></span>
+          <label className="lx-field">
+            <span className="lx-label"><b>Yeni şifre (tekrar)</b></span>
             <input type={show ? 'text' : 'password'} value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" />
-            <i className="lg-underline" />
+            <i className="lx-underline" />
           </label>
-          <ul className="lg-rules">
+          <ul className="lx-rules">
             <li className={pass.length >= 6 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> En az 6 karakter</li>
             <li className={pass && pass === pass2 ? 'is-ok' : ''}><IcoCheck size={14} stroke={3} /> İki şifre aynı</li>
           </ul>
@@ -213,18 +213,18 @@ export default function ForgotForm({ initialEmail, onBack, onDone }) {
       )}
 
       {step === 'done' && (
-        <div className="lg-step lg-done" key="done">
-          <span className="lg-done-badge"><IcoCheck size={30} stroke={3} /></span>
-          <h1 className="lg-h">Şifreniz <em>yenilendi.</em></h1>
-          <p className="lg-p">Artık yeni şifrenizle giriş yapabilirsiniz.</p>
+        <div className="lx-step lx-done" key="done">
+          <span className="lx-done-badge"><IcoCheck size={30} stroke={3} /></span>
+          <h1 className="lx-h">Şifreniz <em>yenilendi.</em></h1>
+          <p className="lx-p">Artık yeni şifrenizle giriş yapabilirsiniz.</p>
         </div>
       )}
 
-      {error && <p className="lg-error" role="alert"><IcoAlert size={17} /> {error}</p>}
+      {error && <p className="lx-error" role="alert"><IcoAlert size={17} /> {error}</p>}
 
-      <button className="lg-btn" type="submit" disabled={busy}>
+      <button className="lx-btn" type="submit" disabled={busy}>
         <span>{busy ? 'Bir saniye…' : { email: 'Kod gönder', code: 'Doğrula', pass: 'Şifremi yenile', done: 'Giriş yap' }[step]}</span>
-        <i className="lg-btn-arrow"><IcoArrow size={20} stroke={2.4} /></i>
+        <i className="lx-btn-arrow"><IcoArrow size={20} stroke={2.4} /></i>
       </button>
     </form>
   );

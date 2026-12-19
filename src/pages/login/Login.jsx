@@ -152,44 +152,44 @@ export default function Login({ onLogin }) {
   };
 
   return (
-    <div className={`lg${typing ? ' is-typing' : ''}${done ? ' is-done' : ''}`}>
-      <header className="lg-mast">
-        <div className="lg-brand">
-          <span className="lg-brand-mark">{logo ? <img src={logo} alt="" /> : siteName.charAt(0).toLocaleUpperCase('tr-TR')}</span>
+    <div className={`lx${typing ? ' is-typing' : ''}${done ? ' is-done' : ''}`}>
+      <header className="lx-mast">
+        <div className="lx-brand">
+          <span className="lx-brand-mark">{logo ? <img src={logo} alt="" /> : siteName.charAt(0).toLocaleUpperCase('tr-TR')}</span>
           <b>{siteName}</b>
         </div>
-        <div className="lg-issue">{today.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })}</div>
-        <div className="lg-live"><i className="lg-live-dot" /><span>Fiyatlar güncel</span><Clock /></div>
+        <div className="lx-issue">{today.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })}</div>
+        <div className="lx-live"><i className="lx-live-dot" /><span>Fiyatlar güncel</span><Clock /></div>
       </header>
 
-      <main className="lg-main">
-        <section className="lg-hero">
+      <main className="lx-main">
+        <section className="lx-hero">
           <LiveTitle paused={typing && !isDesktop()} />
-          <p className="lg-lead">Güncel liste, size özel fiyatlar, tek giriş. Hesabınızla devam edin.</p>
+          <p className="lx-lead">Güncel liste, size özel fiyatlar, tek giriş. Hesabınızla devam edin.</p>
         </section>
 
-        <section className="lg-stage">
+        <section className="lx-stage">
           <div
-            className="lg-card"
+            className="lx-card"
             ref={cardRef}
             onFocus={onFocus}
             onBlur={onBlur}
           >
             {face === 'login' ? (
-              <form className="lg-form lg-swap" onSubmit={handleSubmit} noValidate>
-                <div className="lg-card-top lg-card-top-login">
-                  <span className="lg-kicker">Giriş</span>
+              <form className="lx-form lx-swap" onSubmit={handleSubmit} noValidate>
+                <div className="lx-card-top lx-card-top-login">
+                  <span className="lx-kicker">Giriş</span>
                   
                 </div>
-                <h1 className="lg-h">Hoş geldiniz<span className="lg-dot">.</span></h1>
-                <p className="lg-p">E-posta, telefon, vergi numarası ya da kullanıcı adınızla girin.</p>
+                <h1 className="lx-h">Hoş geldiniz<span className="lx-dot">.</span></h1>
+                <p className="lx-p">E-posta, telefon, vergi numarası ya da kullanıcı adınızla girin.</p>
 
-                {notice && <p className="lg-notice" role="status"><IcoCheck size={16} stroke={3} /> {notice}</p>}
+                {notice && <p className="lx-notice" role="status"><IcoCheck size={16} stroke={3} /> {notice}</p>}
 
-                <label className="lg-field">
-                  <span className="lg-label">
+                <label className="lx-field">
+                  <span className="lx-label">
                     <b>Kullanıcı</b>
-                    {identity && <em className="lg-chip" key={identity}>{identity}</em>}
+                    {identity && <em className="lx-chip" key={identity}>{identity}</em>}
                   </span>
                   <input
                     value={user}
@@ -200,13 +200,13 @@ export default function Login({ onLogin }) {
                     spellCheck={false}
                     autoFocus={autoFocus}
                   />
-                  <i className="lg-underline" />
+                  <i className="lx-underline" />
                 </label>
 
-                <label className="lg-field">
-                  <span className="lg-label">
+                <label className="lx-field">
+                  <span className="lx-label">
                     <b>Şifre</b>
-                    <button type="button" className="lg-toggle" onClick={() => setShowPass((v) => !v)} tabIndex={-1}>{showPass ? 'gizle' : 'göster'}</button>
+                    <button type="button" className="lx-toggle" onClick={() => setShowPass((v) => !v)} tabIndex={-1}>{showPass ? 'gizle' : 'göster'}</button>
                   </span>
                   <input
                     type={showPass ? 'text' : 'password'}
@@ -217,26 +217,26 @@ export default function Login({ onLogin }) {
                     placeholder="••••••••"
                     autoComplete="current-password"
                   />
-                  <i className="lg-underline" />
+                  <i className="lx-underline" />
                 </label>
-                {capsOn && <p className="lg-caps">Büyük harf kilidi (Caps Lock) açık</p>}
+                {capsOn && <p className="lx-caps">Büyük harf kilidi (Caps Lock) açık</p>}
 
-                {error && <p className="lg-error" role="alert"><IcoAlert size={17} /> {error}</p>}
+                {error && <p className="lx-error" role="alert"><IcoAlert size={17} /> {error}</p>}
 
                 <button
                   ref={btnRef}
-                  className={`lg-btn${submitting ? ' is-busy' : ''}`}
+                  className={`lx-btn${submitting ? ' is-busy' : ''}`}
                   type="submit"
                   disabled={submitting || done}
                   onPointerMove={magnet}
                   onPointerLeave={unmagnet}
                 >
                   <span>{submitting ? 'Bakılıyor' : 'Giriş yap'}</span>
-                  <i className="lg-btn-arrow">
-                    {submitting ? <b className="lg-dots"><u /><u /><u /></b> : <IcoArrow size={20} stroke={2.4} />}
+                  <i className="lx-btn-arrow">
+                    {submitting ? <b className="lx-dots"><u /><u /><u /></b> : <IcoArrow size={20} stroke={2.4} />}
                   </i>
                 </button>
-                <button type="button" className="lg-link" onClick={openForgot}>Şifremi unuttum</button>
+                <button type="button" className="lx-link" onClick={openForgot}>Şifremi unuttum</button>
               </form>
             ) : (
               <ForgotForm initialEmail={user.includes('@') ? user.trim() : ''} onBack={() => backFromForgot()} onDone={backFromForgot} />
