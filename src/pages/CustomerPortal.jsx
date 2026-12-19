@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { useData } from '../context/DataContext';
 import PageHeader from '../components/PageHeader';
+import ClampText from '../components/ClampText';
 import { parseMusteriGorunum, DEFAULT_MUSTERI_GORUNUM } from '../utils/musteriGorunum';
 import '../styles/ExcelTable.css';
 
@@ -311,7 +312,11 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
         <td className="cp-col-name" style={{ padding: '10px 10px', minWidth: '280px', maxWidth: '400px' }}>
           <span style={{ fontWeight: '800', fontSize: '14px', color: '#0f172a', cursor: 'default' }}>{p.name}</span>
           {gorunum.aciklama && p.aciklama && (
-            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', lineHeight: 1.3 }}>{p.aciklama}</div>
+            <ClampText
+              text={p.aciklama}
+              lines={2}
+              style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', lineHeight: 1.35 }}
+            />
           )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '4px' }}>
             <span className="badge-unit" tabIndex={0} style={{ cursor: hasMultiUnit ? 'pointer' : 'default', userSelect: 'none', position: 'relative', outline: 'none' }} onClick={(e) => { if (hasMultiUnit) { e.stopPropagation(); setShowUnitDrop(v => !v); } }} onBlur={() => setTimeout(() => setShowUnitDrop(false), 120)}>
@@ -431,7 +436,11 @@ const ProductItem = memo(({ p, viewMode, discount, ozelFiyatlar, hasFiyatTipi, c
         )}
         <strong className="card-name">{p.name}</strong>
         {gorunum.aciklama && p.aciklama && (
-          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', textAlign: 'center', lineHeight: 1.3 }}>{p.aciklama}</div>
+          <ClampText
+            text={p.aciklama}
+            lines={2}
+            style={{ fontSize: '11px', color: '#64748b', marginTop: '3px', textAlign: 'center', lineHeight: 1.35, width: '100%' }}
+          />
         )}
         {((gorunum.koli_ici_adet && p.koliIciAdet != null && p.koliIciAdet > 0) || (gorunum.adet_gr && p.adetGr != null && p.adetGr > 0) || (gorunum.stok_miktari && p.stokMiktari != null && p.stokMiktari > 0)) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px', marginTop: '5px' }}>

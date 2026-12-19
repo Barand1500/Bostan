@@ -3,6 +3,7 @@ import { useData } from '../context/DataContext';
 import { parseExcelArrayBuffer, downloadSampleTemplate } from '../utils/excelParser';
 import PageHeader from '../components/PageHeader';
 import SectionHelpButton from '../components/SectionHelpButton';
+import ClampText from '../components/ClampText';
 import '../styles/ExcelTable.css';
 
 function PaginationBar({ currentPage, totalPages, pageSize, totalCount, onPageChange, onPageSizeChange, mobile }) {
@@ -1570,9 +1571,17 @@ export default function Products() {
                       )}
                       {editing?.id === p.id && editing?.field === 'aciklama' ? (
                         <input autoFocus className="inline-edit" defaultValue={p.aciklama || ''} placeholder="Açıklama..." onFocus={e => e.target.select()} onBlur={e => { updateProduct(p.id, { aciklama: e.target.value.trim() || null }); setEditing(null); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setEditing(null); }} style={{ marginTop: 3, fontSize: 11 }} />
+                      ) : p.aciklama ? (
+                        <ClampText
+                          text={p.aciklama}
+                          lines={2}
+                          onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'aciklama' }); }}
+                          hint="Düzenlemek için çift tıklayın"
+                          style={{ fontSize: 11, color: '#64748b', marginTop: 2, cursor: 'pointer', maxWidth: 260, lineHeight: 1.35 }}
+                        />
                       ) : (
                         <div onDoubleClick={e => { e.stopPropagation(); setEditing({ id: p.id, field: 'aciklama' }); }} style={{ fontSize: 11, color: '#64748b', marginTop: 2, cursor: 'pointer', minHeight: 14 }} title="Açıklama — düzenlemek için çift tıklayın">
-                          {p.aciklama ? p.aciklama : <span style={{ opacity: 0.35 }}>+ açıklama</span>}
+                          <span style={{ opacity: 0.35 }}>+ açıklama</span>
                         </div>
                       )}
                     </td>
@@ -2528,7 +2537,13 @@ export default function Products() {
                               <td style={{ padding: '6px 8px', color: '#475569', fontFamily: 'monospace' }}>{r.stok_kodu || '—'}</td>
                               <td style={{ padding: '6px 8px', color: '#0f172a', fontWeight: '600', maxWidth: '210px' }}>
                                 <div>{r.urun_adi}</div>
-                                {r.aciklama && <div style={{ fontSize: '10px', color: '#64748b', fontWeight: 400 }}>{r.aciklama}</div>}
+                                {r.aciklama && (
+                                  <ClampText
+                                    text={r.aciklama}
+                                    lines={2}
+                                    style={{ fontSize: '10px', color: '#64748b', fontWeight: 400, marginTop: '2px', maxWidth: '200px', lineHeight: 1.3 }}
+                                  />
+                                )}
                               </td>
                               <td style={{ padding: '6px 8px', color: '#64748b', fontFamily: 'monospace' }}>{r.barkod || '—'}</td>
                               <td style={{ padding: '6px 8px', color: '#64748b', whiteSpace: 'nowrap' }}>
