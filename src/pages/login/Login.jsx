@@ -3,6 +3,7 @@ import { useData } from '../../context/DataContext';
 import Backdrop from './Backdrop';
 import ForgotForm from './ForgotForm';
 import Morph from './Morph';
+import Orbit from './Orbit';
 import Preview from './Preview';
 import Strip from './Strip';
 import { playCurtain } from './curtain';
@@ -204,6 +205,8 @@ export default function Login({ onLogin }) {
           </div>
 
         </section>
+
+        <Orbit logo={logo} initial={initial} />
 
         <section className="lx-stage">
           <Morph className="lx-card" outerRef={cardRef} onFocus={onFocus} onBlur={onBlur}>

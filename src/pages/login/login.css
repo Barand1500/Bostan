@@ -533,7 +533,8 @@
 /* ---------- Taşma ve yan kayma önlemi (dar ekranlarda içerik her zaman ortalı ve eşit boşluklu kalsın) ---------- */
 html:has(.lx), html:has(.lx) body { max-width: 100%; overflow-x: clip; overscroll-behavior-x: none; }
 .lx { width: 100%; max-width: 100vw; overflow-x: clip; }
-.lx-shell, .lx-stage, .lx-card, .lx-morph, .lx-morph-in { min-width: 0; max-width: 100%; }
+.lx-shell, .lx-stage, .lx-card, .lx-morph, .lx-morph-in { min-width: 0; }
+.lx-stage, .lx-card, .lx-morph, .lx-morph-in { max-width: 100%; }
 .lx-form { grid-template-columns: minmax(0, 1fr); }
 .lx-field, .lx-input, .lx-actions, .lx-btn, .lx-error, .lx-notice, .lx-caps { min-width: 0; max-width: 100%; }
 .lx-st-view { contain: paint; }
@@ -557,4 +558,70 @@ html:has(.lx), html:has(.lx) body { max-width: 100%; overflow-x: clip; overscrol
   .lx-form { gap: 14px; }
   .lx-input { height: 52px; }
   .lx-btn { height: 54px; }
+}
+
+/* ---------- Yörünge: yalnızca çok geniş masaüstü (≥1720px). Ortadaki boşluğu hizmetin akışıyla doldurur ---------- */
+.lx-orbit { display: none; }
+@media (min-width: 1720px) {
+  .lx-shell { max-width: 1760px; grid-template-columns: minmax(0, 560px) minmax(0, 1fr) 468px; column-gap: clamp(32px, 3vw, 56px); }
+  .lx-pv { display: none; }
+  .lx-orbit { display: grid; place-items: center; align-self: center; min-width: 0; padding: 0 12px; }
+  .lx-or-in {
+    position: relative; width: min(100%, 520px); aspect-ratio: 1;
+    transform: translate3d(calc(var(--px) * -16px), calc(var(--py) * -12px), 0); transition: transform 1.2s var(--bx-ease);
+    animation: lx-or-in 1.4s var(--bx-ease) .8s both;
+  }
+  @keyframes lx-or-in { from { opacity: 0; transform: scale(.86); } }
+
+  .lx-or-halo { position: absolute; inset: -8%; border-radius: 50%; background: radial-gradient(circle, var(--bx-accent-soft) 0%, transparent 62%); animation: lx-or-breathe 7s ease-in-out infinite; }
+  @keyframes lx-or-breathe { 50% { transform: scale(1.08); opacity: .7; } }
+
+  .lx-or-ring { position: absolute; border-radius: 50%; border: 1.5px dashed var(--bx-line-2); }
+  .lx-or-r1 { inset: 20%; animation: lx-or-spin 70s linear infinite; }
+  .lx-or-r2 { inset: 0; animation: lx-or-spin 120s linear infinite reverse; border-color: color-mix(in srgb, var(--bx-accent) 26%, var(--bx-line)); }
+  @keyframes lx-or-spin { to { transform: rotate(360deg); } }
+  /* düğümler halkayla döner, simgeleri dik kalır */
+  .lx-or-node { position: absolute; width: 50px; height: 50px; margin: -25px 0 0 -25px; }
+  .lx-or-node b {
+    width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--bx-accent-deep);
+    box-shadow: 0 0 0 1px var(--bx-line), var(--bx-sh-2); animation: lx-or-spin 70s linear infinite reverse;
+  }
+  .lx-or-r2 .lx-or-node b { animation: lx-or-spin 120s linear infinite; background: var(--bx-accent-tint); }
+
+  .lx-or-core { position: absolute; inset: 0; display: grid; place-items: center; }
+  .lx-or-core::before, .lx-or-core::after { content: ''; position: absolute; width: 112px; height: 112px; border-radius: 50%; border: 1.5px solid var(--bx-accent); opacity: 0; animation: lx-or-ripple 5s ease-out infinite; }
+  .lx-or-core::after { animation-delay: 2.5s; }
+  @keyframes lx-or-ripple { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.6); opacity: 0; } }
+  .lx-or-logo {
+    position: relative; width: 112px; height: 112px; display: grid; place-items: center; overflow: hidden; border-radius: 34px; background: #fff;
+    box-shadow: 0 0 0 1px var(--bx-line), var(--bx-sh-pop); font-size: 44px; font-weight: 800; color: var(--bx-accent-deep);
+    animation: lx-or-float 6s ease-in-out infinite;
+  }
+  .lx-or-logo img { width: 66%; height: 66%; object-fit: contain; }
+  @keyframes lx-or-float { 50% { transform: translateY(-8px); } }
+
+  /* bildirimler: sırayla belirir, kısa süre durur, silinir */
+  .lx-or-note {
+    position: absolute; display: flex; align-items: center; gap: 11px; padding: 10px 18px 10px 10px; border-radius: 99px; white-space: nowrap;
+    background: var(--bx-glass); -webkit-backdrop-filter: var(--bx-glass-blur); backdrop-filter: var(--bx-glass-blur);
+    box-shadow: 0 0 0 1px var(--bx-line), var(--bx-sh-3); opacity: 0; animation: lx-or-note 10.5s ease-in-out infinite;
+  }
+  .lx-or-note span:last-child { display: grid; gap: 2px; }
+  .lx-or-note b { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+  .lx-or-note small { font-size: 12px; color: var(--bx-mute); }
+  .lx-or-note-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--bx-accent-soft); color: var(--bx-accent-deep); }
+  .lx-or-note-ico svg { width: 19px; height: 19px; }
+  .lx-or-note.n1 { left: -10%; top: 10%; }
+  .lx-or-note.n2 { right: -4%; top: 66%; animation-delay: 3.5s; }
+  .lx-or-note.n3 { left: -2%; bottom: 6%; animation-delay: 7s; }
+  @keyframes lx-or-note {
+    0% { opacity: 0; transform: translateY(18px) scale(.92); }
+    7%, 30% { opacity: 1; transform: none; }
+    36%, 100% { opacity: 0; transform: translateY(-12px) scale(.96); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-or-ring, .lx-or-node b, .lx-or-halo, .lx-or-logo, .lx-or-core::before, .lx-or-core::after { animation: none; }
+  .lx-or-note { animation: none; opacity: 1; }
+  .lx-or-note.n2, .lx-or-note.n3 { display: none; }
 }

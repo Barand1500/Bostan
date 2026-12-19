@@ -98,7 +98,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
             <i className="adm-bubble" />
             {pages.map(({ id, label, Icon }, i) => (
               <button key={id} type="button" className={`adm-link${active === id ? ' is-on' : ''}`} onClick={() => go(id)}
-                aria-current={active === id ? 'page' : undefined} title={`${label} (Alt+${i + 1})`}>
+                aria-current={active === id ? 'page' : undefined} aria-label={label} title={`${label} (Alt+${i + 1})`}>
                 <Icon size={20} />
                 <span>{label}</span>
               </button>
