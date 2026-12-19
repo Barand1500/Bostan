@@ -209,9 +209,10 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
    GÖVDE: yan menü + ürünler
    ===================================================================== */
 .cp-body { width: 100%; padding: clamp(14px, 1.5vw, 22px) var(--pad) 72px; display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: clamp(18px, 2vw, 32px); align-items: start; }
-.cp-side { position: sticky; top: calc(var(--hdr) + 14px); max-height: calc(100dvh - var(--hdr) - 28px); overflow: auto; display: grid; gap: 14px; padding: 2px 4px 6px 2px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; animation: cp-rise .8s var(--bx-ease) .3s backwards; }
-.cp-side-box { padding: 14px 10px 12px; border-radius: var(--bx-r-lg); background: #fff; box-shadow: inset 0 0 0 1px var(--line), var(--bx-sh-1); }
+.cp-side { position: sticky; top: calc(var(--hdr) + 14px); max-height: calc(100dvh - var(--side-top, calc(var(--hdr) + 14px)) - 14px); min-width: 0; overflow-x: hidden; overflow-y: auto; display: grid; gap: 14px; padding: 2px 4px 20px 2px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; animation: cp-rise .8s var(--bx-ease) .3s backwards; }
+.cp-side-box { min-width: 0; overflow: hidden; padding: 14px 10px 12px; border-radius: var(--bx-r-lg); background: #fff; box-shadow: inset 0 0 0 1px var(--line), var(--bx-sh-1); }
 .cp-side-title { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 10px; font-size: 12.5px; font-weight: 650; letter-spacing: .01em; color: var(--muted-2); }
+.cp-side-count { font-style: normal; font-weight: 600; font-size: 11px; color: var(--muted-2); background: var(--fill); padding: 2px 7px; border-radius: 99px; margin-left: 4px; }
 
 .cp-tree-row { position: relative; display: flex; align-items: center; border-radius: 12px; transition: background .2s; }
 .cp-tree-row:hover { background: var(--fill); }
@@ -227,13 +228,23 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 .cp-tree-exp.is-open { transform: rotate(90deg); }
 .cp-tree-kids { animation: cp-fade .3s ease; }
 
-.cp-brands { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
-.cp-brand { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 5px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; font-weight: 500; transition: box-shadow .2s, background .2s, transform .3s var(--bx-spring); }
+.cp-brand-search { display: flex; align-items: center; gap: 8px; height: 36px; margin: 0 4px 10px; padding: 0 10px; border-radius: 11px; background: var(--fill); color: var(--muted-2); box-shadow: inset 0 0 0 1px transparent; transition: background .2s, box-shadow .2s, color .2s; cursor: text; }
+.cp-brand-search:focus-within { background: #fff; color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc), 0 0 0 3px var(--acc-soft); }
+.cp-brand-search svg { flex: none; }
+.cp-brand-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: 500 13px var(--bx-display); color: var(--ink); }
+.cp-brand-search input::placeholder { color: var(--muted-2); font-weight: 400; }
+.cp-brand-search input::-webkit-search-cancel-button { display: none; }
+.cp-brand-search-x { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); transition: background .15s, color .15s; }
+.cp-brand-search-x:hover { background: var(--fill-2); color: var(--ink); }
+.cp-brands-empty { padding: 14px 8px; text-align: center; font-size: 13px; color: var(--muted-2); }
+.cp-brands { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; min-width: 0; }
+.cp-brand { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 38px; padding: 0 12px 0 5px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; font-weight: 500; transition: box-shadow .2s, background .2s, transform .3s var(--bx-spring); }
 .cp-brand:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--line-2); }
 .cp-brand.is-on { background: var(--acc-tint); box-shadow: inset 0 0 0 1.5px var(--acc); color: var(--acc-deep); font-weight: 650; }
-.cp-brand-logo { width: 28px; height: 28px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--fill); font-size: 12px; font-weight: 700; }
+.cp-brand-logo { flex: none; width: 28px; height: 28px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--fill); font-size: 12px; font-weight: 700; }
 .cp-brand-logo img { width: 100%; height: 100%; object-fit: contain; }
-.cp-brand em { font-size: 11px; font-weight: 600; font-style: normal; color: var(--muted-2); }
+.cp-brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cp-brand em { flex: none; font-size: 11px; font-weight: 600; font-style: normal; color: var(--muted-2); }
 .cp-side-box .cp-link { display: inline-block; margin: 12px 8px 0; }
 .cp-side-title .cp-link { margin: 0; }
 
@@ -245,6 +256,7 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 /* ---------- Ürün alanı başlığı ---------- */
 .cp-main { min-width: 0; }
 .cp-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.cp-mob-reyon { display: none; }
 .cp-crumbs { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .cp-crumbs button:hover { color: var(--acc-deep); }
 .cp-crumbs button + button::before { content: '›'; margin-right: 8px; opacity: .5; }
@@ -677,23 +689,20 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
   .cp-hero-tags::-webkit-scrollbar { display: none; }
   .cp-htag, .cp-hstamp { flex: none; height: 36px; }
 
-  /* Reyon çipleri: üst şeride yapışır */
-  .cp-chips { display: block; position: sticky; top: calc(var(--hdr) - 1px); z-index: 50; padding: 8px 0 6px; background: var(--bx-glass); -webkit-backdrop-filter: var(--bx-glass-blur); backdrop-filter: var(--bx-glass-blur); }
-  .cp-chips-row { display: flex; gap: 8px; padding: 0 16px; scroll-padding-left: 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
-  .cp-chips-row::-webkit-scrollbar { display: none; }
-  .cp-chips-sub { padding-top: 8px; animation: cp-rise .35s var(--bx-ease); }
-  .cp-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 99px; background: #fff; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 14px; font-weight: 600; scroll-snap-align: start; transition: background .25s, color .25s, transform .3s var(--bx-spring), box-shadow .2s; }
-  .cp-chip em { font-size: 11px; font-weight: 600; font-style: normal; color: var(--muted-2); }
-  .cp-chip:active { transform: scale(.94); }
-  .cp-chip.is-on { background: var(--acc); color: var(--on); box-shadow: 0 6px 16px -6px var(--glow); }
-  .cp-chip.is-on em { color: inherit; opacity: .8; }
-  .cp-chip-sm { height: 34px; padding: 0 13px; font-size: 13px; font-weight: 500; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
-  .cp-chip-sm.is-on { background: var(--acc-tint); color: var(--acc-deep); box-shadow: inset 0 0 0 1.5px var(--acc); }
+  /* Mobil reyon filtresi "Tüm ürünler" satırında sağda yer alır */
+  .cp-chips { display: none; }
 
   .cp-body { display: block; padding: 12px 14px calc(170px + env(safe-area-inset-bottom)); }
   .cp-side, .cp-bar-tools { display: none; }
-  .cp-bar { margin-bottom: 14px; }
+  .cp-bar { align-items: center; flex-wrap: nowrap; gap: 10px; margin-bottom: 14px; }
+  .cp-bar-title { min-width: 0; flex: 1; }
   .cp-bar-title h2 { font-size: 22px; }
+  .cp-bar-title h2 em { flex: none; }
+  .cp-mob-reyon { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 48%; height: 38px; padding: 0 12px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 13.5px; font-weight: 600; color: var(--ink); transition: background .2s, box-shadow .2s, color .2s; }
+  .cp-mob-reyon span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .cp-mob-reyon svg { flex: none; color: var(--muted); }
+  .cp-mob-reyon.is-on { background: var(--acc-tint); box-shadow: inset 0 0 0 1.5px var(--acc); color: var(--acc-deep); }
+  .cp-mob-reyon.is-on svg { color: var(--acc-deep); }
 
   .cp-sec-head { margin-bottom: 12px; }
   .cp-sec-head > button:first-child { font-size: 20px; }

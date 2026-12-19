@@ -91,6 +91,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [view, setViewRaw] = useState(() => readLS('cp2_view', 'grid'));
   const [expanded, setExpanded] = useState(() => new Set());
   const [allBrands, setAllBrands] = useState(false);
+  const [brandQuery, setBrandQuery] = useState('');
   const [sortOpen, setSortOpen] = useState(false);
   const [sheet, setSheet] = useState(null); // 'cats' | 'filters' | null
   const [showProfile, setShowProfile] = useState(false);
@@ -109,6 +110,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const hdrRef = useRef(null);
   const sentinelRef = useRef(null);
   const topRef = useRef(null);
+  const sideRef = useRef(null);
   // Sepet (müşteriye özel, tarayıcıda saklanır)
   const [cart, setCart] = useState(() => readCart(customer.id));
   const [showCart, setShowCart] = useState(false);
@@ -411,7 +413,12 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     });
     return markalar.filter(m => count.has(m.id) || brands.includes(m.id))
       .map(m => ({ ...m, count: count.get(m.id) || 0 }))
-      .sort((a, b) => b.count - a.count || String(a.ad).localeCompare(String(b.ad), 'tr'));
+      .sort((a, b) => {
+        const sa = brands.includes(a.id) ? 1 : 0;
+        const sb = brands.includes(b.id) ? 1 : 0;
+        if (sa !== sb) return sb - sa;
+        return b.count - a.count || String(a.ad).localeCompare(String(b.ad), 'tr');
+      });
   }, [markalar, base, activeCatId, kids, brands]);
 
   const toggleBrand = (id) => setBrands(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -470,6 +477,27 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return () => window.removeEventListener('keydown', onKey);
   }, [showLogout]);
 
+  // Yan menünün gerçek top konumuna göre max-height: sayfa en üstteyken de altı ekranın dışına taşmaz
+  useEffect(() => {
+    let raf = 0;
+    const sync = () => {
+      raf = 0;
+      const el = sideRef.current;
+      if (!el) return;
+      const top = Math.max(86, Math.round(el.getBoundingClientRect().top));
+      el.style.setProperty('--side-top', `${top}px`);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(sync); };
+    sync();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, []);
+
   // Mobil yüzen menü: aşağı kaydırınca gizlen, yukarı kaydırınca gel
   useEffect(() => {
     let last = window.scrollY;
@@ -486,8 +514,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const roots = childrenOf(null).filter(c => catCount.get(c.id));
-  const activeRootId = activeCat ? ancestors(activeCat.id)[0]?.id : null;
-  const subCats = activeRootId != null ? childrenOf(activeRootId).filter(c => catCount.get(c.id)) : [];
   const heading = q ? `“${search.trim()}” için sonuçlar` : activeCat ? activeCat.name : (brands.length ? 'Seçili markalar' : 'Tüm ürünler');
   const crumbs = activeCat ? ancestors(activeCat.id).slice(0, -1) : [];
   const hasFilter = !!q || activeCatId != null || brands.length > 0;
@@ -516,18 +542,50 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     );
   });
 
-  const renderBrands = (limit) => {
-    const list = limit ? brandList.slice(0, limit) : brandList;
+  const renderBrands = (limit = 0) => {
+    const q = brandQuery.trim().toLocaleLowerCase('tr-TR');
+    const matched = q
+      ? brandList.filter(m => String(m.ad || '').toLocaleLowerCase('tr-TR').includes(q))
+      : brandList;
+    const list = !q && limit > 0 ? matched.slice(0, limit) : matched;
     return (
-      <div className="cp-brands">
-        {list.map(m => (
-          <button key={m.id} type="button" className={`cp-brand${brands.includes(m.id) ? ' is-on' : ''}`} onClick={() => toggleBrand(m.id)}>
-            <span className="cp-brand-logo">{m.gorsel ? <img src={m.gorsel} alt="" /> : String(m.ad || '?').charAt(0)}</span>
-            <span className="cp-brand-name">{m.ad}</span>
-            <em>{m.count}</em>
-          </button>
-        ))}
-      </div>
+      <>
+        {brandList.length > 6 && (
+          <label className="cp-brand-search">
+            <Ico.search size={14} />
+            <input
+              type="search"
+              value={brandQuery}
+              onChange={(e) => setBrandQuery(e.target.value)}
+              placeholder="Marka ara…"
+              aria-label="Marka ara"
+            />
+            {brandQuery && (
+              <button
+                type="button"
+                className="cp-brand-search-x"
+                onClick={() => setBrandQuery('')}
+                aria-label="Marka aramasını temizle"
+              >
+                <Ico.x size={13} />
+              </button>
+            )}
+          </label>
+        )}
+        {list.length === 0 ? (
+          <div className="cp-brands-empty">Marka bulunamadı</div>
+        ) : (
+          <div className="cp-brands">
+            {list.map(m => (
+              <button key={m.id} type="button" className={`cp-brand${brands.includes(m.id) ? ' is-on' : ''}`} onClick={() => toggleBrand(m.id)}>
+                <span className="cp-brand-logo">{m.gorsel ? <img src={m.gorsel} alt="" /> : String(m.ad || '?').charAt(0)}</span>
+                <span className="cp-brand-name">{m.ad}</span>
+                <em>{m.count}</em>
+              </button>
+            ))}
+          </div>
+        )}
+      </>
     );
   };
 
@@ -626,32 +684,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         </div>
       </section>
 
-      {/* ===== Mobil reyon çipleri ===== */}
-      {roots.length > 0 && (
-        <nav className="cp-chips" aria-label="Reyonlar">
-          <div className="cp-chips-row">
-            <button type="button" className={`cp-chip${activeCatId == null ? ' is-on' : ''}`} onClick={() => pickCat(null)}>Tümü</button>
-            {roots.map(c => (
-              <button key={c.id} type="button" className={`cp-chip${activeRootId === c.id ? ' is-on' : ''}`} onClick={() => pickCat(c.id)}>
-                {c.name}<em>{catCount.get(c.id)}</em>
-              </button>
-            ))}
-          </div>
-          {subCats.length > 0 && (
-            <div className="cp-chips-row cp-chips-sub" key={activeRootId}>
-              {subCats.map(c => (
-                <button key={c.id} type="button" className={`cp-chip cp-chip-sm${activeCatId === c.id || ancestors(activeCatId).some(a => a.id === c.id) ? ' is-on' : ''}`} onClick={() => pickCat(c.id)}>
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </nav>
-      )}
-
       <div className="cp-body" ref={topRef}>
         {/* ===== Masaüstü yan menü ===== */}
-        <aside className="cp-side">
+        <aside className="cp-side" ref={sideRef}>
           {roots.length > 0 && (
             <div className="cp-side-box">
               <h2 className="cp-side-title">Reyonlar</h2>
@@ -667,9 +702,16 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           )}
           {brandList.length > 0 && (
             <div className="cp-side-box">
-              <h2 className="cp-side-title">Markalar {brands.length > 0 && <button type="button" className="cp-link" onClick={() => setBrands([])}>temizle</button>}</h2>
+              <h2 className="cp-side-title">
+                <span>Markalar <em className="cp-side-count">{brandList.length}</em></span>
+                {brands.length > 0 && <button type="button" className="cp-link" onClick={() => setBrands([])}>temizle</button>}
+              </h2>
               {renderBrands(allBrands ? 0 : 8)}
-              {brandList.length > 8 && <button type="button" className="cp-link" onClick={() => setAllBrands(v => !v)}>{allBrands ? 'Daha az göster' : `Tüm markalar (${brandList.length})`}</button>}
+              {!brandQuery.trim() && brandList.length > 8 && (
+                <button type="button" className="cp-link" onClick={() => setAllBrands(v => !v)}>
+                  {allBrands ? 'Daha az göster' : `Tüm markalar (${brandList.length})`}
+                </button>
+              )}
             </div>
           )}
         </aside>
@@ -685,6 +727,18 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               )}
               <h2 key={heading}>{heading} <em>{filtered.length}</em></h2>
             </div>
+            {roots.length > 0 && (
+              <button
+                type="button"
+                className={`cp-mob-reyon${activeCatId != null ? ' is-on' : ''}`}
+                onClick={() => setSheet('cats')}
+                aria-label="Reyon filtresi"
+              >
+                <Ico.layers size={15} />
+                <span>{activeCat ? activeCat.name : 'Reyonlar'}</span>
+                <Ico.down size={14} />
+              </button>
+            )}
             <div className="cp-bar-tools">
               <div className="cp-sort">
                 <button type="button" className={`cp-tool${sortBy !== 'default' ? ' is-on' : ''}`} onClick={() => setSortOpen(v => !v)} aria-expanded={sortOpen}>
