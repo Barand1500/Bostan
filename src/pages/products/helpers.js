@@ -6,7 +6,7 @@ export const validImg = (src) =>
 export const lower = (s) => String(s ?? '').toLocaleLowerCase('tr-TR');
 
 export const fmtMoney = (n, sembol) =>
-  Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' ' + (sembol || '₺');
+  Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (sembol || '₺');
 
 // kdv_dahil alanı sunucudan 1/0, yerelde true/false gelebilir
 export const isDahil = (v) => v === 1 || v === true || v === '1';
