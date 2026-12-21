@@ -1,0 +1,56 @@
+.cp-v .cp-price-badge { display: inline-flex; align-items: center; white-space: nowrap; background: var(--deal-soft); color: var(--deal); padding: 3px 7px; border-radius: 7px; font-size: 12px; font-weight: 750; }
+.cp-v .cp-info .cp-price-line, .cp-v .cp-row-price .cp-price-line, .cp-v .cp-dt-buy .cp-price-line { flex-wrap: wrap; align-items: baseline; gap: 5px 7px; font-variant-numeric: tabular-nums; }
+.cp-v .cp-price-line .cp-crossed { order: 0; color: var(--muted); }
+.cp-v .cp-info .cp-price-line { justify-content: flex-end; }
+.cp-v .cp-info { container-type: inline-size; }
+.cp-v .cp-info .cp-price-line .cp-final.is-deal { margin-left: auto; white-space: nowrap; }
+@container (max-width: 265px) {
+  .cp-v .cp-info .cp-price-line:has(.cp-price-badge) { gap: 3px 4px; }
+  .cp-v .cp-info .cp-price-badge { font-size: 11px; padding: 3px 4px; }
+  .cp-v .cp-info .cp-crossed { font-size: 12px; }
+  .cp-v .cp-info .cp-final.is-deal { font-size: 18px; }
+}
+@container (max-width: 210px) {
+  .cp-v .cp-info .cp-price-line:has(.cp-price-badge) { gap: 2px 3px; letter-spacing: -.025em; }
+  .cp-v .cp-info .cp-price-badge { font-size: 10px; padding: 3px; }
+  .cp-v .cp-info .cp-crossed { font-size: 10.5px; }
+  .cp-v .cp-info .cp-final.is-deal { font-size: 15px; }
+  .cp-v .cp-info .cp-final.is-deal small { font-size: 11px; }
+  .cp-v .cp-info .cp-final.is-deal + .cp-per { flex-basis: 100%; max-width: none; justify-content: flex-end; text-align: right; font-size: 11px; }
+}
+.cp-v .cp-info .cp-price-line .cp-per { max-width: 80px; overflow-wrap: anywhere; }
+.cp-v .cp-search { display: flex; }
+.cp-v .cp-search > svg, .cp-v .cp-search-x { flex: none; }
+.cp-v .cp-search input { flex: 1; }
+.cp-v .cp-scan svg { color: var(--acc); }
+.cp-v .cp-scan:hover svg { color: white; }
+.cp-v .cp-bar-title h2 { overflow-wrap: anywhere; }
+.cp-v .cp-line-total, .cp-v .cp-totals { font-variant-numeric: tabular-nums; text-align: right; }
+.cp-v .cp-row-price, .cp-v .cp-line-sum, .cp-v .cp-send-sum, .cp-kunye dd { text-align: right; font-variant-numeric: tabular-nums; }
+.cp-v .cp-row-price .cp-price-line { justify-content: flex-end; }
+.cp-v .cp-back-remove { background: var(--fill); color: var(--muted); }
+.cp-v .cp-back-remove:enabled:hover { background: var(--ink); color: white; }
+.cp-v .cp-kunye .cp-kunye-note dd { text-align: left; }
+@media (hover:hover) and (pointer:fine) {
+  .cp-back-head:has(.cp-back-code):not(:hover) .cp-back-x:not(:focus-visible) { opacity: 0; }
+}
+.cp-v .cp-back-x { transition: opacity .15s, background .2s; }
+.cp-v .cp-subs { display: flex; flex-wrap: nowrap; align-items: center; overflow-x: auto; min-width: 0; scrollbar-width: none; gap: 6px; margin: 0 0 20px; padding: 5px; background: var(--fill); border-radius: 24px; scroll-padding-inline: 6px; }
+.cp-subs::-webkit-scrollbar { display: none; }
+.cp-v .cp-subs button { flex: none; height: 38px; padding-inline: 15px; }
+.cp-v .cp-subs .is-on { box-shadow: 0 4px 9px -4px var(--glow); }
+.cp-v .cp-subs button em { color: inherit; opacity: .85; background: #ffffff2b; font-weight: 650; }
+.cp-v .cp-scan { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: white; color: var(--acc); }
+.cp-v .cp-scan:hover { background: var(--acc); color: white; }
+.cp-camera { position: relative; border-radius: 18px; overflow: hidden; background: var(--ink); }
+.cp-camera video { display: block; width: 100%; max-height: 48dvh; object-fit: contain; }
+.cp-camera::after { content: ''; position: absolute; inset: 30% 9%; box-shadow: 0 0 0 50vmax #0b153751; border: 2px solid white; border-radius: 12px; }
+.cp-camera-msg { margin: 16px 0; line-height: 1.5; color: var(--ink-2); }
+.cp-root.cp-preview { min-height: 0; padding: 14px; border-radius: 20px; }
+.cp-preview .cp-card { animation: none; }
+.cp-preview .cp-preview-code { padding: 18px; text-align: center; background: white; }
+@media(max-width: 600px) {
+  .cp-v .cp-grid { column-gap: 10px; }
+  .cp-v .cp-search { gap: 6px; padding-right: 7px; }
+  .cp-v .cp-search input { font-size: 16px; }
+}

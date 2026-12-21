@@ -5,17 +5,41 @@ import { I } from './icons';
 import { useSection, useNotify } from './registry';
 import { Card, SectionHead, Switch } from './ui';
 
-/* Alanların simgeleri ve önizlemede nasıl görüneceği (örnek veri sektöre özel değildir) */
+import ProductCard from '../customer/ProductCard';
+import { Barcode } from '../customer/Kunye';
+
 const ALAN = {
-  stok_kodu:      { icon: 'hash',    preview: () => <span className="st-pv-meta"><I.hash size={13} />ÜR-1042</span> },
-  barkod:         { icon: 'barcode', preview: () => <span className="st-pv-meta"><I.barcode size={13} />869 0000 12345</span> },
-  koli_ici_adet:  { icon: 'package', preview: () => <span className="st-pv-chip">Koli içi 12</span> },
-  adet_gr:        { icon: 'scale',   preview: () => <span className="st-pv-chip">500 gr</span> },
-  aciklama:       { icon: 'text',    preview: () => <span className="st-pv-desc">Kısa ürün açıklaması bu satırda görünür.</span> },
-  stok_miktari:   { icon: 'stock',   preview: () => <span className="st-pv-meta"><I.stock size={13} />240 adet stokta</span> },
-  kdv:            { icon: 'receipt', preview: () => <span className="st-pv-meta"><I.receipt size={13} />KDV %10 · Dahil · Hariç 113,64 ₺</span> },
-  son_guncelleme: { icon: 'clock',   preview: () => <span className="st-pv-meta"><I.clock size={13} />{new Date().toLocaleDateString('tr-TR')}</span> },
+  stok_kodu: 'hash', barkod: 'barcode', koli_ici_adet: 'package', adet_gr: 'scale',
+  aciklama: 'text', stok_miktari: 'stock', kdv: 'receipt', son_guncelleme: 'clock',
 };
+
+const example = {
+  id: 'preview', name: 'Örnek ürün 500 GR', stokKodu: 'ÜR-1042', barkod: '8681771000370',
+  unit: 'Koli', price: 7.6, carpan: 20, adetGr: 500, stokMiktari: 240,
+  kdvOrani: 10, kdvDahil: true, aciklama: 'Kısa ürün açıklaması', categoryIds: [],
+};
+
+function CardPreview({ settings, values }) {
+  const [flipped, flip] = useState(false);
+  const [cart, setCart] = useState({});
+  const [zoom, setZoom] = useState(null);
+  const [sample] = useState(() => ({ ...example, lastPriceChange: new Date().toISOString() }));
+  return (
+    <div className="cp-root cp-v cp-preview" data-design={values.tasarim}
+      onClick={e => {
+        const copy = e.target.closest('[data-copy]');
+        if (copy) navigator.clipboard?.writeText(copy.dataset.copy).catch(() => {});
+      }}>
+      <ProductCard p={sample} view="grid" index={0} discount={10} categories={[]} markalar={[]}
+        siteSettings={settings} gorunum={values} flipped={flipped} cartQ={cart}
+        onQty={(_, key, qty) => setCart(qty ? { [key]: qty } : {})}
+        onDetail={id => { flip(id != null); setZoom(null); }} onZoom={setZoom} />
+      {zoom && <button type="button" className="cp-preview-code" onClick={() => setZoom(null)} aria-label="Barkodu kapat">
+        <Barcode code={zoom} />
+      </button>}
+    </div>
+  );
+}
 
 /** Müşteri ekranında ürün kartında hangi bilgilerin gösterileceği: anında canlı önizleme */
 export default function MusteriSection() {
@@ -66,7 +90,6 @@ export default function MusteriSection() {
               {[
                 ['mevcut', 'Mevcut', 'Sade ürün ızgarası'],
                 ['vitrin', 'Vitrin', 'Öne çıkan ürünler ve kartlar'],
-                ['raf', 'Raf', 'Yatay gezilen reyonlar'],
               ].map(([id, name, desc]) => (
                 <label key={id} className={v.tasarim === id ? 'is-selected' : ''}>
                   <span aria-hidden="true" className={`st-mini st-mini-${id}`}>
@@ -121,7 +144,7 @@ export default function MusteriSection() {
           )}>
           <ul className="st-toggles">
             {MUSTERI_GORUNUM_FIELDS.map(f => {
-              const Ic = I[ALAN[f.key]?.icon || 'info'];
+              const Ic = I[ALAN[f.key] || 'info'];
               return (
                 <li key={f.key} id={`st-f-gor-${f.key}`} className={v[f.key] ? 'is-on' : ''}>
                   <button type="button" className="st-toggle-hit" onClick={() => toggle(f.key)} aria-label={f.label} tabIndex={-1} />
@@ -137,29 +160,8 @@ export default function MusteriSection() {
 
         <aside className="st-pvcol" aria-label="Önizleme">
           <span className="st-bp-cap">Müşteri ürün kartı · {openCount} bilgi açık</span>
-          <div className="st-pv">
-            <div className="st-pv-img"><I.package size={34} /></div>
-            <div className="st-pv-body">
-              <b className="st-pv-name">Örnek ürün</b>
-              {MUSTERI_GORUNUM_FIELDS.map(f => (
-                <div key={f.key} className={`st-pv-row${v[f.key] ? '' : ' is-off'}`}>
-                  <div>{ALAN[f.key]?.preview()}</div>
-                </div>
-              ))}
-              {priceMode === 'koli' ? (
-                <div className="st-pv-price" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                  <div><b>152,00 ₺</b> <span>/ koli</span></div>
-                  <small style={{ fontSize: 11.5, opacity: 0.7 }}>×20 · 7,60 ₺ / birim</small>
-                </div>
-              ) : (
-                <div className="st-pv-price" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                  <div><b>7,60 ₺</b> <span>/ adet</span></div>
-                  <small style={{ fontSize: 11.5, opacity: 0.7 }}>Koli (×20) · 152,00 ₺</small>
-                </div>
-              )}
-            </div>
-            <span className="st-pv-add"><I.plus size={18} /></span>
-          </div>
+          <CardPreview settings={siteSettings} values={v} />
+          <small>Görsele dokunarak kartı çevirin. Buradaki miktar değişiklikleri örnektir.</small>
         </aside>
       </div>
     </>

@@ -1,4 +1,4 @@
-html:has(.cp-v), html:has(.cp-v) body { background: #fff; }
+html:has(.cp-v:not(.cp-preview)), html:has(.cp-v:not(.cp-preview)) body { background: #fff; }
 
 .cp-root.cp-v {
   --bg: #fff;
@@ -8,8 +8,8 @@ html:has(.cp-v), html:has(.cp-v) body { background: #fff; }
   --ink: #162443;
   --muted: #556480;
   --muted-2: #64728c;
-  --deal: #cf4a2b;
-  --deal-soft: rgb(207 74 43 / .1);
+  --deal: #08784d;
+  --deal-soft: rgb(8 120 77 / .1);
   --pad: clamp(16px, 2.6vw, 48px);
 }
 .cp-root.cp-v::before { display: none; }
@@ -94,7 +94,7 @@ html:has(.cp-v), html:has(.cp-v) body { background: #fff; }
 /* =====================================================================
    VİTRİN KAROSU
    ===================================================================== */
-.cp-v .cp-grid { align-items: stretch; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: clamp(26px, 2.6vw, 40px) clamp(14px, 1.6vw, 26px); }
+.cp-v .cp-grid { align-items: stretch; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: clamp(26px, 2.6vw, 40px) clamp(14px, 1.6vw, 26px); }
 .cp-v .cp-card { position: relative; display: flex; flex-direction: column; padding: 0; border-radius: 0; background: none; box-shadow: none; animation: cp-card-in .6s var(--bx-ease) calc(var(--i, 0) * 34ms) backwards; }
 .cp-v .cp-card:hover { transform: none; box-shadow: none; }
 .cp-v .cp-card.in-cart { box-shadow: none; }

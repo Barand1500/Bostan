@@ -25,11 +25,25 @@ export function Barcode({ code, unit = 2, height = 52, className }) {
  * Ürün künyesi: yöneticinin açtığı her alan, adıyla birlikte. Kartın arka yüzünde ve telefondaki künye sayfasında kullanılır.
  * Kod ve barkoda tıklayınca panoya kopyalanır (kökteki tek dinleyici [data-copy] öğelerini yakalar).
  */
-export default function Kunye({ facts, kdv, aciklama, barkod, onZoom }) {
+export function CardBarcode({ code, onZoom }) {
+  if (!code) return null;
+  return (
+    <div className="cp-back-code">
+      {ean13Bars(code) && (
+        <button type="button" className="cp-ean" onClick={() => onZoom(code)} aria-label="Barkodu büyüt">
+          <Barcode code={code} height={42} />
+        </button>
+      )}
+      <button type="button" data-copy={code} title="Barkodu kopyala">{code} <Ico.copy size={12} /></button>
+    </div>
+  );
+}
+
+export default function Kunye({ facts, kdv, aciklama, barkod, onZoom, hasHeaderCode = false }) {
   const rows = facts.map(f => ({ k: f.k, label: f.label, v: f.plain || f.v, copy: f.copy }));
   if (kdv) {
-    rows.push({ k: 'kdv', label: 'KDV', v: `%${kdv.rate} · ${kdv.dahil ? 'fiyata dahil' : 'fiyata eklenir'}` });
-    if (kdv.other) rows.push({ k: 'kdv2', label: kdv.dahil ? 'KDV hariç' : 'KDV dahil', v: kdv.other.replace(/^(hariç|dahil) /, '') });
+    rows.push({ k: 'kdv', label: kdv.dahil ? 'KDV Dahil' : 'KDV Hariç', v: `%${kdv.rate}` });
+    if (kdv.other) rows.push({ k: 'kdv2', label: kdv.dahil ? 'KDV Hariç' : 'KDV Dahil', v: kdv.other.replace(/^(hariç|dahil) /, '') });
   }
   if (aciklama) rows.push({ k: 'aciklama', label: 'Ürün açıklaması', v: aciklama });
   rows.sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
@@ -60,7 +74,7 @@ export default function Kunye({ facts, kdv, aciklama, barkod, onZoom }) {
           <span>Barkodu büyüt</span>
         </button>
       )}
-      {rows.length === 0 && !hasBars && !aciklama && <p className="cp-kunye-empty">Bu ürün için ek bilgi yok.</p>}
+      {rows.length === 0 && !hasBars && !hasHeaderCode && <p className="cp-kunye-empty">Bu ürün için ek bilgi yok.</p>}
     </div>
   );
 }

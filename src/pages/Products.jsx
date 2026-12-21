@@ -13,7 +13,6 @@ import ProductDrawer from './products/ProductDrawer';
 import ManageModal from './products/ManageModal';
 import ExcelImportModal from './products/ExcelImportModal';
 import { ConfirmDialog, NewPriceListDialog, Lightbox, Toast } from './products/dialogs';
-import { I } from './products/icons';
 import { buildCategoryIndex, lower } from './products/helpers';
 import './products/products.css';
 
@@ -207,7 +206,6 @@ export default function Products() {
         status={status}
         onStatus={onStatus}
         counts={{ categories: categories.length, units: units.length, markalar: markalar.length, kdv: kdvOranlari.length }}
-        onAdd={addNew}
         onImport={() => setExcelOpen(true)}
         onManage={setManage}
       />
@@ -271,7 +269,6 @@ export default function Products() {
       </section>
       <input ref={imgInputRef} type="file" hidden accept="image/*" onChange={onImageChosen} />
 
-      <button type="button" className="pr-fab" onClick={() => setDrawer({ product: null })} aria-label="Yeni ürün"><I.plus size={26} stroke={2.2} /></button>
 
       {drawer && (
         <ProductDrawer

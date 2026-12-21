@@ -34,7 +34,6 @@ export function PageHelp() {
 export function PageHelpMobile() {
   return (
     <div className="pr-help">
-      <Tip icon="plus" title="Yeni ürün">Sağ alttaki <strong>+</strong> düğmesine dokunun, formu doldurup <strong>Kaydet</strong>&apos;e basın.</Tip>
       <Tip icon="pencil" title="Ürünü düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın.</Tip>
       <Tip icon="filter" title="Arama ve filtreler">Üstteki arama kutusunun altındaki <strong>Kategori</strong> ve <strong>Stok durumu</strong> filtrelerini kullanın.</Tip>
       <Tip icon="check" title="Stok durumu">Kartın sağındaki anahtara dokunarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapın.</Tip>

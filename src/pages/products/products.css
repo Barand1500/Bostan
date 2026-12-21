@@ -631,7 +631,6 @@
 .pr-help-tip p { margin-top: 3px; font-size: 13.5px; line-height: 1.55; color: var(--bx-mute); }
 .pr-help-tip strong { color: var(--bx-ink-2); }
 
-.pr-fab { display: none; }
 
 /* =====================================================================
    TELEFON: alt çubuk menüsü var; kart listesi, alttan açılan sayfalar, yüzen "+" düğmesi
@@ -665,8 +664,6 @@
   .pr-plform { grid-template-columns: 1fr 1fr; padding: 14px; }
   .pr-plhead { flex-wrap: wrap; }
 
-  .pr-fab { position: fixed; z-index: 90; right: 18px; bottom: calc(100px + env(safe-area-inset-bottom)); width: 60px; height: 60px; display: grid; place-items: center; border-radius: 22px; background: var(--bx-accent); color: var(--bx-on-accent); box-shadow: 0 16px 30px -10px var(--bx-accent-glow), 0 4px 10px rgb(20 22 26 / .1); transition: transform .35s var(--bx-spring); animation: pr-pop .7s var(--bx-spring) .5s both; }
-  .pr-fab:active { transform: scale(.92); }
 
   .pr-layer { align-items: flex-end; padding: 0; }
   .pr-layer.is-center { align-items: center; padding: 16px; }
@@ -700,7 +697,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pr-page *, .pr-layer *, .pr-toast, .pr-uploading, .pr-fab { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  .pr-page *, .pr-layer *, .pr-toast, .pr-uploading { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
   .pr-empty-art .a, .pr-empty-art .c { animation: none !important; }
 }
 

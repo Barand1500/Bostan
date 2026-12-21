@@ -652,5 +652,3 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-mini i { background: linear-gradient(#c6d9fa 68%,white 68%); border-radius: 4px; }
 .st-mini-vitrin i:first-child { grid-column: 1/-1; background: linear-gradient(120deg,#334ace,#75a6ff); }
 .st-mini-vitrin i:nth-child(n+5) { display: none; }
-.st-mini-raf { row-gap: 10px; background: linear-gradient(#eff5ff 44%,#9db6dc 49%,white 49%,#eff5ff 90%,#9db6dc 95%,white 95%); }
-.st-mini-raf i { width: 50%; justify-self: center; background: linear-gradient(#91b1e9 34%,#fff 34% 64%,#91b1e9 64%); border-radius: 6px 6px 2px 2px; }

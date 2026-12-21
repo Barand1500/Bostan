@@ -28,26 +28,6 @@
 .cp-v .cp-line-main .cp-stepper > button:hover { background: #fff; box-shadow: var(--bx-sh-1); }
 
 /* Öneriler: küçük vitrin karoları */
-.cp-v .cp-sugg { container-type: inline-size; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
-.cp-v .cp-sugg h3 { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); }
-.cp-sugg-head { display: flex; align-items: center; gap: 6px; }
-.cp-sugg-head h3 { flex: 1; margin: 0; }
-.cp-sugg-head button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--acc); background: var(--acc-tint); }
-.cp-sugg-head button:first-of-type svg { transform: rotate(180deg); }
-.cp-sugg-head button:disabled { opacity: .35; cursor: default; }
-.cp-sugg-head button:enabled:hover { color: white; background: var(--acc); }
-.cp-v .cp-sugg-row { --size: calc((100cqw - 28px) / 3); gap: 14px; margin-inline: 0; padding-inline: 0; scroll-padding: 0; scroll-snap-type: x mandatory; }
-@container (max-width: 389px) { .cp-v .cp-sugg-row { --size: calc((100cqw - 14px) / 2); } }
-@media (prefers-reduced-motion: no-preference) { .cp-v .cp-sugg-row { scroll-behavior: smooth; } }
-.cp-v .cp-sugg-card { width: var(--size); padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.cp-v .cp-sugg-img { border-radius: 18px; background: var(--tile); margin-bottom: 8px; overflow: visible; }
-.cp-v .cp-sugg-img img, .cp-v .cp-sugg-img .cp-ph { border-radius: inherit; }
-.cp-v .cp-sugg-img img { object-fit: contain; mix-blend-mode: multiply; }
-.cp-v .cp-sugg-img em { top: auto; bottom: 8px; left: 8px; padding: 4px 8px; background: var(--deal); color: #fff; font-size: 11px; }
-.cp-v .cp-sugg-card b { font-weight: 600; }
-.cp-v .cp-sugg-price { padding-right: 0; color: var(--deal); }
-.cp-v .cp-sugg-card > button { top: calc(var(--size) - 42px); right: 8px; bottom: auto; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--ink); box-shadow: 0 6px 14px -6px rgb(27 27 31 / .35), inset 0 0 0 1px rgb(27 27 31 / .06); }
-.cp-v .cp-sugg-card > button:hover { background: var(--acc); color: #fff; transform: scale(1.1) rotate(90deg); }
 
 /* Not, bilgi, toplam */
 .cp-v .cp-note { margin-top: 24px; }

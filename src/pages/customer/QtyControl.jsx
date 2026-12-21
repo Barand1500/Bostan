@@ -6,11 +6,11 @@ import { fmtQty, parseQty } from './cart';
  * Sepete ekle düğmesi → eklenince "− 2 kg +" ayarlayıcıya dönüşür.
  * Miktar elle de yazılabilir (2,5 kg gibi). compact: liste satırı için küçük hali.
  */
-export default function QtyControl({ qty, unit, onChange, compact }) {
+export default function QtyControl({ qty, unit, onChange, compact, separateRemove = false }) {
   const [draft, setDraft] = useState(null);
   const u = (unit || 'Kg').toLocaleLowerCase('tr-TR');
 
-  if (!qty) {
+  if (!qty && !separateRemove) {
     return (
       <button type="button" className={`cp-addbtn${compact ? ' is-compact' : ''}`} onClick={(e) => onChange(1, e.currentTarget)} aria-label="Sepete ekle">
         <Ico.plus size={compact ? 18 : 17} stroke={2.4} />
@@ -29,8 +29,8 @@ export default function QtyControl({ qty, unit, onChange, compact }) {
 
   return (
     <div className={`cp-stepper${compact ? ' is-compact' : ''}`}>
-      <button type="button" onClick={() => onChange(Math.max(0, qty - 1))} aria-label={qty <= 1 ? 'Sepetten çıkar' : 'Azalt'}>
-        {qty <= 1 ? <Ico.trash size={16} /> : <Ico.minus size={16} stroke={2.4} />}
+      <button type="button" disabled={!qty} onClick={() => onChange(Math.max(0, qty - 1))} aria-label={!separateRemove && qty <= 1 ? 'Sepetten çıkar' : 'Azalt'}>
+        {!separateRemove && qty <= 1 ? <Ico.trash size={16} /> : <Ico.minus size={16} stroke={2.4} />}
       </button>
       <label>
         <input

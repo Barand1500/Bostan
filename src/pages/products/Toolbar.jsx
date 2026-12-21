@@ -204,7 +204,7 @@ export default function Toolbar({
   priceLists, activeTab, onTab, onNewList,
   catIndex, catCounts, catFilter, onCat,
   status, onStatus,
-  counts, onAdd, onImport, onManage,
+  counts, onImport, onManage,
 }) {
   return (
     <header className="pr-top">
@@ -221,9 +221,6 @@ export default function Toolbar({
           <EditMenu counts={counts} onManage={onManage} />
           <button type="button" className="adm-btn is-ghost pr-btn" onClick={onImport}>
             <I.upload size={18} /> <span>Excel&apos;den yükle</span>
-          </button>
-          <button type="button" className="adm-btn pr-btn pr-btn-main" onClick={onAdd}>
-            <I.plus size={19} stroke={2.2} /> <span>Yeni ürün</span>
           </button>
         </div>
       </div>

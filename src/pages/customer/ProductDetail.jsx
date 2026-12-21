@@ -57,15 +57,15 @@ export default function ProductDetail({ p, unitIdx = 0, ozelList, isCustomList, 
         onLostPointerCapture={drop}
       >
         {hasImg ? <ProductImage p={p} fallbackUrl={dv.url} onMissing={() => setImgGone(true)} /> : <Glyph size={132} stroke={0.9} />}
-        {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
       </div>
       <h3 className="cp-dt-name">{base}{size && <span className="cp-size">{size}</span>}</h3>
       <div className="cp-dt-buy">
         <div>
           <div className="cp-price-line">
+            {pr.showCrossed && <Price className="cp-crossed" n={pr.crossed} sym={pr.sembol} />}
+            {dealLabel && <span className="cp-price-badge">{dealLabel}</span>}
             <Price key={pr.finalPrice} className={`cp-final${loud ? ' is-deal' : ''}`} n={pr.finalPrice} sym={pr.sembol} />
             <span className="cp-per">/ {unitName.toLocaleLowerCase('tr-TR')}</span>
-            {pr.showCrossed && <Price className="cp-crossed" n={pr.crossed} sym={pr.sembol} />}
           </div>
           {fine && <p className="cp-fine">{fine}</p>}
         </div>

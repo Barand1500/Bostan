@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { fmtNum } from './pricing';
 import { LIST_SLOTS, defaultVisual, describeProduct, splitName } from './facts';
 import QtyControl from './QtyControl';
-import Kunye from './Kunye';
+import Kunye, { CardBarcode } from './Kunye';
 import { Ico } from './icons';
 import ClampText from '../../components/ClampText';
 
@@ -138,11 +138,12 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
         <div className="cp-row-price">
           <span className="cp-price-line">
             {pr.showCrossed && <Price className="cp-crossed" n={dispCrossed} sym={pr.sembol} />}
+            {dealLabel && <span className="cp-price-badge">{dealLabel}</span>}
             <Price key={dispFinal} className={`cp-final${loud ? ' is-deal' : ''}`} n={dispFinal} sym={pr.sembol} />
             {per}
           </span>
-          {(carpanInfo || dealLabel || tl != null) && (
-            <span className="cp-tl">{[carpanInfo, dealLabel, tl != null ? `≈ ${fmtNum(tl)} ₺` : ''].filter(Boolean).join(' · ')}</span>
+          {(carpanInfo || tl != null) && (
+            <span className="cp-tl">{[carpanInfo, tl != null ? `≈ ${fmtNum(tl)} ₺` : ''].filter(Boolean).join(' · ')}</span>
           )}
           {kdv && <span className="cp-kdv">{[kdv.short, kdv.other].filter(Boolean).join(' · ')}</span>}
         </div>
@@ -154,15 +155,17 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
   /* ---------- Vitrin karosu ---------- */
   const priceLine = (
     <div className="cp-price-line">
+      {pr.showCrossed && <Price className="cp-crossed" n={dispCrossed} sym={pr.sembol} />}
+      {dealLabel && <span className="cp-price-badge">{dealLabel}</span>}
       <Price key={dispFinal} className={`cp-final${loud ? ' is-deal' : ''}`} n={dispFinal} sym={pr.sembol} />
       {per}
-      {pr.showCrossed && <Price className="cp-crossed" n={dispCrossed} sym={pr.sembol} />}
     </div>
   );
-  const fine = [carpanInfo, tl != null ? `≈ ${fmtNum(tl)} ₺` : '', kdv ? kdv.short : ''].filter(Boolean).join(' · ');
+  const fine = [tl != null ? `≈ ${fmtNum(tl)} ₺` : '', kdv ? kdv.short : ''].filter(Boolean).join(' · ');
   const cartBtn = <div className="cp-tile-cart"><QtyControl qty={qty} unit={unitName} onChange={setQ} /></div>;
   const hit = hitQ ? facts.find(f => f.copy && f.v.toLocaleLowerCase('tr-TR').includes(hitQ)) : null;
-  const front = hit ? [hit, ...facts.filter(f => f !== hit)] : facts;
+  const visibleFacts = facts.filter(f => f.k !== 'koli');
+  const front = hit ? [hit, ...visibleFacts.filter(f => f !== hit)] : visibleFacts;
 
   const onTileClick = (e) => {
     if (e.target.closest('button, input, label, .cp-tile-cart')) return;
@@ -182,7 +185,6 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
         ) : (
           <span className="cp-tile-glyph" aria-hidden="true"><Glyph size={96} stroke={1.35} /></span>
         )}
-        {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
         <button type="button" className="cp-tile-more" onClick={openDetail} aria-label={`${p.name}: künyeyi göster`} title="Künyeyi göster" tabIndex={back ? -1 : 0}>
           <Ico.info size={16} stroke={2.3} />
         </button>
@@ -200,15 +202,17 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
       {back && (
         <div className="cp-back" role="group" aria-label={`${p.name} künyesi`}>
           <header className="cp-back-head">
-            <Name name={p.name} />
-            <button type="button" className="cp-back-x" onClick={() => onDetail(null)} aria-label="Ön yüze dön" title="Ön yüze dön" autoFocus>
+            {gorunum.barkod && <CardBarcode code={barkod} onZoom={code => onZoom(code, p.name)} />}
+            <button type="button" className="cp-back-x" onClick={() => onDetail(null)} aria-label="Ön yüze dön" title="Ön yüze dön">
               <Ico.x size={15} stroke={2.2} />
             </button>
+            <Name name={p.name} />
           </header>
-          <Kunye facts={facts} kdv={kdv} aciklama={gorunum.aciklama ? p.aciklama : ''} barkod={gorunum.barkod ? barkod : ''} onZoom={(code) => onZoom(code, p.name)} />
+          <Kunye facts={facts.filter(f => f.k !== 'barkod')} kdv={kdv} aciklama={gorunum.aciklama ? p.aciklama : ''} hasHeaderCode={gorunum.barkod && !!barkod} />
           <footer className="cp-back-foot">
-            {priceLine}
-            <QtyControl qty={qty} unit={unitName} onChange={setQ} compact />
+            <QtyControl qty={qty} unit={unitName} onChange={setQ} compact separateRemove />
+            <button type="button" className="cp-back-remove" disabled={!qty} onClick={() => setQ(0)}
+              aria-label="Sepetten çıkar" title="Sepetten çıkar"><Ico.trash size={18} /></button>
           </footer>
         </div>
       )}

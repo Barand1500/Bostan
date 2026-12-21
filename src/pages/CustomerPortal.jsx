@@ -3,14 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import ProductCard from './customer/ProductCard';
-import { CatalogGrid, VitrinBanner } from './customer/CatalogLayouts';
+import BarcodeScanner from './customer/BarcodeScanner';
+import { VitrinBanner } from './customer/CatalogLayouts';
 import ProductDetail from './customer/ProductDetail';
 import { Barcode } from './customer/Kunye';
 import useTilt from './customer/useTilt';
 import { fold, monogram } from './customer/facts';
 import ProfilePanel from './customer/ProfilePanel';
 import CartPanel from './customer/CartPanel';
-import { buildLines, countItems, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
+import { buildLines, countItems, readCart, setQty, summarize, writeCart } from './customer/cart';
 import { Ico } from './customer/icons';
 import { computePricing, fmtNum, parseDiscount, resolveActivePriceList, resolveIskontoOrder, sortPriceTL, timeAgo } from './customer/pricing';
 import '../styles/CustomerPortal.css';
@@ -18,6 +19,7 @@ import '../styles/CustomerPortalVitrin.css';
 import '../styles/CustomerPortalCart.css';
 import '../styles/CustomerPortalDerinlik.css';
 import '../styles/CatalogLayouts.css';
+import '../styles/CustomerShopping.css';
 import '../styles/CustomerCategories.css';
 
 /*
@@ -105,7 +107,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [views, setViews] = useState(() => ({
     mevcut: readLS('cp2_view', 'grid'),
     vitrin: readLS('cp2_view_vitrin', 'grid'),
-    raf: readLS('cp2_view_raf', 'grid'),
   }));
   const view = views[design];
   const [catQuery, setCatQuery] = useState('');
@@ -129,6 +130,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [onlyDeals, setOnlyDeals] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
   const searchRef = useRef(null);
+  const subsRef = useRef(null);
   const rootRef = useRef(null);
   const hdrRef = useRef(null);
   const sentinelRef = useRef(null);
@@ -283,7 +285,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return () => root.removeEventListener('click', onClick);
   }, []);
 
-  const setCatId = (id) => { setCatIdRaw(id); writeLS('cp2_cat', id); };
+  const setCatId = useCallback((id) => { setCatIdRaw(id); writeLS('cp2_cat', id); }, []);
+  const scan = useCallback(code => {
+    setSheet(null);
+    setCatId(null);
+    setBrands([]);
+    setOnlyDeals(false);
+    setFlipId(null);
+    setSearch(code.trim());
+    window.scrollTo(0, 0);
+    if (!code) requestAnimationFrame(() => searchRef.current?.focus());
+  }, [setCatId]);
   const setView = (v) => {
     setViews(prev => ({ ...prev, [design]: v }));
     writeLS(design === 'mevcut' ? 'cp2_view' : `cp2_view_${design}`, v);
@@ -363,22 +375,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   );
   const cartSum = useMemo(() => summarize(cartLines), [cartLines]);
   const cartCount = countItems(cart);
-  // Sepette olmayan, size özel fiyatlı ürünler (sepet önerileri)
-  const suggestions = useMemo(() => {
-    if (!showCart) return [];
-    const out = [];
-    for (const p of base) {
-      if (cart[p.id]) continue;
-      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
-      const oz = list ? list[0] : null;
-      const pr = computePricing({ p, ozelFiyat: oz, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
-      if (!pr.hasDeal) continue;
-      out.push({ p, pr, unitKey: unitKeyOf(oz), unit: oz?.birim_adi || pr.unit || 'Kg' });
-      if (out.length >= 10) break;
-    }
-    return out;
-  }, [showCart, base, cart, ozelFiyatlar, fiyatId, discount, categories, markalar, order]);
-
   // Her kategori için (alt kategoriler dahil) ürün sayısı
   const catCount = useMemo(() => {
     const counts = new Map();
@@ -443,17 +439,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   // Hesabın tamamına indirim varsa (neredeyse her ürün indirimli) rozetler ve süzgeç anlamsızlaşır: sessiz kal
   const dealsEverywhere = base.length > 0 && dealIds.size >= base.length * 0.8;
   const dealsOn = onlyDeals && dealIds.size > 0 && !dealsEverywhere;
-  const q = search.trim().toLocaleLowerCase('tr-TR');
+  const q = fold(search.trim());
   const filtered = useMemo(() => {
     const ids = activeCatId != null ? descendantsOf(kids, activeCatId) : null;
     return base.filter(p => {
       const { list: activePriceList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
       const matchBarcode = !q
-        || (p.barkod && p.barkod.toLocaleLowerCase('tr-TR').includes(q))
-        || (Array.isArray(p.allBarcodes) && p.allBarcodes.some(b => b.toLocaleLowerCase('tr-TR').includes(q)))
-        || (Array.isArray(activePriceList) && activePriceList.some(f => f.barkod && f.barkod.toLocaleLowerCase('tr-TR').includes(q)));
-      const matchSearch = !q || p.name.toLocaleLowerCase('tr-TR').includes(q)
-        || (p.stokKodu && p.stokKodu.toLocaleLowerCase('tr-TR').includes(q))
+        || (p.barkod && fold(p.barkod).includes(q))
+        || (Array.isArray(p.allBarcodes) && p.allBarcodes.some(b => fold(b).includes(q)))
+        || (Array.isArray(activePriceList) && activePriceList.some(f => f.barkod && fold(f.barkod).includes(q)));
+      const matchSearch = !q || fold(p.name).includes(q)
+        || (p.stokKodu && fold(p.stokKodu).includes(q))
         || matchBarcode;
       const matchCat = !ids || (p.categoryIds || []).some(id => ids.has(id));
       const matchBrand = brands.length === 0 || brands.includes(p.markaId);
@@ -583,14 +579,26 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   // "/" ile aramaya odaklan
   useEffect(() => {
+    let digits = '';
+    let last = 0;
     const onKey = (e) => {
       const tag = e.target?.tagName;
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && tag !== 'INPUT' && tag !== 'TEXTAREA'
+        && !e.target?.isContentEditable && !document.querySelector('.cp-layer')) {
+        if (e.timeStamp - last > 100) digits = '';
+        if (e.key === 'Enter' && digits.length >= 8) {
+          e.preventDefault();
+          scan(digits);
+        }
+        digits = /^\d$/.test(e.key) ? digits + e.key : '';
+        last = e.timeStamp;
+      }
       if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === 'Escape' && showLogout) setShowLogout(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showLogout]);
+  }, [showLogout, scan]);
 
   // Yan menünün gerçek top konumuna göre max-height: sayfa en üstteyken de altı ekranın dışına taşmaz
   useEffect(() => {
@@ -629,7 +637,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const roots = childrenOf(null).filter(c => catCount.get(c.id));
-  const heading = q ? `“${search.trim()}” için sonuçlar` : activeCat ? activeCat.name : (brands.length ? 'Seçili markalar' : dealsOn ? 'Size özel fiyatlar' : 'Tüm ürünler');
+  const heading = q && /^\d{8,}$/.test(q) ? 'Barkod sonucu' : q ? `“${search.trim()}” için sonuçlar` : activeCat ? activeCat.name : (brands.length ? 'Seçili markalar' : dealsOn ? 'Size özel fiyatlar' : 'Tüm ürünler');
   const crumbs = activeCat ? ancestors(activeCat.id).slice(0, -1) : [];
   const hasFilter = !!q || activeCatId != null || brands.length > 0 || dealsOn;
   const sortLabel = SORTS.find(s => s.value === sortBy)?.label;
@@ -641,6 +649,25 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     ? (childrenOf(activeCat.id).some(k => catCount.get(k.id)) ? activeCat : (activeCat.parentId ? catById.get(activeCat.parentId) || null : null))
     : null;
   const chips = chipParent && !q ? childrenOf(chipParent.id).filter(k => catCount.get(k.id)) : [];
+
+  useEffect(() => {
+    const rail = subsRef.current;
+    if (!rail) return;
+    const active = rail.querySelector('.is-on');
+    if (active) {
+      const offset = active.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+      rail.scrollLeft += offset - (rail.clientWidth - active.offsetWidth) / 2;
+    }
+    const wheel = e => {
+      if (e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY) return;
+      const rest = rail.scrollWidth - rail.clientWidth - rail.scrollLeft;
+      if (e.deltaY > 0 ? rest <= 1 : rail.scrollLeft <= 1) return;
+      e.preventDefault();
+      rail.scrollLeft += e.deltaY * (e.deltaMode ? 18 : 1);
+    };
+    rail.addEventListener('wheel', wheel, { passive: false });
+    return () => rail.removeEventListener('wheel', wheel);
+  }, [activeCatId, chipParent, chips.length, q]);
 
   const catRow = (c, path, onPick) => {
     const selectedChild = path == null && activeRootId === c.id && activeCatId !== c.id;
@@ -790,20 +817,26 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             <span className="cp-sitename">{siteName}</span>
           </button>
 
-          <label className="cp-search">
+          <div className="cp-search">
             <Ico.search />
             <input
               ref={searchRef}
               value={search}
               onChange={e => setSearch(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Escape') { setSearch(''); e.currentTarget.blur(); } }}
-              placeholder="Ürün, stok kodu ya da barkod ara"
+              onKeyDown={e => {
+                if (e.key === 'Escape') { setSearch(''); e.currentTarget.blur(); }
+                if (e.key === 'Enter' && /^\d{8,}$/.test(search.trim())) { scan(search); e.currentTarget.select(); }
+              }}
+              placeholder="Ürün, kod veya barkod ara"
               enterKeyHint="search"
               aria-label="Ürün ara"
             />
             {search ? <button type="button" className="cp-search-x" onClick={() => { setSearch(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><Ico.x size={16} /></button>
               : <kbd>/</kbd>}
-          </label>
+            <button type="button" className="cp-scan" onClick={() => setSheet('scan')} title="Kamerayla barkod oku" aria-label="Kamerayla barkod oku">
+              <Ico.barcode size={21} />
+            </button>
+          </div>
 
           <div className={`cp-fxw${fxOpen ? ' is-open' : ''}`} onMouseEnter={() => setFxOpen(true)} onMouseLeave={() => setFxOpen(false)}>
             <button type="button" className="cp-fxbtn" onClick={() => setFxOpen(v => !v)} aria-expanded={fxOpen} aria-label="Döviz kurları ve fiyat güncelliği" title="Döviz kurları">
@@ -914,7 +947,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           </div>
 
           {chips.length > 0 && (
-            <div className="cp-subs" role="group" aria-label={`${chipParent.name} alt reyonları`}>
+            <div ref={subsRef} className="cp-subs" role="group" aria-label={`${chipParent.name} alt reyonları`}>
               <button type="button" className={activeCatId === chipParent.id ? 'is-on' : ''} onClick={() => pickCat(chipParent.id)}>Tümü<em>{catCount.get(chipParent.id)}</em></button>
               {chips.map(c => (
                 <button key={c.id} type="button" className={activeCatId === c.id ? 'is-on' : ''} onClick={() => pickCat(c.id)}>{c.name}<em>{catCount.get(c.id)}</em></button>
@@ -963,12 +996,12 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     })}
                   </div>
                 ) : (
-                  <CatalogGrid shelf={design === 'raf'} resetKey={filterKey} label={s.cat?.name || s.title || heading}>
+                  <div className="cp-grid">
                     {s.items.map((p, i) => {
                       const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
                       return <ProductCard key={p.id} p={p} view="grid" index={(s.offset + i) % PAGE} ozelList={list} isCustomList={isCustomList} defaultList={p.fiyatlar} cartQ={cart[p.id]} flipped={flipId === p.id} {...cardProps} />;
                     })}
-                  </CatalogGrid>
+                  </div>
                 )}
               </section>
             ))
@@ -1007,6 +1040,11 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         );
       })()}
 
+      {sheet === 'scan' && (
+        <Sheet title="Barkod oku" onClose={() => setSheet(null)}>
+          <BarcodeScanner onRead={scan} onManual={() => scan('')} />
+        </Sheet>
+      )}
       {sheet === 'cats' && (
         <Sheet title="Reyonlar" onClose={() => setSheet(null)}>
           {(close) => (
@@ -1065,7 +1103,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           siteSettings={siteSettings}
           lines={cartLines}
           sum={cartSum}
-          suggestions={suggestions}
           onQty={onQty}
           onClose={() => setShowCart(false)}
           onSent={() => setCart({})}

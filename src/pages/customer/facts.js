@@ -30,6 +30,24 @@ export function splitName(name) {
   return { base: full, size: '' };
 }
 
+// Tekli birim seçiliyken farklı paket boyları arasında tahmin yapma.
+function packCount(p, pr, selected, list) {
+  const valid = n => Number.isInteger(n) && n > 0;
+  const explicit = Number(selected?.koli_ici_adet);
+  if (valid(explicit)) return explicit;
+  if (valid(pr.carpan) && pr.carpan > 1) return pr.carpan;
+  const productCount = Number(p.koliIciAdet);
+  if (valid(productCount)) return productCount;
+  for (const rows of [list, p.fiyatlar]) {
+    const counts = new Set((rows || [])
+      .filter(row => /^koli$/i.test(fold(row.birim_adi || '').trim()))
+      .map(row => Number(row.koli_ici_adet || row.carpan))
+      .filter(n => valid(n) && n > 1));
+    if (counts.size) return counts.size === 1 ? [...counts][0] : null;
+  }
+  return null;
+}
+
 const trimNum = (n) => {
   const v = parseFloat(n);
   return Number.isFinite(v) ? String(Math.round(v * 1000) / 1000).replace('.', ',') : '';
@@ -46,15 +64,18 @@ const fmtWeight = (gr) => {
  * Yöneticinin açtığı alanlardan dolu olanlar. k: ikon anahtarı (CSS maskesi), v: kısa değer, label: tam ad.
  * Sıra, alıcının okuma sırasıdır: koli içi, stok, gramaj, kod, barkod, güncelleme.
  */
-export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode = false }) {
+export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode = false, selected, list }) {
   const out = [];
-  if (gorunum.koli_ici_adet && pr.carpan > 1) out.push({ k: 'koli', label: 'Koli içi', v: `×${trimNum(pr.carpan)}` });
-  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok', v: `${trimNum(p.stokMiktari)} stokta`, plain: trimNum(p.stokMiktari) });
+  if (gorunum.koli_ici_adet) {
+    const count = packCount(p, pr, selected, list) ?? 1;
+    if (count) out.push({ k: 'koli', label: 'Koli içi adet', v: `×${count}`, plain: `${count} adet` });
+  }
+  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok/Envanter', v: `${trimNum(p.stokMiktari)} stokta`, plain: trimNum(p.stokMiktari) });
   if (gorunum.adet_gr && gramaj > 0) {
     const grVal = (!showUnitMode && pr.carpan > 1) ? gramaj * pr.carpan : gramaj;
     out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(grVal) });
   }
-  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Stok kodu', v: String(p.stokKodu), copy: true });
+  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün Kodu', v: String(p.stokKodu), copy: true });
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
   return out;
@@ -76,7 +97,7 @@ export function kdvInfo(pr, on, baseAmount = pr.finalPrice) {
   const rate = parseFloat(pr.kdvOrani);
   if (Number.isNaN(rate)) return null;
   const r = trimNum(rate);
-  const short = pr.kdvDahil ? `KDV dahil (%${r})` : `+ %${r} KDV`;
+  const short = pr.kdvDahil ? `KDV Dahil (%${r})` : `+ %${r} KDV`;
   let other = '';
   if (rate > 0 && baseAmount > 0) {
     const n = pr.kdvDahil ? baseAmount / (1 + rate / 100) : baseAmount * (1 + rate / 100);
@@ -112,13 +133,13 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
       : `×${trimNum(pr.carpan)} · ${fmtNum(pr.finalUnitPrice)} ${pr.sembol}/birim`)
     : '';
   // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
-  const loud = pr.hasDeal && !quietDeal;
+  const loud = pr.showCrossed || (pr.hasDeal && !quietDeal);
   const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel}` : 'Size özel') : '';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, carpanInfo, loud, dealLabel, unitName,
     showUnitMode, dispFinal, dispCrossed, dispUnitLabel,
     unitKey: unitKeyOf(ozelFiyat),
-    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode }),
+    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode, selected: ozelFiyat, list }),
     kdv: kdvInfo(pr, gorunum.kdv, dispFinal),
   };
 }
