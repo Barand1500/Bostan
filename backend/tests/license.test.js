@@ -500,3 +500,28 @@ test('Activation: rejects bad key, saves valid key, returns 409 when already act
   assert.equal(dupAct.httpStatus, 409);
   assert.equal(dupAct.code, 'LICENSE_ALREADY_ACTIVE');
 });
+
+test('Mod B: extracts companyName from alternate musteri/lisans fields', async () => {
+  const cases = [
+    { veri: { musteri: { ad: 'Güzel Teknoloji' }, lisans: makeBaseLicense() }, expected: 'Güzel Teknoloji' },
+    { veri: { musteri: { firma: 'Bostan Gıda' }, lisans: makeBaseLicense() }, expected: 'Bostan Gıda' },
+    { veri: { musteri: { isim: 'Kulaksızlar' }, lisans: makeBaseLicense() }, expected: 'Kulaksızlar' },
+    { veri: { musteri: 'Düz String Firma', lisans: makeBaseLicense() }, expected: 'Düz String Firma' },
+    { veri: { musteri: {}, lisans: makeBaseLicense({ musteri_unvan: 'Örnek A.Ş.' }) }, expected: 'Örnek A.Ş.' },
+  ];
+
+  for (const c of cases) {
+    const svc = createLicenseService({
+      db: createMockDb(),
+      env: {
+        LICENSE_ENABLED: 'true',
+        LICENSE_API_KEY: 'k',
+        LICENSE_DOMAIN: 'b2b.guzelteknoloji.com',
+        LICENSE_EXPECTED_KEY: 'KEY-1234-ABCD',
+      },
+      fetchImpl: async () => mockRes(200, { basarili: true, erisim_var: true, veri: c.veri }),
+    });
+    const status = await svc.getStatus({ forceRefresh: true });
+    assert.equal(status.companyName, c.expected);
+  }
+});

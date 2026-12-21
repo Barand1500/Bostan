@@ -259,11 +259,38 @@ function parseFeatures(lisans, sablonlar = [], nowMs = Date.now()) {
   return features;
 }
 
+function pickText(...vals) {
+  for (const v of vals) {
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return null;
+}
+
 function buildMetadata(lisans, musteri, fallbackDomain) {
   return {
-    companyName: musteri?.firma_adi || musteri?.ad_soyad || musteri?.unvan || lisans?.firma_adi || lisans?.musteri_adi || null,
-    productName: lisans?.urun_adi || null,
-    packageName: lisans?.paket_adi || null,
+    companyName: pickText(
+      typeof musteri === 'string' ? musteri : null,
+      musteri?.firma_adi,
+      musteri?.firma,
+      musteri?.sirket_adi,
+      musteri?.sirket,
+      musteri?.unvan,
+      musteri?.ad_soyad,
+      musteri?.ad,
+      musteri?.isim,
+      musteri?.name,
+      musteri?.companyName,
+      lisans?.firma_adi,
+      lisans?.firma,
+      lisans?.sirket_adi,
+      lisans?.musteri_adi,
+      lisans?.musteri_unvan,
+      lisans?.unvan,
+      lisans?.ad_soyad,
+      typeof lisans?.musteri === 'string' ? lisans.musteri : null
+    ),
+    productName: pickText(lisans?.urun_adi),
+    packageName: pickText(lisans?.paket_adi),
     domain: lisans?.domain ? normalizeDomain(lisans.domain) : (fallbackDomain || null),
     startsAt: lisans?.baslangic_tarihi || null,
     expiresAt: lisans?.bitis_tarihi || null,
