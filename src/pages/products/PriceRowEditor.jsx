@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { SelectDropdown } from './cells';
 import { I } from './icons';
-import { calcPriceBreakdown, fmtMoney, isDahil, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
+import { calcPriceBreakdown, fmtMoney, fmtWeight, isDahil, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 export const blankPriceForm = (units) => ({
   birim_id: units[0]?.id || 1,
@@ -114,20 +114,27 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
         <input type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => upd('adet_gr', e.target.value)} placeholder="İsteğe bağlı" />
       </label>
 
-      {validFiyat && (
-        <div className="pr-plpreview">
-          <span>Birim: <b>{fmtMoney(fiyatNum, sembol)}</b></span>
-          {validCarpan !== 1 && (
-            <span className="is-main">Çarpanlı (×{fmtCarpan(validCarpan)}): <b>{fmtMoney(total, sembol)}</b></span>
-          )}
-          {breakdown?.hasDiscount && (
-            <span className="is-net">Net: <b>{fmtMoney(breakdown.net, sembol)}</b></span>
-          )}
-          {breakdown?.altPrice != null && (
-            <span>KDV {breakdown.altLabel}: <b>{fmtMoney(breakdown.altPrice, sembol)}</b></span>
-          )}
-        </div>
-      )}
+      {validFiyat && (() => {
+        const adetGrNum = parseFloat(String(form.adet_gr).replace(',', '.'));
+        const hasGr = Number.isFinite(adetGrNum) && adetGrNum > 0;
+        return (
+          <div className="pr-plpreview">
+            <span>Birim: <b>{fmtMoney(fiyatNum, sembol)}</b></span>
+            {validCarpan !== 1 && (
+              <span className="is-main">Çarpanlı (×{fmtCarpan(validCarpan)}): <b>{fmtMoney(total, sembol)}</b></span>
+            )}
+            {hasGr && validCarpan !== 1 && (
+              <span>Toplam gramaj: <b>{fmtWeight(adetGrNum * validCarpan)}</b> ({adetGrNum} gr × {fmtCarpan(validCarpan)})</span>
+            )}
+            {breakdown?.hasDiscount && (
+              <span className="is-net">Net: <b>{fmtMoney(breakdown.net, sembol)}</b></span>
+            )}
+            {breakdown?.altPrice != null && (
+              <span>KDV {breakdown.altLabel}: <b>{fmtMoney(breakdown.altPrice, sembol)}</b></span>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="pr-plform-act">
         <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
@@ -162,7 +169,17 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
       )}
       {f.kdv_oran != null && <span className="pr-pill">KDV %{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'dahil' : 'hariç'}</span>}
       {isk && <span className="pr-pill is-accent" title={isk.full || undefined}>İskonto {isk.text}</span>}
-      {f.adet_gr != null && parseFloat(f.adet_gr) > 0 && <span className="pr-pack">{parseFloat(f.adet_gr)} gr</span>}
+      {f.adet_gr != null && parseFloat(f.adet_gr) > 0 && (() => {
+        const gr = parseFloat(f.adet_gr);
+        const totalGr = gr * carpan;
+        return carpan !== 1 ? (
+          <span className="pr-pack" title={`${gr} gr × ${fmtCarpan(carpan)} = ${totalGr.toLocaleString('tr-TR')} gr`}>
+            {fmtWeight(totalGr)} ({gr} gr × {fmtCarpan(carpan)})
+          </span>
+        ) : (
+          <span className="pr-pack">{fmtWeight(gr)}</span>
+        );
+      })()}
       {f.barkod && <span className="pr-pack"><I.barcode size={13} /> {f.barkod}</span>}
       <span className="pr-plrow-act">
         <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => onEdit(f)}><I.pencil size={16} /></button>

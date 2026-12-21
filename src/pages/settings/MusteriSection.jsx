@@ -25,11 +25,20 @@ export default function MusteriSection() {
   const [edit, setEdit] = useState(null); // null = değişiklik yok
   const [saving, setSaving] = useState(false);
   const v = edit || base;
-  const dirty = !!edit && MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]);
+  const dirty = !!edit && (
+    MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]) ||
+    (edit.fiyat_gosterim || 'birim') !== (base.fiyat_gosterim || 'birim')
+  );
   const openCount = MUSTERI_GORUNUM_FIELDS.filter(f => v[f.key]).length;
+  const priceMode = v.fiyat_gosterim === 'koli' ? 'koli' : 'birim';
 
   const toggle = (key) => setEdit(prev => ({ ...(prev || base), [key]: !(prev || base)[key] }));
-  const allOn = () => { const all = {}; MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; }); setEdit(all); };
+  const setPriceMode = (mode) => setEdit(prev => ({ ...(prev || base), fiyat_gosterim: mode }));
+  const allOn = () => {
+    const all = { fiyat_gosterim: v.fiyat_gosterim || 'birim' };
+    MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; });
+    setEdit(all);
+  };
   const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM });
 
   const save = async () => {
@@ -50,7 +59,35 @@ export default function MusteriSection() {
     <>
       <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Ürün kartlarında müşterinin hangi bilgileri göreceğini seçin." />
       <div className="st-split">
-        <Card title="Gösterilecek bilgiler" sub="İsim, fiyat, birim ve görsel her zaman görünür."
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <Card title="Fiyat gösterim şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
+            <div className="st-seg" role="radiogroup" aria-label="Fiyat gösterim şekli" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={priceMode === 'birim'}
+                className={priceMode === 'birim' ? 'st-btn is-sm' : 'st-btn is-ghost is-sm'}
+                style={{ height: 'auto', padding: '12px 14px', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 3 }}
+                onClick={() => setPriceMode('birim')}
+              >
+                <b>Adet (Birim) fiyatı</b>
+                <small style={{ opacity: 0.78, fontWeight: 500, fontSize: 12 }}>Kartta tekli fiyat (ör. 7,60 ₺ / adet) görünür; sepette koli tutarı (152,00 ₺) hesaplanır.</small>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={priceMode === 'koli'}
+                className={priceMode === 'koli' ? 'st-btn is-sm' : 'st-btn is-ghost is-sm'}
+                style={{ height: 'auto', padding: '12px 14px', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 3 }}
+                onClick={() => setPriceMode('koli')}
+              >
+                <b>Koli (Çarpanlı) fiyatı</b>
+                <small style={{ opacity: 0.78, fontWeight: 500, fontSize: 12 }}>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
+              </button>
+            </div>
+          </Card>
+
+          <Card title="Gösterilecek bilgiler" sub="İsim, fiyat, birim ve görsel her zaman görünür."
           right={(
             <div className="st-tools">
               <button type="button" className="st-btn is-soft is-sm" onClick={allOn}><I.check size={16} />Tümünü aç</button>
@@ -71,6 +108,7 @@ export default function MusteriSection() {
             })}
           </ul>
         </Card>
+        </div>
 
         <aside className="st-pvcol" aria-label="Önizleme">
           <span className="st-bp-cap">Müşteri ürün kartı · {openCount} bilgi açık</span>
@@ -83,7 +121,17 @@ export default function MusteriSection() {
                   <div>{ALAN[f.key]?.preview()}</div>
                 </div>
               ))}
-              <div className="st-pv-price"><b>125,00 ₺</b><span>/ birim</span></div>
+              {priceMode === 'koli' ? (
+                <div className="st-pv-price" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                  <div><b>152,00 ₺</b> <span>/ koli</span></div>
+                  <small style={{ fontSize: 11.5, opacity: 0.7 }}>×20 · 7,60 ₺ / birim</small>
+                </div>
+              ) : (
+                <div className="st-pv-price" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                  <div><b>7,60 ₺</b> <span>/ adet</span></div>
+                  <small style={{ fontSize: 11.5, opacity: 0.7 }}>Koli (×20) · 152,00 ₺</small>
+                </div>
+              )}
             </div>
             <span className="st-pv-add"><I.plus size={18} /></span>
           </div>

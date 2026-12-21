@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { kartAyarlari } from '../utils/kart';
+import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import { computePricing, fmtNum, resolveIskontoOrder, swatch } from './customer/pricing';
 import { fold } from './settings/helpers';
 import { I as SI } from './settings/icons';
@@ -24,6 +25,8 @@ function Thumb({ p, fallback }) {
 export default function CardPage() {
   const { products, categories, markalar, siteSettings } = useData();
   const k = kartAyarlari(siteSettings);
+  const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
+  const showUnitMode = gorunum.fiyat_gosterim !== 'koli';
   const ad = siteSettings?.site_adi || 'Firma';
   const logo = siteSettings?.logo;
   const [q, setQ] = useState('');
@@ -142,18 +145,24 @@ export default function CardPage() {
                 <div className="kp-main">
                   <b>{p.name}</b>
                   <span className="kp-meta">
-                    {[p.markaAd, pr.unit].filter(Boolean).join(' · ')}
+                    {[p.markaAd, showUnitMode && pr.carpan > 1 ? `Adet (${pr.unit} ×${parseFloat(pr.carpan)})` : pr.unit].filter(Boolean).join(' · ')}
                     {!p.inStock && <em className="kp-out">Stokta yok</em>}
                   </span>
                 </div>
-                {k.fiyatGoster && (
-                  <div className="kp-price">
-                    {pr.showCrossed && <s>{fmtNum(pr.crossed)} {pr.sembol}</s>}
-                    <strong>{fmtNum(pr.finalPrice)} <i>{pr.sembol}</i></strong>
-                    {!pr.isTRY && <span className="kp-tl">≈ {fmtNum(pr.finalPrice * pr.kur)} ₺</span>}
-                    {pr.kdvOrani != null && pr.kdvDahil != null && <span className="kp-kdv">{kdvText(pr.kdvOrani, pr.kdvDahil)}</span>}
-                  </div>
-                )}
+                {k.fiyatGoster && (() => {
+                  const uMode = showUnitMode && pr.carpan > 1;
+                  const fVal = uMode ? pr.finalUnitPrice : pr.finalPrice;
+                  const cVal = uMode ? pr.crossedUnitPrice : pr.crossed;
+                  return (
+                    <div className="kp-price">
+                      {pr.showCrossed && <s>{fmtNum(cVal)} {pr.sembol}</s>}
+                      <strong>{fmtNum(fVal)} <i>{pr.sembol}</i></strong>
+                      {uMode && <span className="kp-tl">{pr.unit} (×{parseFloat(pr.carpan)}) · {fmtNum(pr.finalPrice)} {pr.sembol}</span>}
+                      {!pr.isTRY && <span className="kp-tl">≈ {fmtNum(fVal * pr.kur)} ₺</span>}
+                      {pr.kdvOrani != null && pr.kdvDahil != null && <span className="kp-kdv">{kdvText(pr.kdvOrani, pr.kdvDahil)}</span>}
+                    </div>
+                  );
+                })()}
               </li>
             ))}
           </ul>

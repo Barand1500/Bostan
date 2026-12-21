@@ -70,9 +70,10 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const hasImg = !!p.image && !/^\s*$/.test(p.image);
   const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
-  const totalPrice = (parseFloat(p.price) || 0) * carpan;
+  const isKoliMulti = carpan > 1 && String(p.unit || '').trim().toLocaleLowerCase('tr-TR') === 'koli';
   const extraUnitsCount = Math.max(0, (p.fiyatlar?.length || 1) - 1);
-  const pb = calcPriceBreakdown(totalPrice, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
+  // Ana satırda her zaman birim (adet) fiyatı ve iskontolu/KDV kırılımı gösterilir
+  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
@@ -112,14 +113,13 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
           clearable={false}
           className="pr-c-price"
           title="Birim fiyatı düzenle"
-          display={<><b>{Number(totalPrice).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>}
+          display={<><b>{Number(p.price).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>}
           onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }}
         />
-        {(carpan !== 1 || pb.hasDiscount || pb.altPrice != null) && (
+        {(pb.hasDiscount || pb.altPrice != null) && (
           <div className="pr-price-sub">
-            {carpan !== 1 && <span title="Birim fiyat × Çarpan">Birim {fmtMoney(p.price, p.pbSembol)} × {carpan}</span>}
-            {pb.hasDiscount && <span className="is-net" title="İskontolu net fiyat">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
-            {pb.altPrice != null && <span title={pb.altLabel === 'Hariç' ? 'KDV hariç fiyat' : 'KDV dahil fiyat'}>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
+            {pb.hasDiscount && <span className="is-net" title="İskontolu birim net fiyat">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
+            {pb.altPrice != null && <span title={pb.altLabel === 'Hariç' ? 'KDV hariç birim fiyat' : 'KDV dahil birim fiyat'}>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
           </div>
         )}
       </td>
@@ -147,14 +147,14 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
       </td>
 
       <td>
-        <PopCell r={r} c={COLS.birim} title="Birim" width={200} display={<span className="pr-pill is-unit">{p.unit || '—'}</span>}>
+        <PopCell r={r} c={COLS.birim} title="Birim" width={200} display={<span className="pr-pill is-unit">{isKoliMulti ? 'Adet' : (p.unit || '—')}</span>}>
           {({ close }) => (
             <OptionList options={units.map((u) => ({ value: u.id, label: u.name }))} value={p.birimId} onPick={(v) => { up({ birim_id: v }); close(); }} />
           )}
         </PopCell>
-        {extraUnitsCount > 0 && (
-          <button type="button" className="pr-unitmore" onClick={() => setExpanded((e) => !e)} title="Diğer birim ve fiyatları göster">
-            +{extraUnitsCount} birim
+        {(isKoliMulti || extraUnitsCount > 0) && (
+          <button type="button" className="pr-unitmore" onClick={() => setExpanded((e) => !e)} title="Çarpılmış koli / birim detaylarını aç">
+            {isKoliMulti ? `Koli ×${carpan}${extraUnitsCount > 0 ? ` +${extraUnitsCount}` : ''}` : `+${extraUnitsCount} birim`}
           </button>
         )}
       </td>

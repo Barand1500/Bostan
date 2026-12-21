@@ -62,7 +62,7 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
 function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultList = null, discount, categories, markalar, order, siteSettings, gorunum, cartQ, onQty, quietDeal, hitQ, flipped, onDetail, onZoom }) {
   const [unitIdx, setUnitIdx] = useState(0);
   const d = describeProduct({ p, ozelList, unitIdx, isCustomList, defaultList, discount, categories, markalar, order, gorunum, quietDeal });
-  const { list, multi, pr, barkod, tl, carpanInfo, loud, dealLabel, unitName, unitKey, facts, kdv } = d;
+  const { list, multi, pr, barkod, tl, carpanInfo, loud, dealLabel, unitName, dispFinal, dispCrossed, dispUnitLabel, unitKey, facts, kdv } = d;
 
   const [imgGone, setImgGone] = useState(false);
   const dv = defaultVisual(siteSettings);
@@ -99,8 +99,8 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
     </div>
   ) : null;
 
-  // Birim fiyatın yanında: "24,50 ₺ / kg"
-  const per = <span className="cp-per">/ {unitName.toLocaleLowerCase('tr-TR')}</span>;
+  // Birim fiyatın yanında: "7,60 ₺ / adet" (birim mod) veya "152,00 ₺ / koli" (koli mod)
+  const per = <span className="cp-per">/ {dispUnitLabel}</span>;
   // Sepet: seçili birimin miktarı
   const qty = cartQ?.[unitKey] || 0;
   const setQ = (n, el) => onQty(p.id, unitKey, n, el);
@@ -109,7 +109,6 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
 
   /* ---------- Liste satırı: hız görünümü, 3B yok; kimlik solda, para sağda ---------- */
   if (view === 'list') {
-    // Kod, barkod ve stok sabit yuvalarda durur: değerler alt alta sütun gibi hizalanır
     const slotKeys = LIST_SLOTS.filter(s => gorunum[s.on]).map(s => s.k);
     const byKey = new Map(facts.map(f => [f.k, f]));
     const rowFacts = [
@@ -132,8 +131,8 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
         </div>
         <div className="cp-row-price">
           <span className="cp-price-line">
-            {pr.showCrossed && <Price className="cp-crossed" n={pr.crossed} sym={pr.sembol} />}
-            <Price key={pr.finalPrice} className={`cp-final${loud ? ' is-deal' : ''}`} n={pr.finalPrice} sym={pr.sembol} />
+            {pr.showCrossed && <Price className="cp-crossed" n={dispCrossed} sym={pr.sembol} />}
+            <Price key={dispFinal} className={`cp-final${loud ? ' is-deal' : ''}`} n={dispFinal} sym={pr.sembol} />
             {per}
           </span>
           {(carpanInfo || dealLabel || tl != null) && (
@@ -146,20 +145,16 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
     );
   }
 
-  /* ---------- Vitrin karosu ----------
-     Kutu yok: görsel tam kare bir karoda durur, bilgiler doğrudan sayfanın üstünde.
-     Görseli olmayan üründe boş kare yerine kompakt bir "etiket": ad üstte, fiyat altta, hepsi karonun içinde;
-     arkasında yöneticinin seçtiği varsayılan görsel (paket / elma) soluk bir çizim olarak durur. */
+  /* ---------- Vitrin karosu ---------- */
   const priceLine = (
     <div className="cp-price-line">
-      <Price key={pr.finalPrice} className={`cp-final${loud ? ' is-deal' : ''}`} n={pr.finalPrice} sym={pr.sembol} />
+      <Price key={dispFinal} className={`cp-final${loud ? ' is-deal' : ''}`} n={dispFinal} sym={pr.sembol} />
       {per}
-      {pr.showCrossed && <Price className="cp-crossed" n={pr.crossed} sym={pr.sembol} />}
+      {pr.showCrossed && <Price className="cp-crossed" n={dispCrossed} sym={pr.sembol} />}
     </div>
   );
   const fine = [carpanInfo, tl != null ? `≈ ${fmtNum(tl)} ₺` : '', kdv ? kdv.short : ''].filter(Boolean).join(' · ');
   const cartBtn = <div className="cp-tile-cart"><QtyControl qty={qty} unit={unitName} onChange={setQ} /></div>;
-  // Ön yüzde tek satır: sığan kalemler bütün görünür, sığmayan hiç görünmez. Kod ya da barkodla arandıysa o kalem öne geçer.
   const hit = hitQ ? facts.find(f => f.copy && f.v.toLocaleLowerCase('tr-TR').includes(hitQ)) : null;
   const front = hit ? [hit, ...facts.filter(f => f !== hit)] : facts;
 

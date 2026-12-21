@@ -67,6 +67,23 @@ test('Bilesik iskonto "20+10" (%28) fiyatlar satirinda dogru uygulanir (160 -> 1
   assert.equal(pr.showCrossed, true);
 });
 
+test('Ayran iskontolu (%5): birim 7.60 (ustu cizili 8.00), sepette 1 koli = 152.00 TL', async () => {
+  const { computePricing, buildLines, summarize } = await loadModules();
+  const koliRow = { id: 50, birim_id: 2, birim_adi: 'Koli', carpan: 20, fiyat: 8, iskonto_tipi: 'oran', iskonto_orani: '5', para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  const p = { id: 5, name: 'Y.O AYRAN 170 CC.', inStock: true, price: 8, carpan: 20, unit: 'Koli', fiyatlar: [koliRow], categoryIds: [], pbSembol: '₺', pbKisaAd: 'TRY', pbKur: 1 };
+
+  const pr = computePricing({ p, ozelFiyat: koliRow, isCustomList: false, defaultList: p.fiyatlar, discount: 0, categories: [], markalar: [] });
+  assert.ok(Math.abs(pr.finalUnitPrice - 7.6) < 0.001);
+  assert.ok(Math.abs(pr.crossedUnitPrice - 8) < 0.001);
+  assert.ok(Math.abs(pr.finalPrice - 152) < 0.001);
+  assert.equal(pr.showCrossed, true);
+
+  const lines = buildLines({ cart: { 5: { 50: 1 } }, productById: new Map([[5, p]]), ozelFiyatlar: {}, hasFiyatTanimi: false, discount: 0, categories: [], markalar: [] });
+  assert.equal(lines.length, 1);
+  assert.ok(Math.abs(lines[0].total - 152) < 0.001);
+  assert.ok(Math.abs(summarize(lines).total - 152) < 0.001);
+});
+
 test('Ozel liste (BAYI) ayni birim+carpandaki Varsayilan fiyatla karsilastirilir', async () => {
   const { computePricing, sortPriceTL } = await loadModules();
   const defKoli = { id: 40, birim_id: 2, birim_adi: 'Koli', carpan: 20, fiyat: 8, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };

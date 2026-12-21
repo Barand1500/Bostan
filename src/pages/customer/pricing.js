@@ -153,6 +153,7 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
   return {
     sembol, kisaAd, kur, isTRY, unit, kdvOrani, kdvDahil,
     carpan, unitPrice, finalUnitPrice: carpan > 0 ? finalPrice / carpan : finalPrice,
+    crossedUnitPrice: carpan > 0 ? crossed / carpan : crossed,
     finalPrice, crossed, showCrossed: (isCustomList || effDiscount > 0) && crossed > finalPrice + 0.0049,
     isOzel: isCustomList, hasDeal: isCustomList || effDiscount > 0, badge, badgeLabel,
   };

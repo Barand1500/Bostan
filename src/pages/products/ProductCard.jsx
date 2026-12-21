@@ -10,9 +10,10 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const meta = [p.stokKodu, p.markaAd].filter(Boolean);
   const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
+  const isKoliMulti = carpan > 1 && String(p.unit || '').trim().toLocaleLowerCase('tr-TR') === 'koli';
   const totalPrice = (parseFloat(p.price) || 0) * carpan;
   const extraUnits = Math.max(0, (p.fiyatlar?.length || 1) - 1);
-  const pb = calcPriceBreakdown(totalPrice, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
+  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   return (
     <div className={`pr-card-row${p.inStock ? '' : ' is-out'}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
@@ -20,10 +21,10 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
       <div className="pr-m-main">
         <button type="button" className="pr-m-name" onClick={() => onOpen(p)}>{p.name}</button>
         {meta.length > 0 && <div className="pr-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>}
-        <div className="pr-m-price"><b>{fmtMoney(totalPrice, p.pbSembol)}</b><span>/ {p.unit || '—'}</span></div>
+        <div className="pr-m-price"><b>{fmtMoney(p.price, p.pbSembol)}</b><span>/ {isKoliMulti ? 'Adet' : (p.unit || '—')}</span></div>
         {(carpan !== 1 || pb.hasDiscount || pb.altPrice != null) && (
           <div className="pr-m-subprice">
-            {carpan !== 1 && <span>Birim {fmtMoney(p.price, p.pbSembol)} × {carpan}</span>}
+            {carpan !== 1 && <span>{p.unit || 'Koli'} ×{carpan} = {fmtMoney(totalPrice, p.pbSembol)}</span>}
             {pb.hasDiscount && <span className="is-net">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
             {pb.altPrice != null && <span>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
           </div>

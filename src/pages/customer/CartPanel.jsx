@@ -193,7 +193,11 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
               <div className="cp-line-img"><Thumb p={l.p} dv={dv} /></div>
               <div className="cp-line-main">
                 <b>{l.p.name}</b>
-                <span className="cp-line-unit">{fmtNum(l.price)} {l.pr.sembol} / {l.unit.toLocaleLowerCase('tr-TR')}{l.saving > 0 && <em> · size özel</em>}</span>
+                <span className="cp-line-unit">
+                  {fmtNum(l.price)} {l.pr.sembol} / {l.unit.toLocaleLowerCase('tr-TR')}
+                  {l.pr.carpan > 1 && ` (×${parseFloat(l.pr.carpan)} · ${fmtNum(l.pr.finalUnitPrice)} ${l.pr.sembol}/birim)`}
+                  {l.saving > 0 && <em> · size özel</em>}
+                </span>
                 <QtyControl qty={l.qty} unit={l.unit} onChange={(n, el) => onQty(l.pid, l.unitKey, n, el)} compact />
               </div>
               <div className="cp-line-total">

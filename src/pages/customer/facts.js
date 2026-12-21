@@ -35,15 +35,25 @@ const trimNum = (n) => {
   return Number.isFinite(v) ? String(Math.round(v * 1000) / 1000).replace('.', ',') : '';
 };
 
+const fmtWeight = (gr) => {
+  const n = Number(gr);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n >= 1000) return `${(n / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg`;
+  return `${trimNum(n)} gr`;
+};
+
 /**
  * Yöneticinin açtığı alanlardan dolu olanlar. k: ikon anahtarı (CSS maskesi), v: kısa değer, label: tam ad.
  * Sıra, alıcının okuma sırasıdır: koli içi, stok, gramaj, kod, barkod, güncelleme.
  */
-export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated }) {
+export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode = false }) {
   const out = [];
   if (gorunum.koli_ici_adet && pr.carpan > 1) out.push({ k: 'koli', label: 'Koli içi', v: `×${trimNum(pr.carpan)}` });
   if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok', v: `${trimNum(p.stokMiktari)} stokta`, plain: trimNum(p.stokMiktari) });
-  if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: `${trimNum(gramaj)} gr` });
+  if (gorunum.adet_gr && gramaj > 0) {
+    const grVal = (!showUnitMode && pr.carpan > 1) ? gramaj * pr.carpan : gramaj;
+    out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(grVal) });
+  }
   if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Stok kodu', v: String(p.stokKodu), copy: true });
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
@@ -61,15 +71,15 @@ export const LIST_SLOTS = [
  * KDV: fiyatın hemen altında kısa hali; karşı tutar (hariç / dahil) yalnızca listede ve künyede.
  * dahil → "KDV dahil (%1)" · hariç → "+ %20 KDV"
  */
-export function kdvInfo(pr, on) {
+export function kdvInfo(pr, on, baseAmount = pr.finalPrice) {
   if (!on || pr.kdvOrani == null || pr.kdvDahil == null) return null;
   const rate = parseFloat(pr.kdvOrani);
   if (Number.isNaN(rate)) return null;
   const r = trimNum(rate);
   const short = pr.kdvDahil ? `KDV dahil (%${r})` : `+ %${r} KDV`;
   let other = '';
-  if (rate > 0 && pr.finalPrice > 0) {
-    const n = pr.kdvDahil ? pr.finalPrice / (1 + rate / 100) : pr.finalPrice * (1 + rate / 100);
+  if (rate > 0 && baseAmount > 0) {
+    const n = pr.kdvDahil ? baseAmount / (1 + rate / 100) : baseAmount * (1 + rate / 100);
     other = `${pr.kdvDahil ? 'hariç' : 'dahil'} ${fmtNum(n)} ${pr.sembol || '₺'}`;
   }
   return { short, other, rate: r, dahil: !!pr.kdvDahil };
@@ -88,17 +98,28 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const barkod = ozelFiyat?.barkod || p.barkod;
   const gramaj = ozelFiyat?.adet_gr != null ? parseFloat(ozelFiyat.adet_gr) : p.adetGr;
   const updated = timeAgo(p.lastPriceChange);
-  const tl = pr.isTRY ? null : Math.round(pr.finalPrice * pr.kur * 100) / 100;
-  const carpanInfo = pr.carpan > 1 ? `×${parseFloat(pr.carpan)} · ${fmtNum(pr.finalUnitPrice)} ${pr.sembol}/birim` : '';
+  const unitName = (multi ? (ozelFiyat?.birim_adi || pr.unit) : pr.unit) || 'Kg';
+  const showUnitMode = gorunum?.fiyat_gosterim !== 'koli' && pr.carpan > 1;
+  const dispFinal = showUnitMode ? pr.finalUnitPrice : pr.finalPrice;
+  const dispCrossed = showUnitMode ? pr.crossedUnitPrice : pr.crossed;
+  const dispUnitLabel = showUnitMode
+    ? (String(unitName || '').trim().toLocaleLowerCase('tr-TR') === 'koli' ? 'adet' : 'birim')
+    : unitName.toLocaleLowerCase('tr-TR');
+  const tl = pr.isTRY ? null : Math.round(dispFinal * pr.kur * 100) / 100;
+  const carpanInfo = pr.carpan > 1
+    ? (showUnitMode
+      ? `${unitName} (×${trimNum(pr.carpan)}) · ${fmtNum(pr.finalPrice)} ${pr.sembol}`
+      : `×${trimNum(pr.carpan)} · ${fmtNum(pr.finalUnitPrice)} ${pr.sembol}/birim`)
+    : '';
   // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
   const loud = pr.hasDeal && !quietDeal;
   const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel}` : 'Size özel') : '';
-  const unitName = (multi ? (ozelFiyat?.birim_adi || pr.unit) : pr.unit) || 'Kg';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, carpanInfo, loud, dealLabel, unitName,
+    showUnitMode, dispFinal, dispCrossed, dispUnitLabel,
     unitKey: unitKeyOf(ozelFiyat),
-    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated }),
-    kdv: kdvInfo(pr, gorunum.kdv),
+    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode }),
+    kdv: kdvInfo(pr, gorunum.kdv, dispFinal),
   };
 }
 

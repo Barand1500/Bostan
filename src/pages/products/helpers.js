@@ -8,6 +8,13 @@ export const lower = (s) => String(s ?? '').toLocaleLowerCase('tr-TR');
 export const fmtMoney = (n, sembol) =>
   Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (sembol || '₺');
 
+export const fmtWeight = (gr) => {
+  const n = Number(gr);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n >= 1000) return `${(n / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg`;
+  return `${n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr`;
+};
+
 // kdv_dahil alanı sunucudan 1/0, yerelde true/false gelebilir
 export const isDahil = (v) => v === 1 || v === true || v === '1';
 
