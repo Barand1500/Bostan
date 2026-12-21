@@ -27,6 +27,54 @@ function Money({ n, sym = '₺', className }) {
  * Sepet: kazanç kartı + satırlar + size özel öneriler + not → "Siparişi yolla"
  * → kanal seçimi (WhatsApp / e-posta, yöneticinin ayarladıkları) → "Sipariş yolda" damgası.
  */
+function SuggestionStrip({ children }) {
+  const rail = useRef(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+
+  function move(direction) {
+    const row = rail.current;
+    const step = row.children[1].offsetLeft - row.children[0].offsetLeft;
+    row.scrollBy({ left: direction * step });
+  }
+
+  useEffect(() => {
+    const row = rail.current;
+    const update = () => setEdges({
+      start: row.scrollLeft <= 1,
+      end: row.scrollLeft + row.clientWidth >= row.scrollWidth - 1,
+    });
+    const wheel = e => {
+      if (e.ctrlKey || e.shiftKey || e.deltaX || !e.deltaY || !e.cancelable) return;
+      const remaining = row.scrollWidth - row.clientWidth - row.scrollLeft;
+      if (e.deltaY > 0 ? remaining <= 1 : row.scrollLeft <= 1) return;
+      e.preventDefault();
+      move(Math.sign(e.deltaY));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    row.addEventListener('scroll', update);
+    row.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener('scroll', update);
+      row.removeEventListener('wheel', wheel);
+    };
+  }, [children.length]);
+
+  return (
+    <section className="cp-sugg">
+      <div className="cp-sugg-head">
+        <h3>Bunlar da size özel fiyatlı</h3>
+        {!(edges.start && edges.end) && <>
+          <button type="button" disabled={edges.start} onClick={() => move(-1)} aria-label="Önceki öneri"><Ico.chev size={16} /></button>
+          <button type="button" disabled={edges.end} onClick={() => move(1)} aria-label="Sonraki öneri"><Ico.chev size={16} /></button>
+        </>}
+      </div>
+      <div className="cp-sugg-row" ref={rail}>{children}</div>
+    </section>
+  );
+}
+
 export default function CartPanel({ customer, siteName, siteSettings, lines, sum, suggestions, onQty, onClose, onSent, onBrowse, notify }) {
   const dv = defaultVisual(siteSettings);
   const [closing, setClosing] = useState(false);
@@ -100,9 +148,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
 
   /* ---------- Öneri şeridi ---------- */
   const strip = suggestions.length > 0 && (
-    <section className="cp-sugg">
-      <h3><span className="cp-hand">bunlar da</span> size özel fiyatlı</h3>
-      <div className="cp-sugg-row">
+    <SuggestionStrip>
         {suggestions.map(s => (
           <div key={s.p.id} className="cp-sugg-card">
             <div className="cp-sugg-img"><Thumb p={s.p} dv={dv} />{s.pr.badgeLabel && <em>{s.pr.badgeLabel}</em>}</div>
@@ -111,8 +157,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
             <button type="button" onClick={(e) => onQty(s.p.id, s.unitKey, 1, e.currentTarget)} aria-label={`${s.p.name} sepete ekle`}><Ico.plus size={16} stroke={2.4} /></button>
           </div>
         ))}
-      </div>
-    </section>
+    </SuggestionStrip>
   );
 
   let body;

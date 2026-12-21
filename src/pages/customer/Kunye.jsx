@@ -1,6 +1,9 @@
 import { Ico } from './icons';
 import { ean13Bars } from '../../utils/ean13';
 
+// Ayarlar → Müşteri ekranı. Ön yüzdeki kısa bilgi sırası bağımsızdır.
+const ORDER = ['kod', 'barkod', 'koli', 'gr', 'aciklama', 'stok', 'kdv', 'kdv2', 'tarih'];
+
 const ICON = { koli: Ico.box, stok: Ico.layers, gr: Ico.scale, kod: Ico.hash, barkod: Ico.barcode, tarih: Ico.clock, kdv: Ico.percent, kdv2: Ico.percent };
 
 /*
@@ -28,17 +31,18 @@ export default function Kunye({ facts, kdv, aciklama, barkod, onZoom }) {
     rows.push({ k: 'kdv', label: 'KDV', v: `%${kdv.rate} · ${kdv.dahil ? 'fiyata dahil' : 'fiyata eklenir'}` });
     if (kdv.other) rows.push({ k: 'kdv2', label: kdv.dahil ? 'KDV hariç' : 'KDV dahil', v: kdv.other.replace(/^(hariç|dahil) /, '') });
   }
+  if (aciklama) rows.push({ k: 'aciklama', label: 'Ürün açıklaması', v: aciklama });
+  rows.sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
   const hasBars = !!barkod && !!ean13Bars(barkod);
 
   return (
     <div className="cp-kunye">
-      {aciklama && <p className="cp-kunye-note">{aciklama}</p>}
       {rows.length > 0 && (
         <dl>
           {rows.map(r => {
             const Ic = ICON[r.k] || Ico.tag;
             return (
-              <div key={r.k} data-k={r.k}>
+              <div key={r.k} data-k={r.k} className={r.k === 'aciklama' ? 'cp-kunye-note' : undefined}>
                 <dt><Ic size={15} stroke={1.9} />{r.label}</dt>
                 <dd>
                   {r.copy

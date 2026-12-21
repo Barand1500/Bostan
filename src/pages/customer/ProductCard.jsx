@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { fmtNum } from './pricing';
 import { LIST_SLOTS, defaultVisual, describeProduct, splitName } from './facts';
 import QtyControl from './QtyControl';
@@ -69,14 +69,20 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
   const hasImg = !imgGone && (!!p.image || !!dv.url);
   const Glyph = dv.kind === 'elma' ? Ico.apple : Ico.box;
 
-  // Arka yüz: kart iki aşamada döner (ön yüz 90°'ye kadar kapanır, arka yüz −90°'den açılır)
-  const [face, setFace] = useState({ back: false, n: 0 });
-  useEffect(() => {
-    if (!!flipped === face.back) return undefined;
-    const t = setTimeout(() => setFace(f => ({ back: !!flipped, n: f.n + 1 })), reduced() ? 0 : 200);
-    return () => clearTimeout(t);
-  }, [flipped, face.back]);
-  const turning = !!flipped !== face.back;
+  const cardRef = useRef(null);
+  const back = !!flipped;
+  const previousBack = useRef(back);
+  useLayoutEffect(() => {
+    if (previousBack.current === back) return;
+    previousBack.current = back;
+    const card = cardRef.current;
+    if (!card?.animate || reduced()) return;
+    const motion = card.animate([
+      { transform: 'perspective(1100px) rotateY(' + (back ? -16 : 16) + 'deg) scale(.98)', opacity: .72 },
+      { transform: 'perspective(1100px) rotateY(0deg) scale(1)', opacity: 1 },
+    ], { duration: 250, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    return () => motion.cancel();
+  }, [back]);
 
   const unitCounts = multi ? list.reduce((m, f) => {
     const k = String(f.birim_adi || p.unit || '').trim().toLocaleLowerCase('tr-TR');
@@ -165,8 +171,9 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
 
   return (
     <article
+      ref={cardRef}
       id={`cp-p-${p.id}`}
-      className={`cp-card${hasImg ? '' : ' is-type'}${loud ? ' has-deal' : ''}${inCartAny ? ' in-cart' : ''}${turning ? ' is-turning' : ''}${face.back ? ' is-back' : ''}${face.n > 0 ? ' was-turned' : ''}`}
+      className={`cp-card${hasImg ? '' : ' is-type'}${loud ? ' has-deal' : ''}${inCartAny ? ' in-cart' : ''}${back ? ' is-back' : ''}`}
       style={{ '--i': Math.min(index, 14) }}
     >
       <div className="cp-tile" style={{ cursor: 'pointer' }} onClick={onTileClick}>
@@ -176,7 +183,7 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
           <span className="cp-tile-glyph" aria-hidden="true"><Glyph size={96} stroke={1.35} /></span>
         )}
         {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
-        <button type="button" className="cp-tile-more" onClick={openDetail} aria-label={`${p.name}: künyeyi göster`} title="Künyeyi göster" tabIndex={face.back ? -1 : 0}>
+        <button type="button" className="cp-tile-more" onClick={openDetail} aria-label={`${p.name}: künyeyi göster`} title="Künyeyi göster" tabIndex={back ? -1 : 0}>
           <Ico.info size={16} stroke={2.3} />
         </button>
         {cartBtn}
@@ -190,7 +197,7 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
         <Facts items={front} className="cp-facts-one" />
       </div>
 
-      {face.back && (
+      {back && (
         <div className="cp-back" role="group" aria-label={`${p.name} künyesi`}>
           <header className="cp-back-head">
             <Name name={p.name} />
