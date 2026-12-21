@@ -10,6 +10,7 @@ import { Ico } from './customer/icons';
 import { computePricing, fmtNum, parseDiscount, resolveIskontoOrder, sortPriceTL, timeAgo } from './customer/pricing';
 import '../styles/CustomerPortal.css';
 import '../styles/CustomerPortalVitrin.css';
+import '../styles/CustomerPortalCart.css';
 
 /*
  * MÜŞTERİ PORTALI — "Temiz ve Ferah" dili
