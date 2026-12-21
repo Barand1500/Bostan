@@ -72,7 +72,10 @@ export default function FiyatSection() {
         notify({ ok: true, text: 'Fiyat tanımı eklendi.' });
         setAdd({ ad: '', bas: '', bit: '' }); setAddTried(false);
         focusAdd();
-      } else notify({ ok: false, text: 'Eklenemedi.' });
+      } else {
+        const errData = await r.json().catch(() => ({}));
+        notify({ ok: false, text: errData.error || 'Eklenemedi.' });
+      }
     } catch { notify({ ok: false, text: 'Kaydedilemedi.' }); }
     setAddBusy(false);
   };
@@ -87,7 +90,10 @@ export default function FiyatSection() {
     try {
       const r = await fetch(`/api/fiyat-tanimlari/${d.id}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) });
       if (r.ok) { setList(prev => prev.map(x => (x.id === d.id ? { ...x, ...body } : x))); notify({ ok: true, text: 'Fiyat tanımı güncellendi.' }); setEdit(null); }
-      else notify({ ok: false, text: 'Güncellenemedi.' });
+      else {
+        const errData = await r.json().catch(() => ({}));
+        notify({ ok: false, text: errData.error || 'Güncellenemedi.' });
+      }
     } catch { notify({ ok: false, text: 'Kaydedilemedi.' }); }
     setEditBusy(false);
   };

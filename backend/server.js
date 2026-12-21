@@ -751,17 +751,6 @@ db.query('ALTER TABLE fiyatlar MODIFY COLUMN fiyat_adi VARCHAR(100) NULL DEFAULT
   if (err) console.warn('Migration (fiyatlar.fiyat_adi NULL):', err.message);
 });
 
-// Startup migration: fiyat_tanimlari tablosu
-db.query(`CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  ad VARCHAR(100) NOT NULL,
-  baslangic_tarihi DATE NULL,
-  bitis_tarihi DATE NULL,
-  olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-)`, (err) => {
-  if (err) console.warn('fiyat_tanimlari migration (startup):', err.message);
-});
-
 // Startup migration: kdv_oranlari.dahil NULL yap
 db.query('ALTER TABLE kdv_oranlari MODIFY COLUMN dahil TINYINT(1) NULL DEFAULT NULL', (err) => {
   if (err) console.warn('Migration uyarisi (kdv_oranlari.dahil NULL):', err.message);
@@ -779,44 +768,77 @@ db.query(`CREATE TABLE IF NOT EXISTS kdv_oranlari (
   else console.log('✅ Migration: kdv_oranlari tablosu hazir');
 });
 
-// Startup migration: fiyat_tanimlari tablosu ve backfill
-db.query(`CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  ad VARCHAR(100) NOT NULL,
-  baslangic_tarihi DATE NULL,
-  bitis_tarihi DATE NULL,
-  olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-)`, (err) => {
-  if (err) console.warn('fiyat_tanimlari tablo olusturma hatasi:', err.message);
-  else {
+// Startup migration: fiyat_tanimlari tablosu, mükerrer temizliği ve idempotent backfill
+(async () => {
+  const pdb = db.promise();
+  try {
+    await pdb.query(`CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      ad VARCHAR(100) NOT NULL,
+      baslangic_tarihi DATE NULL,
+      bitis_tarihi DATE NULL,
+      olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
     console.log('✅ Migration: fiyat_tanimlari tablosu hazir');
-    db.query('INSERT IGNORE INTO fiyat_tanimlari (ad) SELECT DISTINCT fiyat_adi FROM fiyatlar WHERE fiyat_adi IS NOT NULL AND fiyat_adi != ""', (err2) => {
-      if (err2) console.warn('Backfill (fiyat_tanimlari insert):', err2.message);
-      else {
-        db.query('UPDATE fiyatlar f JOIN fiyat_tanimlari ft ON ft.ad = f.fiyat_adi SET f.fiyat_tanimi_id = ft.id WHERE f.fiyat_tanimi_id IS NULL', (err3) => {
-          if (err3) console.warn('Backfill (fiyatlar.fiyat_tanimi_id update):', err3.message);
-          else console.log('✅ Migration: fiyatlar.fiyat_tanimi_id backfill tamamlandi');
-          // fiyat_tanimi_id boş ama tek tanım varsa bağla (eski kayıtlar)
-          db.query('SELECT COUNT(*) AS c FROM fiyat_tanimlari', (err4, cntRows) => {
-            if (err4 || !cntRows?.[0]?.c) return;
-            if (parseInt(cntRows[0].c, 10) === 1) {
-              db.query(
-                `UPDATE fiyatlar f CROSS JOIN fiyat_tanimlari ft
-                 SET f.fiyat_tanimi_id = ft.id,
-                     f.fiyat_adi = COALESCE(NULLIF(TRIM(f.fiyat_adi), ''), ft.ad)
-                 WHERE f.fiyat_tanimi_id IS NULL`,
-                (err5) => {
-                  if (err5) console.warn('Backfill (fiyatlar orphan tek-tanim):', err5.message);
-                  else console.log('✅ Migration: fiyat_tanimi_id olmayan kayitlar tek tanima baglandi');
-                }
-              );
-            }
-          });
-        });
+
+    // 1) Eski restart'lardan kalan mükerrer fiyat tanımlarını güvenle birleştir
+    const [existingRows] = await pdb.query('SELECT id, ad FROM fiyat_tanimlari ORDER BY id ASC');
+    const keepByName = new Map();
+    let mergedCount = 0;
+    for (const row of existingRows) {
+      const norm = String(row.ad || '').trim().toLocaleLowerCase('tr-TR');
+      if (!norm) continue;
+      if (!keepByName.has(norm)) {
+        keepByName.set(norm, row.id);
+        continue;
       }
-    });
+      const keepId = keepByName.get(norm);
+      const dupId = row.id;
+      try { await pdb.query('UPDATE musteriler SET fiyat_tanimlari_id = ? WHERE fiyat_tanimlari_id = ?', [keepId, dupId]); } catch {}
+      try { await pdb.query('UPDATE fiyatlar SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
+      try { await pdb.query('UPDATE fiyat_gecmisi SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
+      await pdb.query('DELETE FROM fiyat_tanimlari WHERE id = ?', [dupId]);
+      mergedCount++;
+    }
+    if (mergedCount > 0) {
+      console.log(`✅ Migration: ${mergedCount} mükerrer fiyat tanımı birleştirildi`);
+    }
+
+    // 2) Sadece fiyat_tanimlari'nda henüz olmayan isimleri ekle (mükerrer oluşturmaz)
+    await pdb.query(`
+      INSERT INTO fiyat_tanimlari (ad)
+      SELECT DISTINCT TRIM(f.fiyat_adi)
+      FROM fiyatlar f
+      WHERE f.fiyat_adi IS NOT NULL AND TRIM(f.fiyat_adi) != ''
+        AND NOT EXISTS (
+          SELECT 1 FROM fiyat_tanimlari ft WHERE LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
+        )
+    `);
+
+    // 3) fiyat_tanimi_id boş olan kayıtları isim eşleşmesiyle bağla
+    await pdb.query(`
+      UPDATE fiyatlar f
+      JOIN fiyat_tanimlari ft ON LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
+      SET f.fiyat_tanimi_id = ft.id
+      WHERE f.fiyat_tanimi_id IS NULL
+    `);
+    console.log('✅ Migration: fiyatlar.fiyat_tanimi_id backfill tamamlandi');
+
+    // fiyat_tanimi_id boş ama tek tanım varsa bağla (eski kayıtlar)
+    const [cntRows] = await pdb.query('SELECT COUNT(*) AS c FROM fiyat_tanimlari');
+    if (cntRows?.[0]?.c && parseInt(cntRows[0].c, 10) === 1) {
+      await pdb.query(`
+        UPDATE fiyatlar f CROSS JOIN fiyat_tanimlari ft
+        SET f.fiyat_tanimi_id = ft.id,
+            f.fiyat_adi = COALESCE(NULLIF(TRIM(f.fiyat_adi), ''), ft.ad)
+        WHERE f.fiyat_tanimi_id IS NULL
+      `);
+      console.log('✅ Migration: fiyat_tanimi_id olmayan kayitlar tek tanima baglandi');
+    }
+  } catch (err) {
+    console.warn('fiyat_tanimlari migration uyarisi:', err.message);
   }
-});
+})();
 
 // --- FİYAT TANIMLARI API ---
 app.get('/api/fiyat-tanimlari', (req, res) => {
@@ -834,23 +856,34 @@ app.get('/api/fiyat-tanimlari', (req, res) => {
 
 app.post('/api/fiyat-tanimlari', (req, res) => {
   const { ad, baslangic_tarihi, bitis_tarihi } = req.body;
-  if (!ad || !ad.trim()) return res.status(400).json({ error: 'Ad zorunludur.' });
-  db.query('INSERT INTO fiyat_tanimlari (ad, baslangic_tarihi, bitis_tarihi) VALUES (?, ?, ?)',
-    [ad.trim(), baslangic_tarihi || null, bitis_tarihi || null],
-    (err, result) => {
-      if (err) return res.status(500).json({ error: err.message });
-      res.json({ id: result.insertId, ad: ad.trim(), baslangic_tarihi: baslangic_tarihi || null, bitis_tarihi: bitis_tarihi || null });
+  const trimmed = String(ad || '').trim();
+  if (!trimmed) return res.status(400).json({ error: 'Ad zorunludur.' });
+  db.query('SELECT id FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) = LOWER(TRIM(?)) LIMIT 1', [trimmed], (errChk, dupRows) => {
+    if (errChk) return res.status(500).json({ error: errChk.message });
+    if (dupRows && dupRows.length > 0) {
+      return res.status(409).json({ error: 'Bu isimde bir fiyat tanımı zaten mevcut.' });
     }
-  );
+    db.query('INSERT INTO fiyat_tanimlari (ad, baslangic_tarihi, bitis_tarihi) VALUES (?, ?, ?)',
+      [trimmed, baslangic_tarihi || null, bitis_tarihi || null],
+      (err, result) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id: result.insertId, ad: trimmed, baslangic_tarihi: baslangic_tarihi || null, bitis_tarihi: bitis_tarihi || null });
+      }
+    );
+  });
 });
 
 app.put('/api/fiyat-tanimlari/:id', (req, res) => {
   const { ad, baslangic_tarihi, bitis_tarihi } = req.body;
-  if (!ad || !ad.trim()) return res.status(400).json({ error: 'Ad zorunludur.' });
-  db.query('SELECT ad FROM fiyat_tanimlari WHERE id = ?', [req.params.id], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
+  const trimmed = String(ad || '').trim();
+  if (!trimmed) return res.status(400).json({ error: 'Ad zorunludur.' });
+  db.query('SELECT id FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) = LOWER(TRIM(?)) AND id != ? LIMIT 1', [trimmed, req.params.id], (errChk, dupRows) => {
+    if (errChk) return res.status(500).json({ error: errChk.message });
+    if (dupRows && dupRows.length > 0) {
+      return res.status(409).json({ error: 'Bu isimde bir fiyat tanımı zaten mevcut.' });
+    }
     db.query('UPDATE fiyat_tanimlari SET ad=?, baslangic_tarihi=?, bitis_tarihi=? WHERE id=?',
-      [ad.trim(), baslangic_tarihi || null, bitis_tarihi || null, req.params.id],
+      [trimmed, baslangic_tarihi || null, bitis_tarihi || null, req.params.id],
       (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });
         res.json({ success: true });

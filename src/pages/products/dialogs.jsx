@@ -35,7 +35,10 @@ export function NewPriceListDialog({ onClose, onCreated }) {
       if (r.ok) {
         const fresh = await fetch('/api/fiyat-tanimlari').then((x) => (x.ok ? x.json() : []));
         onCreated(Array.isArray(fresh) ? fresh : []);
-      } else setErr('Kaydedilemedi.');
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setErr(d.error || 'Kaydedilemedi.');
+      }
     } catch { setErr('Kaydedilemedi.'); }
     setSaving(false);
   };
