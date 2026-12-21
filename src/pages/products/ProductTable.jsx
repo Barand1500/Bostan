@@ -2,7 +2,7 @@ import TableRow from './TableRow';
 import AddRow from './AddRow';
 
 const COLS = [
-  ['img', 64], ['main', null], ['price', 200], ['kdv', 114], ['birim', 100], ['pack', 108], ['cats', 178], ['marka', 134], ['isk', 132], ['stock', 112], ['act', 76],
+  ['img', 64], ['main', null], ['price', 136], ['kdv', 108], ['birim', 92], ['pack', 96], ['cats', 158], ['marka', 124], ['isk', 114], ['stock', 108], ['act', 72],
 ];
 const HEAD = ['', 'Ürün', 'Fiyat', 'KDV', 'Birim', 'Ambalaj', 'Kategoriler', 'Marka', 'İskonto', 'Stok', ''];
 
