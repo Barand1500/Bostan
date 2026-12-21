@@ -159,6 +159,8 @@
 .pr-icobtn { width: 38px; height: 38px; display: grid; place-items: center; flex: none; border-radius: 12px; color: var(--bx-mute); transition: background .2s, color .2s, transform .3s var(--bx-spring); }
 .pr-icobtn:hover { background: var(--bx-paper-2); color: var(--bx-ink); transform: scale(1.08); }
 .pr-icobtn.is-danger:hover { background: var(--bx-bad-soft); color: var(--bx-bad); }
+.pr-icobtn.is-add { color: var(--bx-accent-deep); }
+.pr-icobtn.is-add:hover { background: var(--bx-accent-tint); color: var(--bx-accent); }
 
 /* ---------- Excel benzeri tablo ---------- */
 .pr-meta { display: flex; flex-wrap: wrap; gap: 0 8px; max-width: 100%; font-size: 12.5px; color: var(--bx-mute); line-height: 1.4; }
@@ -420,11 +422,7 @@
 .pr-unitmore { display: inline-flex; align-items: center; margin: 4px 0 0 6px; padding: 2px 8px; border-radius: 99px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-size: 11px; font-weight: 700; }
 .pr-unitmore:hover { background: var(--bx-accent-soft); }
 .pr-tr.is-expanded td { border-bottom: 0; }
-.pr-exp-head td { padding: 8px 14px 6px 20px; background: #f4f6fc; border-top: 1px dashed var(--bx-accent-soft); box-shadow: inset 3px 0 0 var(--bx-accent); }
-.pr-exp-headin { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pr-exp-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-.pr-exp-title b { font-size: 12.5px; font-weight: 700; color: var(--bx-ink-2); }
-.pr-exp-title small { font-size: 12px; color: var(--bx-mute); }
+.pr-tr.is-expanded + .pr-exp-row td, .pr-tr.is-expanded + .pr-exp-form td { border-top: 1px dashed var(--bx-accent-soft); }
 .pr-exp-row td { padding: 8px 6px; background: #f8f9fd; border-top: 1px solid var(--bx-line); vertical-align: middle; transition: background .15s; }
 .pr-exp-row:hover td { background: #f2f4fb; }
 .pr-exp-indent { box-shadow: inset 3px 0 0 var(--bx-accent); }

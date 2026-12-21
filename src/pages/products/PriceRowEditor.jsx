@@ -383,24 +383,17 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
 
   return (
     <>
-      <tr className="pr-exp-head">
-        <td colSpan={11}>
-          <div className="pr-exp-headin">
-            <span className="pr-exp-title">
-              <b>Varsayılan Birim ve Fiyat Satırları</b>
-              <small>Tek satırda seçici çıkmaz, 2+ satırda müşteride seçici açılır.</small>
-            </span>
-            {!addingNew && (
-              <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={openNew}>
-                <I.plus size={15} stroke={2.2} /> Birim / Fiyat Ekle
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
       {rows.length === 0 && !addingNew && (
         <tr className="pr-exp-row">
-          <td colSpan={11} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
+          <td className="pr-exp-indent" />
+          <td colSpan={9} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
+          <td className="pr-td-act">
+            <div className="pr-rowact is-sub">
+              <button type="button" className="pr-icobtn is-add" title="Birim / Fiyat Ekle" aria-label="Birim / Fiyat Ekle" onClick={openNew}>
+                <I.plus size={16} stroke={2.4} />
+              </button>
+            </div>
+          </td>
         </tr>
       )}
       {rows.map((f, idx) => {
@@ -461,6 +454,12 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
             <td />
             <td className="pr-td-act">
               <div className="pr-rowact is-sub">
+                {idx === rows.length - 1 && !addingNew && (
+                  <button type="button" className="pr-icobtn is-add" title="Birim / Fiyat Ekle" aria-label="Birim / Fiyat Ekle" onClick={openNew}>
+                    <I.plus size={16} stroke={2.4} />
+                  </button>
+                )}
+                <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
                 <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} asButton display={<I.info size={16} />} className="pr-infobtn">
                   {() => (
                     <PriceBreakdownContent
@@ -477,7 +476,6 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                     />
                   )}
                 </PopCell>
-                <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
                 {canDelete && (
                   <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Sil" onClick={() => remove(f)}><I.trash size={16} /></button>
                 )}

@@ -70,6 +70,9 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
   const hasImg = !!p.image && !/^\s*$/.test(p.image);
   const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
   const isKoliMulti = carpan > 1 && String(p.unit || '').trim().toLocaleLowerCase('tr-TR') === 'koli';
+  const displayUnit = isKoliMulti ? 'Adet' : (p.unit || '—');
+  const isAdetDisplay = String(displayUnit).trim().toLocaleLowerCase('tr-TR') === 'adet';
+  const displayCarpan = isAdetDisplay ? 1 : carpan;
   const extraUnitsCount = Math.max(0, (p.fiyatlar?.length || 1) - 1);
 
   const { addMarka } = useData();
@@ -137,7 +140,7 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
       </td>
 
       <td>
-        <PopCell r={r} c={COLS.birim} title="Birim" width={200} display={<span className="pr-pill is-unit">{isKoliMulti ? 'Adet' : (p.unit || '—')}</span>}>
+        <PopCell r={r} c={COLS.birim} title="Birim" width={200} display={<span className="pr-pill is-unit">{displayUnit}</span>}>
           {({ close }) => (
             <OptionList options={units.map((u) => ({ value: u.id, label: u.name }))} value={p.birimId} onPick={(v) => { up({ birim_id: v }); close(); }} />
           )}
@@ -145,7 +148,7 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
       </td>
 
       <td className="pr-td-pack is-num">
-        <TextCell r={r} c={COLS.koli} value={carpan} kind="qty" className="pr-c-pack" title="Çarpan" display={`× ${carpan}`} empty="× 1" onCommit={(v) => { const n = parseFloat(v); up({ carpan: Number.isFinite(n) && n > 0 ? n : 1 }); }} />
+        <TextCell r={r} c={COLS.koli} value={displayCarpan} kind="qty" className="pr-c-pack" title="Çarpan" display={`× ${displayCarpan}`} empty="× 1" onCommit={(v) => { const n = parseFloat(v); up({ carpan: Number.isFinite(n) && n > 0 ? n : 1 }); }} />
         <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
       </td>
 
