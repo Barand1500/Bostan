@@ -412,6 +412,14 @@ app.put('/api/ayarlar', async (req, res) => {
   if (siparis_eposta !== undefined) updates.push(['siparis_eposta', String(siparis_eposta).trim()]);
   if (siparis_whatsapp !== undefined) updates.push(['siparis_whatsapp', String(siparis_whatsapp).trim()]);
   if (siparis_notu !== undefined) updates.push(['siparis_notu', String(siparis_notu).slice(0, 300)]);
+  // Firma kartı (herkese açık sayfa + QR)
+  const kartMetin = { kart_site_adresi: 200, kart_tanitim: 300, kart_telefon: 40, kart_adres: 240 };
+  for (const [k, max] of Object.entries(kartMetin)) {
+    if (req.body[k] !== undefined) updates.push([k, String(req.body[k]).trim().slice(0, max)]);
+  }
+  for (const k of ['kart_acik', 'kart_stok_gizle', 'kart_fiyat_goster']) {
+    if (req.body[k] !== undefined) updates.push([k, String(req.body[k]) === '1' ? '1' : '0']);
+  }
   if (site_adi !== undefined) updates.push(['site_adi', site_adi]);
   if (logo !== undefined) updates.push(['logo', logo]);
   if (favicon !== undefined) updates.push(['favicon', favicon]);

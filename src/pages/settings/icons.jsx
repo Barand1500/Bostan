@@ -60,4 +60,10 @@ export const I = {
   calendar: (p) => <S {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></S>,
   sort: (p) => <S {...p}><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" /></S>,
   cursor: (p) => <S {...p}><path d="m5 4 14 6.5-5.8 1.7L11 18 5 4Z" /></S>,
+  qr: (p) => <S {...p}><rect x="4" y="4" width="6" height="6" rx="1.3" /><rect x="14" y="4" width="6" height="6" rx="1.3" /><rect x="4" y="14" width="6" height="6" rx="1.3" /><path d="M14 14h2.5v2.5M20 14v.1M14 20h.1M17 20h3v-3.5" /></S>,
+  link: (p) => <S {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></S>,
+  copy: (p) => <S {...p}><rect x="8.5" y="8.5" width="11" height="11" rx="2.4" /><path d="M15.5 8.5V6.4a2 2 0 0 0-2-2H6.4a2 2 0 0 0-2 2v7.1a2 2 0 0 0 2 2h2.1" /></S>,
+  ext: (p) => <S {...p}><path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v3.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10" /></S>,
+  printer: (p) => <S {...p}><path d="M7 9V4.5h10V9" /><rect x="4" y="9" width="16" height="8" rx="2.4" /><path d="M7 14.5h10V20H7z" /></S>,
+  pin: (p) => <S {...p}><path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></S>,
 };

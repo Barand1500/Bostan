@@ -9,6 +9,7 @@ import HelpSheet, { HelpBody } from './settings/help';
 import FirmaSection from './settings/FirmaSection';
 import MusteriSection from './settings/MusteriSection';
 import SiparisSection from './settings/SiparisSection';
+import KartSection from './settings/KartSection';
 import ParaBirimiSection from './settings/ParaBirimiSection';
 import FiyatSection from './settings/FiyatSection';
 import IskontoSection from './settings/IskontoSection';
@@ -32,7 +33,7 @@ function Toast({ t, onDone }) {
 }
 
 const PANES = {
-  firma: FirmaSection, musteri: MusteriSection, siparis: SiparisSection,
+  firma: FirmaSection, musteri: MusteriSection, siparis: SiparisSection, kart: KartSection,
   para: ParaBirimiSection, fiyat: FiyatSection, iskonto: IskontoSection,
   kategori: KategoriSection, marka: MarkaSection,
   gorsel: GorselSection, yedek: YedekSection, lisans: LisansSection,

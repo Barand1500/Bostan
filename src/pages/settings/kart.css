@@ -1,0 +1,36 @@
+/* Ayarlar › Firma kartı ve QR (ön ek: kt-) */
+
+.kt-linkline { display: flex; align-items: center; gap: 8px; margin: 10px 2px 0; font-size: 13.5px; font-weight: 600; color: var(--bx-accent-deep); word-break: break-all; }
+.kt-linkline svg { flex: none; }
+.kt-warn { display: flex; align-items: flex-start; gap: 8px; margin: 14px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--bx-mute); }
+.kt-warn svg { flex: none; margin-top: 1px; color: var(--bx-mute-2); }
+
+.kt-qrcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 18px 18px; border-radius: var(--bx-r-lg); background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line), var(--bx-sh-2); text-align: center; }
+.kt-state { position: absolute; top: 14px; left: 14px; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 99px; background: var(--bx-paper-2); color: var(--bx-mute); font-size: 11.5px; font-weight: 700; letter-spacing: .01em; }
+.kt-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--bx-mute-2); }
+.kt-state.is-on { background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
+.kt-state.is-on::before { background: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); }
+.kt-qr { width: 100%; max-width: 224px; margin-top: 22px; aspect-ratio: 1; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--bx-line); background: #fff; }
+.kt-qr svg { display: block; width: 100%; height: 100%; }
+.kt-qr.is-empty { display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; color: var(--bx-mute-2); background: var(--bx-paper); font-size: 13px; line-height: 1.4; }
+.kt-name { font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--bx-ink); }
+.kt-url { max-width: 100%; margin: -4px 0 2px; font-size: 12.5px; color: var(--bx-mute); word-break: break-all; }
+.kt-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.kt-acts .st-btn { padding: 0 10px; text-decoration: none; }
+.kt-acts .st-btn.is-off { opacity: .5; pointer-events: none; }
+
+/* Yazdırma: yalnızca kart çıktısı */
+.kt-print-root { display: none; }
+@media print {
+  body.kt-printing #root, body.kt-printing .adm-layer { display: none !important; }
+  body.kt-printing { background: #fff !important; }
+  body.kt-printing .kt-print-root { display: grid; place-items: center; min-height: 100vh; }
+  .kt-sheet { width: 128mm; padding: 14mm 10mm; border: 1.5pt solid #e1e4ec; border-radius: 8mm; text-align: center; font-family: var(--bx-display), sans-serif; color: #14161a; }
+  .kt-sheet-logo { width: 22mm; height: 22mm; object-fit: contain; border-radius: 5mm; margin-bottom: 4mm; }
+  .kt-sheet h1 { margin: 0; line-height: 1.25; font-size: 24pt; font-weight: 800; letter-spacing: -.02em; }
+  .kt-sheet-lead { margin: 3mm 0 8mm; font-size: 12pt; color: #5b6270; }
+  .kt-sheet-qr { width: 84mm; height: 84mm; margin: 0 auto 6mm; }
+  .kt-sheet-qr svg { width: 100%; height: 100%; display: block; }
+  .kt-sheet-url { margin: 0; font-size: 13pt; font-weight: 700; color: #3a49b8; word-break: break-all; }
+  .kt-sheet-tel { margin: 2mm 0 0; font-size: 11pt; color: #5b6270; }
+}

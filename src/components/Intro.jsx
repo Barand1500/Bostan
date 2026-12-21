@@ -21,6 +21,7 @@ const SKIP_MS = 340;  // tıklayınca hızlı çıkış
 const SHOULD_SHOW = (() => {
   if (typeof window === 'undefined') return false;
   if (window.location.pathname === '/erisim-yok') return false;
+  if (window.location.pathname.replace(/\/+$/, '') === '/kart') return false; // QR ile gelen kişi beklemesin
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   try {
     if (sessionStorage.getItem(SEEN_KEY)) return false;

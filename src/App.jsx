@@ -8,6 +8,7 @@ import Customers from './pages/Customers';
 import Users from './pages/Users';
 import Settings from './pages/Settings';
 import ErisimYok from './pages/ErisimYok';
+import CardPage from './pages/CardPage';
 import './styles/global.css';
 
 import CustomerPortal from './pages/CustomerPortal';
@@ -110,6 +111,11 @@ export default function App() {
         <div className="bx-boot-dots" aria-label="Yükleniyor"><i /><i /><i /></div>
       </div>
     );
+  }
+
+  // Herkese açık firma kartı (QR'ın açtığı sayfa): giriş ve lisans ekranı olmadan
+  if (currentPath.replace(/\/+$/, '') === '/kart') {
+    return <CardPage />;
   }
 
   const errorToast = apiError ? (
