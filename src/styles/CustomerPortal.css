@@ -141,17 +141,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 .cp-search-x { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--fill-2); color: var(--muted); transition: background .2s; }
 .cp-search-x:hover { background: var(--line-2); }
 
-.cp-live {
-  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
-  border-radius: 12px; font-size: 12.5px; font-weight: 500; color: var(--muted);
-  background: #fff; box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, box-shadow .2s;
-}
-.cp-live:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
-.cp-live b { color: var(--ink); font-weight: 650; }
-.cp-live-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--acc); animation: cp-ping 2.2s ease-in-out infinite; }
-.cp-live-ico { transition: transform .6s var(--bx-ease); }
-.cp-live.is-busy .cp-live-ico { animation: cp-spin .8s linear infinite; }
-
 .cp-cartbtn {
   position: relative; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px 0 15px;
   border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--line-2);
@@ -169,36 +158,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
   transition: transform .4s var(--bx-spring), box-shadow .25s, background .2s;
 }
 .cp-avatar:hover { transform: scale(1.07); background: var(--acc-soft); }
-
-/* =====================================================================
-   KARŞILAMA
-   ===================================================================== */
-.cp-hero { padding: clamp(14px, 1.6vw, 22px) var(--pad) 0; }
-.cp-hero-in { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; }
-.cp-hello { min-width: 0; }
-.cp-hello .cp-hand { display: block; font-size: 14px; font-weight: 500; color: var(--muted); animation: cp-rise .7s var(--bx-ease) .1s backwards; }
-.cp-hello h1 {
-  margin-top: 2px; font-size: clamp(26px, 2.5vw, 34px); line-height: 1.12; font-weight: 750; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere;
-  animation: cp-rise .8s var(--bx-ease) .18s backwards;
-}
-.cp-hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.cp-fx { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; font-size: 12px; font-weight: 500; color: var(--muted); animation: cp-rise .8s var(--bx-ease) .3s backwards; }
-.cp-fx span { white-space: nowrap; }
-.cp-fx b { color: var(--ink-2); font-weight: 650; }
-.cp-hero-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; animation: cp-rise .8s var(--bx-ease) .36s backwards; }
-.cp-htag {
-  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 12px;
-  background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap;
-  transition: transform .3s var(--bx-spring), box-shadow .2s, color .2s;
-}
-.cp-htag:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--acc-soft), var(--bx-sh-2); color: var(--ink); }
-.cp-htag b { font-weight: 750; font-size: 14.5px; color: var(--ink); }
-.cp-hstamp {
-  display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 12px;
-  background: var(--acc-tint); color: var(--acc-deep); box-shadow: inset 0 0 0 1px var(--acc-soft);
-  font-size: 13px; font-weight: 650; white-space: nowrap;
-  animation: cp-pop .6s var(--bx-spring) .6s backwards;
-}
 
 /* =====================================================================
    MOBİL REYON ÇİPLERİ
@@ -286,22 +245,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 .cp-pill { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 99px; background: var(--acc-tint); box-shadow: inset 0 0 0 1px var(--acc-soft); color: var(--acc-deep); font-size: 13px; font-weight: 600; transition: transform .25s var(--bx-spring); }
 .cp-pill:active { transform: scale(.95); }
 
-/* ---------- Size özel şerit ---------- */
-.cp-strip { display: flex; align-items: center; gap: 12px; padding: 10px 0 2px var(--pad); overflow: hidden; animation: cp-fade .8s ease .25s backwards; }
-.cp-strip-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px 0 12px; border-radius: 12px; background: var(--acc-tint); color: var(--acc-deep); box-shadow: inset 0 0 0 1px var(--acc-soft); font-size: 13px; font-weight: 700; }
-.cp-strip-track { flex: 1; min-width: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 40px), transparent); }
-.cp-strip-run { display: flex; width: max-content; animation: cp-marquee var(--dur, 40s) linear infinite; }
-.cp-strip-track:hover .cp-strip-run, .cp-strip-track:focus-within .cp-strip-run { animation-play-state: paused; }
-.cp-strip-set { display: flex; gap: 8px; padding: 4px 8px 6px 0; }
-.cp-strip-item { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 5px; border-radius: 99px; background: #fff; box-shadow: inset 0 0 0 1px var(--line), var(--bx-sh-1); white-space: nowrap; transition: transform .3s var(--bx-spring), box-shadow .2s; }
-.cp-strip-item:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--acc-soft), var(--bx-sh-2); }
-.cp-strip-item:active { transform: scale(.96); }
-.cp-strip-img { width: 30px; height: 30px; overflow: hidden; border-radius: 50%; background: var(--fill); }
-.cp-strip-img img, .cp-strip-img .cp-ph { width: 100%; height: 100%; object-fit: cover; font-size: 15px; }
-.cp-strip-name { font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; }
-.cp-strip-item s { font-size: 12px; font-weight: 500; color: var(--muted-2); }
-.cp-strip-item b { font-size: 14px; font-weight: 750; color: var(--acc-deep); }
-.cp-strip-item em { padding: 3px 8px; border-radius: 99px; background: var(--acc-soft); color: var(--acc-deep); font-size: 11px; font-weight: 700; font-style: normal; }
 .cp-card, .cp-row { scroll-margin-top: calc(var(--hdr) + 90px); }
 
 /* ---------- Boş durum ---------- */
@@ -320,10 +263,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 .cp-sec-head > button:first-child { font-size: clamp(19px, 1.7vw, 22px); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; transition: color .2s; }
 .cp-sec-head > button:first-child:not(:disabled):hover { color: var(--acc-deep); }
 .cp-sec-head em { font-size: 12.5px; font-weight: 500; font-style: normal; color: var(--muted-2); }
-.cp-sec-line { flex: 1; min-width: 20px; height: 1px; background: var(--line); }
-.cp-sec-subs { display: flex; flex-wrap: wrap; gap: 6px; }
-.cp-sec-subs button { height: 30px; padding: 0 12px; border-radius: 99px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 500; color: var(--muted); transition: box-shadow .2s, transform .3s var(--bx-spring), color .2s; }
-.cp-sec-subs button:hover { color: var(--acc-deep); box-shadow: inset 0 0 0 1px var(--acc); transform: translateY(-1px); }
 
 /* =====================================================================
    ÜRÜN KARTI
@@ -614,7 +553,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 .cp-dock, .cp-cartbar { display: none; }
 
 /* ---------- Animasyonlar ---------- */
-@keyframes cp-marquee { to { transform: translateX(-50%); } }
 @keyframes cp-rise { from { opacity: 0; transform: translateY(16px); } }
 @keyframes cp-drop { from { opacity: 0; transform: translateY(-100%); } }
 @keyframes cp-fade { from { opacity: 0; } }
@@ -653,8 +591,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 }
 @media (min-width: 861px) and (max-width: 1100px) {
   .cp-body { grid-template-columns: 224px minmax(0, 1fr); }
-  .cp-live-txt { display: none; }
-  .cp-live { padding: 0 12px; }
   .cp-sitename { max-width: 14ch; }
 }
 @media (max-width: 1280px) { .cp-row { grid-template-columns: 56px minmax(0, 1fr) minmax(130px, auto) 140px; } .cp-row-date { display: none; } }
@@ -667,8 +603,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
   .cp-root { --pad: 16px; --hdr: 118px; }
   .cp-top-in { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'brand live avatar' 'search search search'; gap: 12px 10px; padding: max(10px, env(safe-area-inset-top)) 16px 12px; }
   .cp-brandmark { grid-area: brand; }
-  .cp-live { grid-area: live; height: 38px; padding: 0 12px; border-radius: 99px; }
-  .cp-live-txt { font-size: 0; } .cp-live-txt b { font-size: 12.5px; } .cp-live-ico { display: none; }
   .cp-cartbtn { display: none; }
   .cp-avatar { grid-area: avatar; width: 40px; height: 40px; font-size: 13.5px; }
   .cp-search { grid-area: search; height: 48px; border-radius: 14px; }
@@ -677,17 +611,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
   .cp-logo { width: 38px; height: 38px; border-radius: 12px; }
   .cp-sitename { font-size: 16.5px; max-width: 18ch; }
 
-  .cp-strip { padding: 8px 0 0 14px; gap: 10px; }
-  .cp-strip-tag { height: 36px; padding: 0 12px 0 10px; font-size: 12.5px; }
-  .cp-strip-item { height: 38px; }
-  .cp-hero { padding: 12px 16px 0; }
-  .cp-hero-right { align-items: stretch; width: 100%; gap: 6px; }
-  .cp-fx { justify-content: flex-start; order: 2; }
-  .cp-hero-in { gap: 10px; }
-  .cp-hello h1 { font-size: 24px; }
-  .cp-hero-tags { justify-content: flex-start; flex-wrap: nowrap; width: calc(100% + 32px); margin: 0 -16px; padding: 2px 16px 6px; overflow-x: auto; scrollbar-width: none; }
-  .cp-hero-tags::-webkit-scrollbar { display: none; }
-  .cp-htag, .cp-hstamp { flex: none; height: 36px; }
 
   /* Mobil reyon filtresi "Tüm ürünler" satırında sağda yer alır */
   .cp-chips { display: none; }
@@ -706,7 +629,6 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 
   .cp-sec-head { margin-bottom: 12px; }
   .cp-sec-head > button:first-child { font-size: 20px; }
-  .cp-sec-subs { display: none; }
   .cp-section + .cp-section { margin-top: 26px; }
 
   /* İki sütun kart */
@@ -792,8 +714,5 @@ html:has(.cp-root), html:has(.cp-root) body { overflow-x: clip; background: var(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-strip-track { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-  .cp-strip-run { animation: none; }
-  .cp-strip-run .cp-strip-set[aria-hidden] { display: none; }
   .cp-root *, .cp-root *::before, .cp-root *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

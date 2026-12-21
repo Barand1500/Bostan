@@ -5,11 +5,11 @@ import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import ProductCard from './customer/ProductCard';
 import ProfilePanel from './customer/ProfilePanel';
 import CartPanel from './customer/CartPanel';
-import DealStrip from './customer/DealStrip';
 import { buildLines, countItems, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
 import { Ico } from './customer/icons';
 import { computePricing, fmtNum, parseDiscount, resolveIskontoOrder, sortPriceTL, timeAgo } from './customer/pricing';
 import '../styles/CustomerPortal.css';
+import '../styles/CustomerPortalVitrin.css';
 
 /*
  * MÜŞTERİ PORTALI — "Temiz ve Ferah" dili
@@ -21,7 +21,6 @@ import '../styles/CustomerPortal.css';
 
 const API_URL = '/api';
 const PAGE = 24;
-const DAY = 86400000;
 
 const SORTS = [
   { value: 'default', label: 'Reyon sırasına göre' },
@@ -35,14 +34,6 @@ const SORTS = [
 
 const readLS = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* gizli sekme */ } };
-const greeting = () => {
-  const h = new Date().getHours();
-  if (h < 5) return 'İyi geceler';
-  if (h < 11) return 'Günaydın';
-  if (h < 17) return 'İyi günler';
-  if (h < 22) return 'İyi akşamlar';
-  return 'İyi geceler';
-};
 const isMobileNow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 860px)').matches;
 const byOrder = (a, b) => ((a.sira ?? 999999) - (b.sira ?? 999999)) || a.name.localeCompare(b.name, 'tr');
 const EMPTY = {};
@@ -104,7 +95,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [vis, setVis] = useState({ key: '', n: PAGE });
   const [dockHidden, setDockHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [goId, setGoId] = useState(null);
+  const [onlyDeals, setOnlyDeals] = useState(false);
+  const [fxOpen, setFxOpen] = useState(false);
   const searchRef = useRef(null);
   const rootRef = useRef(null);
   const hdrRef = useRef(null);
@@ -289,6 +281,20 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const activeCatId = activeCat ? activeCat.id : null; // silinmiş kategori kayıtlıysa yok say
 
   /* ---------- Filtre + sıralama ---------- */
+  // "Size özel": indirimli (üstü çizili fiyatı olan) ürünler
+  const dealIds = useMemo(() => {
+    const out = new Set();
+    for (const p of base) {
+      const list = ozelFiyatlar[p.id];
+      const ozelFiyat = Array.isArray(list) && list.length > 0 ? list[0] : null;
+      const pr = computePricing({ p, ozelFiyat, discount, categories, markalar, order });
+      if (pr.hasDeal && pr.showCrossed) out.add(p.id);
+    }
+    return out;
+  }, [base, ozelFiyatlar, discount, categories, markalar, order]);
+  // Hesabın tamamına indirim varsa (neredeyse her ürün indirimli) rozetler ve süzgeç anlamsızlaşır: sessiz kal
+  const dealsEverywhere = base.length > 0 && dealIds.size >= base.length * 0.8;
+  const dealsOn = onlyDeals && dealIds.size > 0 && !dealsEverywhere;
   const q = search.trim().toLocaleLowerCase('tr-TR');
   const filtered = useMemo(() => {
     const ids = activeCatId != null ? descendantsOf(kids, activeCatId) : null;
@@ -298,9 +304,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         || (p.barkod && p.barkod.toLocaleLowerCase('tr-TR').includes(q));
       const matchCat = !ids || (p.categoryIds || []).some(id => ids.has(id));
       const matchBrand = brands.length === 0 || brands.includes(p.markaId);
-      return matchSearch && matchCat && matchBrand;
+      return matchSearch && matchCat && matchBrand && (!dealsOn || dealIds.has(p.id));
     });
-  }, [base, q, activeCatId, brands, kids]);
+  }, [base, q, activeCatId, brands, kids, dealsOn, dealIds]);
 
   const sorted = useMemo(() => {
     if (sortBy === 'default') return filtered;
@@ -346,7 +352,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, [grouped, sorted, kids]);
 
   // Sonsuz kaydırma: filtre değişince baştan
-  const filterKey = `${q}|${activeCatId}|${brands.join(',')}|${sortBy}|${view}`;
+  const filterKey = `${q}|${activeCatId}|${brands.join(',')}|${sortBy}|${view}|${dealsOn}`;
   const visibleCount = vis.key === filterKey ? vis.n : PAGE;
   const totalItems = sections.reduce((s, x) => s + x.items.length, 0);
   const hasMore = visibleCount < totalItems;
@@ -367,40 +373,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     const items = s.items.slice(0, Math.max(0, visibleCount - used));
     return items.length ? [...acc, { ...s, items, offset: used }] : acc;
   }, []);
-
-  // goToProduct: kart henüz yüklenmediyse sayfayı büyüt, bulununca ortala ve vurgula
-  useEffect(() => {
-    if (goId == null) return undefined;
-    const t = setTimeout(() => {
-      const el = document.getElementById(`cp-p-${goId}`);
-      if (el) {
-        setGoId(null);
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // Kaydırma bitince (konum durulunca) halka 3 kez, sakin nabız gibi atar — kaydırırken izlenmez
-        const t0 = performance.now();
-        let last = null; let still = 0;
-        const wait = () => {
-          const top = el.getBoundingClientRect().top;
-          still = last !== null && Math.abs(top - last) < 0.5 ? still + 1 : 0;
-          last = top;
-          if (still >= 6 || performance.now() - t0 > 2200) {
-            // WAAPI: kartın kendi giriş animasyonuna dokunmadan vurgu halkası
-            el.animate([
-              { transform: 'scale(1)', boxShadow: '0 0 0 0 var(--bx-accent-glow)' },
-              { transform: 'scale(1.03)', boxShadow: '0 0 0 9px var(--bx-accent-glow), 0 18px 40px -14px var(--bx-accent-glow)', offset: 0.45 },
-              { transform: 'scale(1)', boxShadow: '0 0 0 0 transparent' },
-            ], { duration: 1300, iterations: 3, easing: 'ease-in-out' });
-          } else requestAnimationFrame(wait);
-        };
-        requestAnimationFrame(wait);
-      } else if (hasMore) {
-        setVis(v => ({ key: filterKey, n: (v.key === filterKey ? v.n : PAGE) + PAGE }));
-      } else {
-        setGoId(null);
-      }
-    }, 60);
-    return () => clearTimeout(t);
-  }, [goId, filterKey, visibleCount, hasMore]);
 
   /* ---------- Markalar ---------- */
   const brandList = useMemo(() => {
@@ -423,41 +395,18 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const toggleBrand = (id) => setBrands(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
 
-  /* ---------- Özet sayılar ---------- */
-  const stats = useMemo(() => {
-    const now = lastRefreshed.getTime(); // son yenileme anına göre
-    return {
-      total: base.length,
-      fresh: base.filter(p => p.lastPriceChange && now - new Date(p.lastPriceChange).getTime() < DAY).length,
-      added: base.filter(p => p.createdAt && now - new Date(p.createdAt).getTime() < 3 * DAY).length,
-    };
-  }, [base, lastRefreshed]);
   const currencies = paraBirimleri.filter(pb => pb.id !== 1);
   const discountText = discount > 0 && !fiyatId ? `hesabınıza özel %${discount} indirim` : (fiyatId ? 'size özel fiyat listesi' : '');
 
-  // Üst şerit: indirimli (üstü çizili fiyatı olan) ürünler, en yüksek indirim önde; yoksa şerit çizilmez
-  const dealItems = useMemo(() => {
-    const out = [];
-    for (const p of base) {
-      const list = ozelFiyatlar[p.id];
-      const ozelFiyat = Array.isArray(list) && list.length > 0 ? list[0] : null;
-      const pr = computePricing({ p, ozelFiyat, discount, categories, markalar, order });
-      if (!pr.hasDeal || !pr.showCrossed) continue;
-      out.push({ id: p.id, name: p.name, image: p.image, final: pr.finalPrice, crossed: pr.crossed, sym: pr.sembol, badge: pr.badgeLabel, rank: pr.badge });
-    }
-    return out.sort((a, b) => b.rank - a.rank).slice(0, 18);
-  }, [base, ozelFiyatlar, discount, categories, markalar, order]);
-
   /* ---------- Davranışlar ---------- */
   const resetAll = () => {
-    setSearch(''); setCatId(null); setBrands([]); setSortBy('default');
+    setSearch(''); setCatId(null); setBrands([]); setSortBy('default'); setOnlyDeals(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  // Şeritten bir ürüne git: filtreleri temizle, ürünü listeye çıkar, kaydır ve vurgula
-  const goToProduct = (pid) => {
-    if (pid == null) return;
-    setSearch(''); setCatId(null); setBrands([]); setSortBy('default');
-    setGoId(pid);
+  const toggleDeals = () => {
+    setOnlyDeals(v => !v);
+    const top = topRef.current ? topRef.current.getBoundingClientRect().top + window.scrollY - 70 : 0;
+    if (window.scrollY > top) window.scrollTo({ top, behavior: 'smooth' });
   };
   const pickCat = (id) => {
     setCatId(id);
@@ -514,9 +463,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const roots = childrenOf(null).filter(c => catCount.get(c.id));
-  const heading = q ? `“${search.trim()}” için sonuçlar` : activeCat ? activeCat.name : (brands.length ? 'Seçili markalar' : 'Tüm ürünler');
+  const heading = q ? `“${search.trim()}” için sonuçlar` : activeCat ? activeCat.name : (brands.length ? 'Seçili markalar' : dealsOn ? 'Size özel fiyatlar' : 'Tüm ürünler');
   const crumbs = activeCat ? ancestors(activeCat.id).slice(0, -1) : [];
-  const hasFilter = !!q || activeCatId != null || brands.length > 0;
+  const hasFilter = !!q || activeCatId != null || brands.length > 0 || dealsOn;
   const sortLabel = SORTS.find(s => s.value === sortBy)?.label;
 
   /* ---------- Parçalar ---------- */
@@ -611,10 +560,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     </div>
   );
 
-  const cardProps = { discount, categories, markalar, order, siteSettings, gorunum, onQty };
+  const cardProps = { discount, categories, markalar, order, siteSettings, gorunum, onQty, quietDeal: dealsEverywhere };
 
   return (
-    <div className="cp-root" ref={rootRef}>
+    <div className="cp-root cp-v" ref={rootRef}>
       {/* ===== Üst bant ===== */}
       <header className={`cp-top${scrolled ? ' is-scrolled' : ''}`} ref={hdrRef}>
         <div className="cp-top-in">
@@ -638,11 +587,30 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               : <kbd>/</kbd>}
           </label>
 
-          <button type="button" className={`cp-live${refreshing ? ' is-busy' : ''}`} onClick={refresh} title="Fiyatları şimdi yenile">
-            <i className="cp-live-dot" />
-            <span className="cp-live-txt">Fiyatlar güncel <b>{lastRefreshed.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</b></span>
-            <Ico.refresh size={16} className="cp-live-ico" />
-          </button>
+          <div className={`cp-fxw${fxOpen ? ' is-open' : ''}`} onMouseEnter={() => setFxOpen(true)} onMouseLeave={() => setFxOpen(false)}>
+            <button type="button" className="cp-fxbtn" onClick={() => setFxOpen(v => !v)} aria-expanded={fxOpen} aria-label="Döviz kurları ve fiyat güncelliği" title="Döviz kurları">
+              {currencies.length > 0 ? <span aria-hidden="true">$</span> : <Ico.refresh size={18} />}
+              <i className="cp-fxdot" aria-hidden="true" />
+            </button>
+            {fxOpen && (
+              <div className="cp-fxpop" role="dialog" aria-label="Döviz kurları">
+                {currencies.length > 0 && (
+                  <ul className="cp-fxlist">
+                    {currencies.map((pb, i) => (
+                      <li key={pb.id} style={{ '--i': i }}>
+                        <span><b>{pb.sembol}</b>{pb.kisa_ad}</span>
+                        <strong>{Number(pb.kur).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ₺</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="cp-fxfoot">
+                  <span>Fiyatlar <b>{lastRefreshed.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</b> itibarıyla güncel</span>
+                  <button type="button" className={refreshing ? 'is-busy' : ''} onClick={refresh} aria-label="Fiyatları şimdi yenile" title="Şimdi yenile"><Ico.refresh size={15} /></button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <button type="button" className={`cp-cartbtn${cartCount ? ' has-items' : ''}`} data-cart-target onClick={() => setShowCart(true)} title="Sepetim">
             <Ico.basket size={20} />
@@ -656,34 +624,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         </div>
       </header>
 
-      {/* ===== Size özel şerit (indirimli ürün yoksa görünmez) ===== */}
-      <DealStrip items={dealItems} onPick={goToProduct} />
-
-      {/* ===== Karşılama ===== */}
-      <section className="cp-hero">
-        <div className="cp-hero-in">
-          <div className="cp-hello">
-            <span className="cp-hand">{greeting()},</span>
-            <h1>{customer.name}</h1>
-          </div>
-          <div className="cp-hero-right">
-            {currencies.length > 0 && (
-              <p className="cp-fx" aria-label="Döviz kurları">
-                {currencies.map(pb => (
-                  <span key={pb.id}>{pb.kisa_ad} <b>{Number(pb.kur).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺</b></span>
-                ))}
-              </p>
-            )}
-            <div className="cp-hero-tags">
-              <button type="button" className="cp-htag" onClick={resetAll}><b>{stats.total}</b> ürün</button>
-              {stats.fresh > 0 && <button type="button" className="cp-htag" onClick={() => { setSortBy('updated'); pickCat(null); }}><i className="cp-live-dot" /><b>{stats.fresh}</b> fiyat bugün güncellendi</button>}
-              {stats.added > 0 && <button type="button" className="cp-htag" onClick={() => { setSortBy('newest'); pickCat(null); }}><b>{stats.added}</b> yeni ürün</button>}
-              {discountText && <span className="cp-hstamp">{discountText}</span>}
-            </div>
-          </div>
-        </div>
-      </section>
-
       <div className="cp-body" ref={topRef}>
         {/* ===== Masaüstü yan menü ===== */}
         <aside className="cp-side" ref={sideRef}>
@@ -692,10 +632,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               <h2 className="cp-side-title">Reyonlar</h2>
               <ul className="cp-tree">
                 <li>
-                  <div className={`cp-tree-row${activeCatId == null ? ' is-on' : ''}`} style={{ '--d': 0 }}>
+                  <div className={`cp-tree-row${activeCatId == null && !dealsOn ? ' is-on' : ''}`} style={{ '--d': 0 }}>
                     <button type="button" className="cp-tree-btn" onClick={() => pickCat(null)}><span>Tüm ürünler</span><em>{base.length}</em></button>
                   </div>
                 </li>
+                {dealIds.size > 0 && !dealsEverywhere && (
+                  <li>
+                    <div className={`cp-tree-row cp-tree-deal${dealsOn ? ' is-on' : ''}`} style={{ '--d': 0 }}>
+                      <button type="button" className="cp-tree-btn" onClick={toggleDeals} aria-pressed={dealsOn}><span>Size özel</span><em>{dealIds.size}</em></button>
+                    </div>
+                  </li>
+                )}
                 {renderTree()}
               </ul>
             </div>
@@ -758,8 +705,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             </div>
           </div>
 
-          {(brands.length > 0 || (activeCat && isMobileNow())) && (
+          {(brands.length > 0 || dealsOn || (activeCat && isMobileNow())) && (
             <div className="cp-active">
+              {dealsOn && <button type="button" className="cp-pill cp-pill-deal" onClick={() => setOnlyDeals(false)}>Size özel <Ico.x size={13} /></button>}
               {activeCat && isMobileNow() && <button type="button" className="cp-pill cp-pill-cat" onClick={() => setCatId(null)}>{activeCat.name} <Ico.x size={13} /></button>}
               {brandList.filter(m => brands.includes(m.id)).map(m => (
                 <button key={m.id} type="button" className="cp-pill" onClick={() => toggleBrand(m.id)}>{m.ad} <Ico.x size={13} /></button>
@@ -787,13 +735,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                 {grouped && (
                   <h3 className="cp-sec-head">
                     <button type="button" onClick={() => s.cat && pickCat(s.cat.id)} disabled={!s.cat}>{s.cat ? s.cat.name : s.title}</button>
-                    <em>{sections.find(x => x.key === s.key)?.items.length} ürün</em>
-                    <span className="cp-sec-line" />
-                    {s.subs?.length > 0 && (
-                      <span className="cp-sec-subs">
-                        {s.subs.map(c => <button key={c.id} type="button" onClick={() => pickCat(c.id)}>{c.name}</button>)}
-                      </span>
-                    )}
+                    <em>{sections.find(x => x.key === s.key)?.items.length}</em>
                   </h3>
                 )}
                 {view === 'list' ? (
@@ -850,10 +792,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           {(close) => (
             <ul className="cp-tree cp-tree-lg">
               <li>
-                <div className={`cp-tree-row${activeCatId == null ? ' is-on' : ''}`} style={{ '--d': 0 }}>
+                <div className={`cp-tree-row${activeCatId == null && !dealsOn ? ' is-on' : ''}`} style={{ '--d': 0 }}>
                   <button type="button" className="cp-tree-btn" onClick={() => { pickCat(null); close(); }}><span>Tüm ürünler</span><em>{base.length}</em></button>
                 </div>
               </li>
+              {dealIds.size > 0 && !dealsEverywhere && (
+                <li>
+                  <div className={`cp-tree-row cp-tree-deal${dealsOn ? ' is-on' : ''}`} style={{ '--d': 0 }}>
+                    <button type="button" className="cp-tree-btn" onClick={() => { toggleDeals(); close(); }} aria-pressed={dealsOn}><span>Size özel</span><em>{dealIds.size}</em></button>
+                  </div>
+                </li>
+              )}
               {renderTree(null, 0, close)}
             </ul>
           )}
