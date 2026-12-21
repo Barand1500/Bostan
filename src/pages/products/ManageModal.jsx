@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import { SelectDropdown } from './cells';
 import { I } from './icons';
-import { iskontoLabel, lower, sanitizeIskonto } from './helpers';
+import { iskontoLabel, lower, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const META = {
   categories: { title: 'Kategoriler', icon: 'folder', placeholder: 'Yeni kategori adı', empty: 'Henüz kategori eklenmemiş.' },
@@ -79,12 +79,10 @@ function InlineName({ value, display, type = 'text', onSave, className = '' }) {
     <input
       autoFocus
       className="pr-iinput"
-      type={type}
-      min={type === 'number' ? 0 : undefined}
-      max={type === 'number' ? 100 : undefined}
-      step={type === 'number' ? 0.1 : undefined}
+      type="text"
+      inputMode={type === 'number' ? 'decimal' : undefined}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => setDraft(type === 'number' ? sanitizeDecimal(e.target.value) : e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null); }}
     />
@@ -195,12 +193,10 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
             )}
             <input
               className="pr-input"
-              type={type === 'kdv' ? 'number' : 'text'}
-              min={type === 'kdv' ? 0 : undefined}
-              max={type === 'kdv' ? 100 : undefined}
-              step={type === 'kdv' ? 0.01 : undefined}
+              type="text"
+              inputMode={type === 'kdv' ? 'decimal' : undefined}
               value={input}
-              onChange={(e) => { setInput(e.target.value); setError(''); }}
+              onChange={(e) => { setInput(type === 'kdv' ? sanitizeDecimal(e.target.value) : e.target.value); setError(''); }}
               placeholder={editingCatId ? 'Kategori adını düzenleyin' : meta.placeholder}
               aria-label={meta.placeholder}
             />
@@ -223,7 +219,15 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
         </form>
 
         {showSearch && (
-          <label className="pr-manage-search"><I.search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Listede ara…" aria-label="Listede ara" /></label>
+          <label className="pr-manage-search">
+            <I.search size={16} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Listede ara…" aria-label="Listede ara" />
+            {q && (
+              <button type="button" className="pr-manage-search-x" onClick={() => setQ('')} aria-label="Aramayı temizle">
+                <I.x size={14} />
+              </button>
+            )}
+          </label>
         )}
 
         <div className="pr-manage-list">
@@ -244,7 +248,13 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                 value={String(parseFloat(k.oran))}
                 display={`%${parseFloat(k.oran)}`}
                 type="number"
-                onSave={(v) => { const n = parseFloat(v); if (!isNaN(n) && n >= 0) updateKdvOrani(k.id, n); }}
+                onSave={(v) => {
+                  const n = parseFloat(v);
+                  if (isNaN(n) || n < 0 || n > 100) { setError('Lütfen 0-100 arasında geçerli bir oran girin.'); return; }
+                  if (kdvOranlari.some((x) => x.id !== k.id && parseFloat(x.oran) === n)) { setError(`%${n} oranı zaten mevcut.`); return; }
+                  setError('');
+                  updateKdvOrani(k.id, n);
+                }}
               />
               <span className="pr-mrow-act">
                 <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label={`%${parseFloat(k.oran)} oranını sil`} onClick={() => askConfirm(`"%${parseFloat(k.oran)}" KDV oranını silmek istiyor musunuz?`, () => deleteKdvOrani(k.id))}><I.trash size={16} /></button>
@@ -253,7 +263,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
           ))}
 
           {type === 'categories' && list.map((c) => (
-            <div key={c.id} className={`pr-mrow${editingCatId === c.id ? ' is-editing' : ''}`} style={{ paddingLeft: needle ? 14 : 14 + c.level * 20 }}>
+            <div key={c.id} className={`pr-mrow${editingCatId === c.id ? ' is-editing' : ''}`} style={{ paddingLeft: 14 + c.level * 20 }}>
               <span className={`pr-treemark${c.level > 0 ? ' is-sub' : ''}`}>{c.level > 0 ? '↳' : <I.folder size={16} />}</span>
               <span className="pr-mrow-main">
                 <b>{c.name}</b>
