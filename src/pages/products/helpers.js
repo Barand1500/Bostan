@@ -45,6 +45,26 @@ export const iskontoLabel = (expr, tipi) => {
   return { text: tipi === 'tutar' ? `${parts[0]}₺` : `%${parts[0]}`, full: null };
 };
 
+// Ürün bazlı iskontolu net fiyat ve karşıt KDV (dahil <-> hariç) hesaplaması
+export const calcPriceBreakdown = (price, iskontoOrani, iskontoTipi, kdvOrani, kdvDahil) => {
+  const base = Number(price) || 0;
+  const tip = iskontoTipi || 'oran';
+  const eff = calcIskontoEfektif(iskontoOrani, tip);
+  const hasDiscount = eff != null && eff > 0 && base > 0;
+  const net = hasDiscount
+    ? (tip === 'tutar' ? Math.max(0, base - eff) : Math.max(0, base * (1 - eff / 100)))
+    : base;
+  const kdv = kdvOrani !== null && kdvOrani !== undefined && kdvOrani !== '' ? parseFloat(kdvOrani) : null;
+  let altLabel = null;
+  let altPrice = null;
+  if (kdv !== null && !isNaN(kdv) && kdv > 0 && net > 0) {
+    const dahil = isDahil(kdvDahil);
+    altLabel = dahil ? 'Hariç' : 'Dahil';
+    altPrice = dahil ? net / (1 + kdv / 100) : net * (1 + kdv / 100);
+  }
+  return { base, net, hasDiscount, altLabel, altPrice };
+};
+
 export const numOrNull = (v) => (v === '' || v == null ? null : parseFloat(v));
 
 export const bySira = (a, b) => {

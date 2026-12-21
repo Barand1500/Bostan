@@ -217,6 +217,8 @@
 .pr-c-price { white-space: nowrap; }
 .pr-c-price b { font-size: 17px; font-weight: 800; letter-spacing: -.025em; }
 .pr-c-price em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--bx-mute); }
+.pr-price-sub { display: flex; flex-direction: column; gap: 1px; padding: 0 10px 2px; font-size: 11.5px; line-height: 1.35; color: var(--bx-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr-price-sub .is-net { color: var(--bx-accent-deep); font-weight: 600; }
 .pr-c-pack { min-height: 26px; padding: 2px 8px; font-size: 12.5px; color: var(--bx-ink-2); }
 .pr-c-pack.is-empty { color: var(--bx-mute-2); }
 .pr-c-qty { min-height: 26px; padding: 2px 8px; font-size: 12.5px; font-weight: 600; color: var(--bx-mute); }
@@ -334,6 +336,8 @@
 .pr-m-price { display: flex; align-items: baseline; gap: 6px; }
 .pr-m-price b { font-size: 16.5px; font-weight: 800; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 .pr-m-price span { font-size: 12.5px; color: var(--bx-mute); }
+.pr-m-subprice { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; color: var(--bx-mute); font-variant-numeric: tabular-nums; }
+.pr-m-subprice .is-net { color: var(--bx-accent-deep); font-weight: 600; }
 .pr-m-stock { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .pr-m-stock .pr-switch { margin: -8px -8px -4px 0; padding: 8px; }
 .pr-m-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }

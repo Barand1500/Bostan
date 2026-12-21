@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import Thumb from './Thumb';
 import Switch from './Switch';
-import { fmtMoney, isDahil, iskontoLabel, leafCategories } from './helpers';
+import { calcPriceBreakdown, fmtMoney, isDahil, iskontoLabel, leafCategories } from './helpers';
 
 // Telefon: dokununca alttan açılan düzenleme sayfası; stok anahtarı kartın üzerinde
 function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoom }) {
@@ -9,6 +9,7 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const meta = [p.stokKodu, p.markaAd].filter(Boolean);
+  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   return (
     <div className={`pr-card-row${p.inStock ? '' : ' is-out'}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
@@ -17,6 +18,12 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
         <button type="button" className="pr-m-name" onClick={() => onOpen(p)}>{p.name}</button>
         {meta.length > 0 && <div className="pr-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>}
         <div className="pr-m-price"><b>{fmtMoney(p.price, p.pbSembol)}</b><span>/ {p.unit || '—'}</span></div>
+        {(pb.hasDiscount || pb.altPrice != null) && (
+          <div className="pr-m-subprice">
+            {pb.hasDiscount && <span className="is-net">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
+            {pb.altPrice != null && <span>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
+          </div>
+        )}
       </div>
       <div className="pr-m-stock">
         <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />

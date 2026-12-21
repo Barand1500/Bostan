@@ -13,7 +13,7 @@ const ALAN = {
   adet_gr:        { icon: 'scale',   preview: () => <span className="st-pv-chip">500 gr</span> },
   aciklama:       { icon: 'text',    preview: () => <span className="st-pv-desc">Kısa ürün açıklaması bu satırda görünür.</span> },
   stok_miktari:   { icon: 'stock',   preview: () => <span className="st-pv-meta"><I.stock size={13} />240 adet stokta</span> },
-  kdv:            { icon: 'receipt', preview: () => <span className="st-pv-meta"><I.receipt size={13} />KDV %10 · Dahil</span> },
+  kdv:            { icon: 'receipt', preview: () => <span className="st-pv-meta"><I.receipt size={13} />KDV %10 · Dahil · Hariç 113,64 ₺</span> },
   son_guncelleme: { icon: 'clock',   preview: () => <span className="st-pv-meta"><I.clock size={13} />{new Date().toLocaleDateString('tr-TR')}</span> },
 };
 

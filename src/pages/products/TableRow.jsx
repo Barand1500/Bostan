@@ -7,7 +7,7 @@ import { TextCell, PopCell, OptionList } from './cells';
 import CatCreateRow from './CatCreateRow';
 import { useCatCreate } from './hooks';
 import { I } from './icons';
-import { COLS, fmtDateTime, isDahil, iskontoLabel, leafCategories, lower, sanitizeIskonto } from './helpers';
+import { COLS, calcPriceBreakdown, fmtDateTime, fmtMoney, isDahil, iskontoLabel, leafCategories, lower, sanitizeIskonto } from './helpers';
 
 // Kategori seçim paneli (çoklu, anında kaydeder)
 function CatPanel({ ids, catIndex, onChange, close }) {
@@ -67,6 +67,7 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const hasImg = !!p.image && !/^\s*$/.test(p.image);
+  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
@@ -98,6 +99,12 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
 
       <td>
         <TextCell r={r} c={COLS.price} value={p.price} kind="decimal" clearable={false} className="pr-c-price" title="Fiyat" display={<><b>{Number(p.price).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>} onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }} />
+        {(pb.hasDiscount || pb.altPrice != null) && (
+          <div className="pr-price-sub">
+            {pb.hasDiscount && <span className="is-net" title="İskontolu net fiyat">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
+            {pb.altPrice != null && <span title={pb.altLabel === 'Hariç' ? 'KDV hariç fiyat' : 'KDV dahil fiyat'}>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
+          </div>
+        )}
       </td>
 
       <td>

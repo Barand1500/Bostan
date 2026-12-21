@@ -30,7 +30,16 @@ function ProductImage({ p, siteSettings }) {
   );
 }
 
-const kdvText = (oran, dahil) => `%${parseFloat(oran) % 1 === 0 ? parseInt(oran) : parseFloat(oran)} KDV ${dahil ? 'dahil' : 'hariç'}`;
+const kdvText = (oran, dahil, finalPrice, sembol) => {
+  const rate = parseFloat(oran);
+  const labelRate = rate % 1 === 0 ? parseInt(oran, 10) : rate;
+  const base = `%${labelRate} KDV ${dahil ? 'dahil' : 'hariç'}`;
+  if (!isNaN(rate) && rate > 0 && finalPrice > 0) {
+    const other = dahil ? finalPrice / (1 + rate / 100) : finalPrice * (1 + rate / 100);
+    return `${base} · ${dahil ? 'Hariç' : 'Dahil'} ${fmtNum(other)} ${sembol || '₺'}`;
+  }
+  return base;
+};
 
 function ProductCard({ p, view, index, ozelList, discount, categories, markalar, order, siteSettings, gorunum, cartQ, onQty }) {
   const [unitIdx, setUnitIdx] = useState(0);
@@ -50,7 +59,7 @@ function ProductCard({ p, view, index, ozelList, discount, categories, markalar,
   if (gorunum.koli_ici_adet && p.koliIciAdet > 0) meta.push(<span key="c" className="cp-meta">Koli {p.koliIciAdet}</span>);
   if (gorunum.adet_gr && p.adetGr > 0) meta.push(<span key="g" className="cp-meta">{p.adetGr} gr</span>);
   if (gorunum.stok_miktari && p.stokMiktari > 0) meta.push(<span key="s" className="cp-meta cp-meta-ok">Stok {p.stokMiktari}</span>);
-  const kdv = gorunum.kdv && pr.kdvOrani != null && pr.kdvDahil != null ? kdvText(pr.kdvOrani, pr.kdvDahil) : null;
+  const kdv = gorunum.kdv && pr.kdvOrani != null && pr.kdvDahil != null ? kdvText(pr.kdvOrani, pr.kdvDahil, pr.finalPrice, pr.sembol) : null;
 
   const units = multi ? (
     <div className="cp-units" role="group" aria-label="Birim seç">
