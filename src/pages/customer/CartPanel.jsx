@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ico } from './icons';
-import { fmtNum, swatch } from './pricing';
+import { fmtNum } from './pricing';
+import { defaultVisual } from './facts';
 import { normalizeWhatsApp, whatsappText } from './cart';
 import QtyControl from './QtyControl';
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-function Thumb({ p }) {
-  const [broken, setBroken] = useState(false);
-  if (p.image && !broken) return <img src={p.image} alt="" loading="lazy" onError={() => setBroken(true)} />;
-  return <span className="cp-ph" style={{ '--sw': swatch(p.name) }}>{p.name.charAt(0).toLocaleUpperCase('tr-TR')}</span>;
+// Resmi olmayan üründe yöneticinin seçtiği varsayılan görsel (özel resim / paket / elma)
+function Thumb({ p, dv }) {
+  const [stage, setStage] = useState(0); // 0: ürünün görseli → 1: varsayılan görsel → 2: çizim işareti
+  const own = stage === 0 && !!p.image;
+  const src = own ? p.image : (stage < 2 && dv.url) || '';
+  if (src) return <img key={own ? 'own' : 'def'} src={src} alt="" loading="lazy" decoding="async" onError={() => setStage(own && dv.url ? 1 : 2)} />;
+  const Glyph = dv.kind === 'elma' ? Ico.apple : Ico.box;
+  return <span className="cp-ph cp-ph-glyph"><Glyph size={26} stroke={1.5} /></span>;
 }
 
 function Money({ n, sym = '₺', className }) {
@@ -23,6 +28,7 @@ function Money({ n, sym = '₺', className }) {
  * → kanal seçimi (WhatsApp / e-posta, yöneticinin ayarladıkları) → "Sipariş yolda" damgası.
  */
 export default function CartPanel({ customer, siteName, siteSettings, lines, sum, suggestions, onQty, onClose, onSent, onBrowse, notify }) {
+  const dv = defaultVisual(siteSettings);
   const [closing, setClosing] = useState(false);
   const [step, setStep] = useState('cart'); // cart → send → done
   const [note, setNote] = useState('');
@@ -99,7 +105,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
       <div className="cp-sugg-row">
         {suggestions.map(s => (
           <div key={s.p.id} className="cp-sugg-card">
-            <div className="cp-sugg-img"><Thumb p={s.p} />{s.pr.badgeLabel && <em>{s.pr.badgeLabel}</em>}</div>
+            <div className="cp-sugg-img"><Thumb p={s.p} dv={dv} />{s.pr.badgeLabel && <em>{s.pr.badgeLabel}</em>}</div>
             <b>{s.p.name}</b>
             <span className="cp-sugg-price"><Money n={s.pr.finalPrice} sym={s.pr.sembol} /> <i>/ {s.unit.toLocaleLowerCase('tr-TR')}</i></span>
             <button type="button" onClick={(e) => onQty(s.p.id, s.unitKey, 1, e.currentTarget)} aria-label={`${s.p.name} sepete ekle`}><Ico.plus size={16} stroke={2.4} /></button>
@@ -184,7 +190,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
         <ul className="cp-lines">
           {okLines.map((l, i) => (
             <li key={l.key} className={`cp-line${l.saving > 0 ? ' has-deal' : ''}`} style={{ '--i': Math.min(i, 10) }}>
-              <div className="cp-line-img"><Thumb p={l.p} /></div>
+              <div className="cp-line-img"><Thumb p={l.p} dv={dv} /></div>
               <div className="cp-line-main">
                 <b>{l.p.name}</b>
                 <span className="cp-line-unit">{fmtNum(l.price)} {l.pr.sembol} / {l.unit.toLocaleLowerCase('tr-TR')}{l.saving > 0 && <em> · size özel</em>}</span>

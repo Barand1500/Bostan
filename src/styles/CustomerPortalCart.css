@@ -40,7 +40,7 @@
 .cp-v .cp-sugg-card b { font-weight: 600; }
 .cp-v .cp-sugg-price { padding-right: 0; color: var(--deal); }
 .cp-v .cp-sugg-card > button { top: 90px; right: 8px; bottom: auto; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--ink); box-shadow: 0 6px 14px -6px rgb(27 27 31 / .35), inset 0 0 0 1px rgb(27 27 31 / .06); }
-.cp-v .cp-sugg-card > button:hover { background: var(--ink); color: #fff; transform: scale(1.1) rotate(90deg); }
+.cp-v .cp-sugg-card > button:hover { background: var(--acc); color: #fff; transform: scale(1.1) rotate(90deg); }
 
 /* Not, bilgi, toplam */
 .cp-v .cp-note { margin-top: 24px; }

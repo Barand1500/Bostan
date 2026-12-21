@@ -1,0 +1,11 @@
+.cp-cats > li { min-width: 0; }
+.cp-cat-name:has(small) { display: block; }
+.cp-cats-grid .cp-cat-name { display: block; overflow-wrap: anywhere; }
+
+@media (max-width: 399px) {
+  .cp-cats-grid { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .cp-cats-grid .cp-cat { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 54px; }
+  .cp-cats-grid .cp-face { grid-row: auto; }
+  .cp-cats-grid .cp-cat-name { align-self: center; }
+  .cp-cats-grid .cp-cat em { grid-column: auto; align-self: center; margin: 0; }
+}

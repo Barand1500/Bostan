@@ -1,11 +1,13 @@
-import { memo, useState } from 'react';
-import { computePricing, fmtNum, timeAgo } from './pricing';
-import { unitKeyOf } from './cart';
+import { memo, useEffect, useState } from 'react';
+import { fmtNum } from './pricing';
+import { LIST_SLOTS, defaultVisual, describeProduct, splitName } from './facts';
 import QtyControl from './QtyControl';
+import Kunye from './Kunye';
+import { Ico } from './icons';
 import ClampText from '../../components/ClampText';
 
 // Büyük tam sayı + küçük kuruş + sembol
-function Price({ n, sym, className }) {
+export function Price({ n, sym, className }) {
   const s = fmtNum(n);
   const i = s.lastIndexOf(',');
   return (
@@ -16,48 +18,65 @@ function Price({ n, sym, className }) {
 }
 
 // Görsel varsa görseli, yoksa null döner (kart o zaman ürün adını karonun içine yazar)
-function ProductImage({ p, siteSettings, onMissing }) {
-  const [broken, setBroken] = useState(false);
-  const fallbackUrl = siteSettings?.varsayilan_gorsel_tipi === 'ozel' ? siteSettings?.varsayilan_gorsel_url : '';
-  const src = (!broken && p.image) || fallbackUrl;
-  if (src) return <img src={src} alt="" loading="lazy" onError={() => { setBroken(true); if (!fallbackUrl) onMissing?.(); }} />;
-  return null;
+// Sıra: ürünün kendi görseli → yöneticinin yüklediği varsayılan görsel → hiçbiri (onMissing: karo çizim işaretine döner)
+export function ProductImage({ p, fallbackUrl, onMissing }) {
+  const [stage, setStage] = useState(0);
+  const own = stage === 0 && !!p.image;
+  const src = own ? p.image : (stage < 2 && fallbackUrl) || '';
+  if (!src) return null;
+  const onError = () => {
+    const next = own && fallbackUrl ? 1 : 2;
+    setStage(next);
+    if (next === 2) onMissing?.();
+  };
+  return <img key={own ? 'own' : 'def'} src={src} alt="" loading="lazy" decoding="async" draggable="false" onError={onError} />;
 }
 
-const kdvText = (oran, dahil, finalPrice, sembol) => {
-  const rate = parseFloat(oran);
-  const labelRate = rate % 1 === 0 ? parseInt(oran, 10) : rate;
-  const base = `%${labelRate} KDV ${dahil ? 'dahil' : 'hariç'}`;
-  if (!isNaN(rate) && rate > 0 && finalPrice > 0) {
-    const other = dahil ? finalPrice / (1 + rate / 100) : finalPrice * (1 + rate / 100);
-    return `${base} · ${dahil ? 'Hariç' : 'Dahil'} ${fmtNum(other)} ${sembol || '₺'}`;
-  }
-  return base;
-};
+// Ad + (ayrılabiliyorsa) boyut: "ABALI AYCICEK YAGI" / "5 LT PET (4)"
+function Name({ name, as: Tag = 'h3', className }) {
+  const { base, size } = splitName(name);
+  // "AYCA&OZISIK&ERSOZ" gibi bitişik adlar dar karoda kelime ortasından değil, & ve / sonrasından kırılsın
+  return <Tag className={className} title={name}><span className="cp-nm">{base.replace(/([&/])(?=\S)/g, '$1\u200b')}</span>{size && <>{' '}<span className="cp-size">{size}</span></>}</Tag>;
+}
 
-function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultList = null, discount, categories, markalar, order, siteSettings, gorunum, cartQ, onQty, quietDeal }) {
+// İkonlu bilgi kalemleri: her alanın ne olduğu ikonundan anlaşılır (ikonlar CSS maskesi; fazladan düğüm yok)
+function Facts({ items, className, copy }) {
+  if (!items.length) return null;
+  return (
+    <ul className={`cp-facts${className ? ` ${className}` : ''}`}>
+      {items.map(f => (f.empty
+        ? <li key={f.k} data-k={f.k} className="is-empty" aria-hidden="true" />
+        : (
+          <li key={f.k} data-k={f.k} title={f.label}>
+            <span className="cp-sr">{f.label}: </span>
+            {copy && f.copy ? <button type="button" data-copy={f.v} title={`${f.label} · kopyalamak için tıklayın`}>{f.v}</button> : f.v}
+          </li>
+        )
+      ))}
+    </ul>
+  );
+}
+
+const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultList = null, discount, categories, markalar, order, siteSettings, gorunum, cartQ, onQty, quietDeal, hitQ, flipped, onDetail, onZoom }) {
   const [unitIdx, setUnitIdx] = useState(0);
-  const list = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : null;
-  const ozelFiyat = list ? (list[unitIdx] || list[0]) : null;
-  // Tek satır varsa seçici ÇIKMAZ; 2+ satır varsa müşteriye birim seçici gösterilir
-  const multi = list && list.length > 1;
-  const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: defaultList || p.fiyatlar, discount, categories, markalar, order });
-  const barkod = ozelFiyat?.barkod || p.barkod;
-  const gramaj = ozelFiyat?.adet_gr != null ? parseFloat(ozelFiyat.adet_gr) : p.adetGr;
-  const updated = timeAgo(p.lastPriceChange);
-  const tl = pr.isTRY ? null : Math.round(pr.finalPrice * pr.kur * 100) / 100;
-  const [imgGone, setImgGone] = useState(false);
-  const hasFallback = siteSettings?.varsayilan_gorsel_tipi === 'ozel' && !!siteSettings?.varsayilan_gorsel_url;
-  const hasImg = (!!p.image && !imgGone) || hasFallback;
+  const d = describeProduct({ p, ozelList, unitIdx, isCustomList, defaultList, discount, categories, markalar, order, gorunum, quietDeal });
+  const { list, multi, pr, barkod, tl, carpanInfo, loud, dealLabel, unitName, unitKey, facts, kdv } = d;
 
-  const meta = [];
-  if (gorunum.stok_kodu && p.stokKodu) meta.push(p.stokKodu);
-  if (gorunum.barkod && barkod) meta.push(barkod);
-  if (gorunum.koli_ici_adet && pr.carpan > 1) meta.push(`×${parseFloat(pr.carpan)}`);
-  if (gorunum.adet_gr && gramaj > 0) meta.push(`${gramaj} gr`);
-  if (gorunum.stok_miktari && p.stokMiktari > 0) meta.push(`Stok ${p.stokMiktari}`);
-  const metaText = meta.join(' · ');
-  const kdv = gorunum.kdv && pr.kdvOrani != null && pr.kdvDahil != null ? kdvText(pr.kdvOrani, pr.kdvDahil, pr.finalPrice, pr.sembol) : null;
+  const [imgGone, setImgGone] = useState(false);
+  const dv = defaultVisual(siteSettings);
+  const hasImg = !imgGone && (!!p.image || !!dv.url);
+  const Glyph = dv.kind === 'elma' ? Ico.apple : Ico.box;
+
+  // Arka yüz: kart iki aşamada döner (ön yüz 90°'ye kadar kapanır, arka yüz −90°'den açılır)
+  const [face, setFace] = useState({ back: false, n: 0 });
+  useEffect(() => {
+    if (!!flipped === face.back) return undefined;
+    const t = setTimeout(() => setFace(f => ({ back: !!flipped, n: f.n + 1 })), reduced() ? 0 : 200);
+    return () => clearTimeout(t);
+  }, [flipped, face.back]);
+  const turning = !!flipped !== face.back;
 
   const unitCounts = multi ? list.reduce((m, f) => {
     const k = String(f.birim_adi || p.unit || '').trim().toLocaleLowerCase('tr-TR');
@@ -80,29 +99,35 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
     </div>
   ) : null;
 
-  const carpanInfo = pr.carpan > 1 ? `×${parseFloat(pr.carpan)} · ${fmtNum(pr.finalUnitPrice)} ${pr.sembol}/birim` : '';
-  const loud = pr.hasDeal && !quietDeal; // hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
-  const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel.replace(/^%/, '%')}` : 'Size özel') : '';
   // Birim fiyatın yanında: "24,50 ₺ / kg"
-  const unitName = (multi ? (ozelFiyat?.birim_adi || pr.unit) : pr.unit) || 'Kg';
   const per = <span className="cp-per">/ {unitName.toLocaleLowerCase('tr-TR')}</span>;
   // Sepet: seçili birimin miktarı
-  const unitKey = unitKeyOf(ozelFiyat);
   const qty = cartQ?.[unitKey] || 0;
   const setQ = (n, el) => onQty(p.id, unitKey, n, el);
   const inCartAny = cartQ && Object.keys(cartQ).length > 0;
+  const openDetail = () => onDetail(p.id, unitIdx);
 
-  /* ---------- Liste satırı ---------- */
+  /* ---------- Liste satırı: hız görünümü, 3B yok; kimlik solda, para sağda ---------- */
   if (view === 'list') {
+    // Kod, barkod ve stok sabit yuvalarda durur: değerler alt alta sütun gibi hizalanır
+    const slotKeys = LIST_SLOTS.filter(s => gorunum[s.on]).map(s => s.k);
+    const byKey = new Map(facts.map(f => [f.k, f]));
+    const rowFacts = [
+      ...slotKeys.map(k => byKey.get(k) || { k, empty: true }),
+      ...facts.filter(f => !slotKeys.includes(f.k)),
+    ];
+    const hasReal = rowFacts.some(f => !f.empty);
     return (
       <div id={`cp-p-${p.id}`} className={`cp-row${pr.hasDeal ? ' has-deal' : ''}${inCartAny ? ' in-cart' : ''}`} style={{ '--i': Math.min(index, 14) }}>
-        <div className={`cp-row-img${hasImg ? '' : ' is-type'}`}>
-          {hasImg ? <ProductImage p={p} siteSettings={siteSettings} onMissing={() => setImgGone(true)} /> : <span aria-hidden="true">{p.name.charAt(0).toLocaleUpperCase('tr-TR')}</span>}
-        </div>
+        <button type="button" className={`cp-row-img${hasImg ? '' : ' is-type'}`} onClick={openDetail} aria-label={`${p.name}: künyeyi göster`}>
+          {hasImg ? <ProductImage p={p} fallbackUrl={dv.url} onMissing={() => setImgGone(true)} /> : <Glyph size={24} stroke={1.5} />}
+        </button>
         <div className="cp-row-main">
-          <div className="cp-row-name">{p.name}</div>
+          <button type="button" style={{ textAlign: 'start' }} onClick={openDetail} title="Künyeyi göster">
+            <Name name={p.name} as="span" className="cp-row-name" />
+          </button>
           {gorunum.aciklama && p.aciklama && <ClampText className="cp-desc" text={p.aciklama} lines={1} />}
-          {(metaText || kdv) && <p className="cp-sub">{[metaText, kdv].filter(Boolean).join(' · ')}</p>}
+          {hasReal && <Facts items={rowFacts} className="cp-facts-slots" copy />}
           {units}
         </div>
         <div className="cp-row-price">
@@ -114,16 +139,17 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
           {(carpanInfo || dealLabel || tl != null) && (
             <span className="cp-tl">{[carpanInfo, dealLabel, tl != null ? `≈ ${fmtNum(tl)} ₺` : ''].filter(Boolean).join(' · ')}</span>
           )}
+          {kdv && <span className="cp-kdv">{[kdv.short, kdv.other].filter(Boolean).join(' · ')}</span>}
         </div>
         <div className="cp-row-cart"><QtyControl qty={qty} unit={unitName} onChange={setQ} compact /></div>
-        {gorunum.son_guncelleme && <div className="cp-row-date">{updated || '—'}</div>}
       </div>
     );
   }
 
   /* ---------- Vitrin karosu ----------
      Kutu yok: görsel tam kare bir karoda durur, bilgiler doğrudan sayfanın üstünde.
-     Görseli olmayan üründe boş kare yerine kompakt bir "etiket": ad üstte, fiyat altta, hepsi karonun içinde. */
+     Görseli olmayan üründe boş kare yerine kompakt bir "etiket": ad üstte, fiyat altta, hepsi karonun içinde;
+     arkasında yöneticinin seçtiği varsayılan görsel (paket / elma) soluk bir çizim olarak durur. */
   const priceLine = (
     <div className="cp-price-line">
       <Price key={pr.finalPrice} className={`cp-final${loud ? ' is-deal' : ''}`} n={pr.finalPrice} sym={pr.sembol} />
@@ -131,36 +157,59 @@ function ProductCard({ p, view, index, ozelList, isCustomList = false, defaultLi
       {pr.showCrossed && <Price className="cp-crossed" n={pr.crossed} sym={pr.sembol} />}
     </div>
   );
-  const fine = [carpanInfo, tl != null ? `≈ ${fmtNum(tl)} ₺` : '', kdv, gorunum.son_guncelleme && updated ? updated : ''].filter(Boolean).join(' · ');
+  const fine = [carpanInfo, tl != null ? `≈ ${fmtNum(tl)} ₺` : '', kdv ? kdv.short : ''].filter(Boolean).join(' · ');
   const cartBtn = <div className="cp-tile-cart"><QtyControl qty={qty} unit={unitName} onChange={setQ} /></div>;
+  // Ön yüzde tek satır: sığan kalemler bütün görünür, sığmayan hiç görünmez. Kod ya da barkodla arandıysa o kalem öne geçer.
+  const hit = hitQ ? facts.find(f => f.copy && f.v.toLocaleLowerCase('tr-TR').includes(hitQ)) : null;
+  const front = hit ? [hit, ...facts.filter(f => f !== hit)] : facts;
+
+  const onTileClick = (e) => {
+    if (e.target.closest('button, input, label, .cp-tile-cart')) return;
+    openDetail();
+  };
 
   return (
-    <article id={`cp-p-${p.id}`} className={`cp-card${hasImg ? '' : ' is-type'}${loud ? ' has-deal' : ''}${inCartAny ? ' in-cart' : ''}`} style={{ '--i': Math.min(index, 14) }}>
-      {hasImg ? (
-        <div className="cp-tile">
-          <ProductImage p={p} siteSettings={siteSettings} onMissing={() => setImgGone(true)} />
-          {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
-          {cartBtn}
-        </div>
-      ) : (
-        <div className="cp-tile">
-          <h3 className="cp-tile-name">{p.name}</h3>
-          <div className="cp-tile-price">
-            {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
-            {priceLine}
-            {carpanInfo && <p className="cp-mult">{carpanInfo}</p>}
-          </div>
-          {cartBtn}
-        </div>
-      )}
+    <article
+      id={`cp-p-${p.id}`}
+      className={`cp-card${hasImg ? '' : ' is-type'}${loud ? ' has-deal' : ''}${inCartAny ? ' in-cart' : ''}${turning ? ' is-turning' : ''}${face.back ? ' is-back' : ''}${face.n > 0 ? ' was-turned' : ''}`}
+      style={{ '--i': Math.min(index, 14) }}
+    >
+      <div className="cp-tile" style={{ cursor: 'pointer' }} onClick={onTileClick}>
+        {hasImg ? (
+          <ProductImage p={p} fallbackUrl={dv.url} onMissing={() => setImgGone(true)} />
+        ) : (
+          <span className="cp-tile-glyph" aria-hidden="true"><Glyph size={96} stroke={1.35} /></span>
+        )}
+        {dealLabel && <span className="cp-tile-deal">{dealLabel}</span>}
+        <button type="button" className="cp-tile-more" onClick={openDetail} aria-label={`${p.name}: künyeyi göster`} title="Künyeyi göster" tabIndex={face.back ? -1 : 0}>
+          <Ico.info size={16} stroke={2.3} />
+        </button>
+        {cartBtn}
+      </div>
       <div className="cp-info">
         {units}
-        {hasImg && <h3 className="cp-name">{p.name}</h3>}
+        <Name name={p.name} className="cp-name" />
         {gorunum.aciklama && p.aciklama && <ClampText className="cp-desc" text={p.aciklama} lines={1} />}
-        {metaText && <p className="cp-sub">{metaText}</p>}
-        {hasImg && priceLine}
-        {fine && <p className="cp-fine" title={fine}>{fine}</p>}
+        {priceLine}
+        {fine && <p className="cp-fine" title={[fine, kdv?.other].filter(Boolean).join(' · ')}>{fine}</p>}
+        <Facts items={front} className="cp-facts-one" />
       </div>
+
+      {face.back && (
+        <div className="cp-back" role="group" aria-label={`${p.name} künyesi`}>
+          <header className="cp-back-head">
+            <Name name={p.name} />
+            <button type="button" className="cp-back-x" onClick={() => onDetail(null)} aria-label="Ön yüze dön" title="Ön yüze dön" autoFocus>
+              <Ico.x size={15} stroke={2.2} />
+            </button>
+          </header>
+          <Kunye facts={facts} kdv={kdv} aciklama={gorunum.aciklama ? p.aciklama : ''} barkod={gorunum.barkod ? barkod : ''} onZoom={(code) => onZoom(code, p.name)} />
+          <footer className="cp-back-foot">
+            {priceLine}
+            <QtyControl qty={qty} unit={unitName} onChange={setQ} compact />
+          </footer>
+        </div>
+      )}
     </article>
   );
 }

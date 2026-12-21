@@ -1,32 +1,13 @@
-/* =====================================================================
-   MÜŞTERİ PORTALI — "Vitrin" katmanı (CustomerPortal.css'in üstüne biner)
-   Amaç: ferahlık. Kutu içinde kutu yok; ürün görseli tam kare bir karoda durur,
-   bilgiler doğrudan sayfanın üstündedir. Sıcak nötr zemin + mürekkep rengi düğmeler;
-   renk yalnızca indirimde (kiremit). Mavi tonlu yüzey yok.
-   Kök: .cp-root.cp-v  (özgüllük eski kuralların ve mobil medya kurallarının üstünde)
-   ===================================================================== */
-
-html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
+html:has(.cp-v), html:has(.cp-v) body { background: #fff; }
 
 .cp-root.cp-v {
-  /* tokens.css'teki mavi vurguyu bu ekranda nötrle: paneller ve alt menü de aynı dili konuşsun */
-  --bx-accent: #1b1b1f;
-  --bx-accent-deep: #1b1b1f;
-  --bx-accent-soft: rgb(27 27 31 / .08);
-  --bx-accent-tint: #f2f0eb;
-  --bx-accent-glow: rgb(27 27 31 / .26);
-  --bx-on-accent: #fff;
-  --bx-paper: #f2f0eb;
-  --bx-paper-2: #e9e6df;
-  --bx-line: #ebe8e1;
-  --bx-line-2: #dcd8cf;
-  --bx-ink: #1b1b1f;
-  --bx-ink-2: #303035;
-  --bx-mute: #74726b;
-  --bx-mute-2: #a7a49b;
-  --bx-glass: rgb(250 249 246 / .82);
-  --bg: #faf9f6;
-  --tile: #f1efe9;
+  --bg: #fff;
+  --tile: #eff4ff;
+  --fill: #f3f6fc;
+  --fill-2: #e9effb;
+  --ink: #162443;
+  --muted: #556480;
+  --muted-2: #64728c;
   --deal: #cf4a2b;
   --deal-soft: rgb(207 74 43 / .1);
   --pad: clamp(16px, 2.6vw, 48px);
@@ -88,7 +69,7 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
 .cp-v .cp-tree-deal .cp-tree-btn em { color: var(--deal); }
 .cp-v .cp-tree-deal.is-on { background: var(--deal-soft); }
 .cp-v .cp-brand { background: none; }
-.cp-v .cp-brand.is-on { background: var(--ink); color: #fff; box-shadow: none; }
+.cp-v .cp-brand.is-on { background: var(--acc); color: #fff; box-shadow: none; }
 .cp-v .cp-brand.is-on em { color: rgb(255 255 255 / .7); }
 
 /* ---------- Başlık çubuğu ---------- */
@@ -125,25 +106,18 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
   .cp-v .cp-card:hover .cp-tile { transform: translateY(-5px); box-shadow: 0 26px 44px -28px rgb(27 27 31 / .42); }
   .cp-v .cp-card:hover .cp-tile > img { transform: scale(1.045); }
 }
-.cp-v .cp-card.in-cart .cp-tile { outline-color: var(--ink); }
+.cp-v .cp-card.in-cart .cp-tile { outline-color: var(--acc); }
 
 /* Görseli olmayan ürün: boş kare yerine kompakt etiket — ad üstte, fiyat altta, hepsi karonun içinde.
    Aynı satırda görselli kart varsa etiket onun boyuna uzar (flex: 1). */
-.cp-v .cp-card.is-type .cp-tile { flex: 1; aspect-ratio: 5 / 4; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 16px 16px 14px 18px; background: linear-gradient(165deg, #f6f4ef 0%, #ece9e2 100%); }
-.cp-tile-name { margin: 0; font-size: clamp(16.5px, 1.3vw, 19px); font-weight: 700; line-height: 1.24; letter-spacing: -.022em; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.cp-tile-price { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; padding-right: 50px; transition: transform .45s var(--bx-spring); }
-.cp-v .cp-tile-price .cp-price-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 7px; margin: 0; padding: 0; }
-.cp-v .cp-card.is-type.in-cart .cp-tile-price { transform: translateY(-50px); }
-.cp-v .cp-card.is-type .cp-info { padding-top: 9px; }
 
 .cp-tile-deal { position: absolute; left: 12px; bottom: 14px; z-index: 2; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 99px; background: var(--deal); color: #fff; font-size: 12px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; transition: transform .45s var(--bx-spring); animation: cp-pop .5s var(--bx-spring) calc(var(--i, 0) * 34ms + 200ms) backwards; }
-.cp-tile-price .cp-tile-deal { position: static; height: 22px; padding: 0 8px; font-size: 11.5px; }
 .cp-v .cp-card.in-cart .cp-tile > .cp-tile-deal { transform: translateY(-54px); }
 
 .cp-tile-cart { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; justify-content: flex-end; }
 .cp-v .cp-card.in-cart .cp-tile-cart { left: 10px; }
-.cp-v .cp-tile-cart .cp-addbtn { width: 44px; height: 44px; border-radius: 50%; background: #fff; color: var(--ink); box-shadow: 0 8px 18px -8px rgb(27 27 31 / .35), inset 0 0 0 1px rgb(27 27 31 / .06); }
-.cp-v .cp-tile-cart .cp-addbtn:hover { background: var(--ink); color: #fff; filter: none; transform: scale(1.1) rotate(90deg); box-shadow: 0 12px 22px -8px rgb(27 27 31 / .45); }
+.cp-v .cp-tile-cart .cp-addbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: #fff; box-shadow: 0 8px 18px -8px rgb(27 27 31 / .35), inset 0 0 0 1px rgb(27 27 31 / .06); }
+.cp-v .cp-tile-cart .cp-addbtn:hover { background: var(--acc-deep); color: #fff; filter: none; transform: scale(1.1) rotate(90deg); box-shadow: 0 12px 22px -8px rgb(27 27 31 / .45); }
 .cp-v .cp-tile-cart .cp-addbtn:active { transform: scale(.88); }
 .cp-v .cp-tile-cart .cp-stepper { width: 100%; }
 
@@ -177,7 +151,6 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
 .cp-v .cp-rows > .cp-row:nth-child(2) { border-top: 0; }
 .cp-v .cp-row-img { position: relative; border-radius: 14px; background: var(--tile); display: grid; place-items: center; }
 .cp-v .cp-row-img img { object-fit: contain; mix-blend-mode: multiply; }
-.cp-v .cp-row-img.is-type span { font-size: 18px; font-weight: 700; color: var(--muted-2); }
 .cp-v .cp-row-name { font-weight: 600; }
 .cp-v .cp-row-price .cp-price-line { display: flex; align-items: baseline; gap: 7px; }
 .cp-v .cp-row-price .cp-final { font-size: 19px; }
@@ -197,11 +170,7 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
   .cp-v .cp-bar-title h2 { font-size: 25px; }
   .cp-v .cp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
   .cp-tile { border-radius: 18px; }
-  .cp-v .cp-card.is-type .cp-tile { padding: 13px 12px 11px 13px; aspect-ratio: 5 / 4; }
   .cp-tile { outline-offset: 2px; }
-  .cp-tile-name { font-size: 15.5px; -webkit-line-clamp: 4; }
-  .cp-tile-price { padding-right: 44px; }
-  .cp-v .cp-card.is-type.in-cart .cp-tile-price { transform: translateY(-46px); }
   .cp-tile-deal { left: 9px; bottom: 11px; height: 24px; padding: 0 9px; font-size: 11.5px; }
   .cp-tile-cart { right: 8px; bottom: 8px; }
   .cp-v .cp-card.in-cart .cp-tile-cart { left: 8px; }
@@ -216,7 +185,6 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
   .cp-v .cp-row { padding: 12px 2px; }
 }
 @media (max-width: 360px) {
-  .cp-tile-name { font-size: 14.5px; }
   .cp-v .cp-final { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -226,12 +194,11 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
 
 /* ---------- İnce ayarlar ---------- */
 /* Etiket kart, aynı satırdaki görselli kartın boyuna uzasın (alt bilgi satırı esnemesin) */
-.cp-v .cp-card.is-type .cp-info { flex: none; }
 /* Sepet ve önerilerdeki resimsiz ürün simgesi: renkli harf yerine nötr */
 .cp-v .cp-ph { background: var(--tile); color: var(--muted-2); }
 /* Liste görünümünde ekle düğmesi: sıra sıra koyu daire yerine sakin düğme */
-.cp-v .cp-row .cp-addbtn { background: var(--fill); color: var(--ink); box-shadow: none; }
-.cp-v .cp-row .cp-addbtn:hover { background: var(--ink); color: #fff; filter: none; transform: scale(1.08) rotate(90deg); box-shadow: none; }
+.cp-v .cp-row .cp-addbtn { background: var(--acc-soft); color: var(--acc-deep); box-shadow: none; }
+.cp-v .cp-row .cp-addbtn:hover { background: var(--acc); color: #fff; filter: none; transform: scale(1.08) rotate(90deg); box-shadow: none; }
 /* Panelin tamamına odak çerçevesi çizilmesin (içindeki düğme ve alanlar kendi odağını gösterir) */
 .cp-v .cp-drawer:focus-visible, .cp-v .cp-sheet:focus-visible, .cp-v .cp-layer:focus-visible { outline: 0; }
 
@@ -239,38 +206,30 @@ html:has(.cp-v), html:has(.cp-v) body { background: #faf9f6; }
 /* Sepetteki satır gri bant olmasın: solda ince mürekkep çizgisi yeter */
 .cp-v .cp-row { position: relative; }
 .cp-v .cp-row.in-cart { background: none; }
-.cp-v .cp-row.in-cart::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--ink); animation: cp-row-mark .35s var(--bx-ease) backwards; }
+.cp-v .cp-row.in-cart::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--acc); animation: cp-row-mark .35s var(--bx-ease) backwards; }
 .cp-v .cp-row.in-cart:hover { background: rgb(27 27 31 / .025); }
 @keyframes cp-row-mark { from { transform: scaleY(0); opacity: 0; } }
-/* Küçük görsel: daha ufak, resimsizde sakin harf */
 .cp-v .cp-row-img { width: 48px; height: 48px; border-radius: 12px; }
 .cp-v .cp-row-img.is-type { background: none; box-shadow: inset 0 0 0 1px var(--line); }
-.cp-v .cp-row-img.is-type span { font-size: 15px; font-weight: 600; }
-/* Hiç resmi olmayan listede görsel sütunu tamamen kalkar */
-.cp-v .cp-rows:not(:has(.cp-row-img:not(.is-type))) .cp-row-img { display: none; }
 /* Adet düğmesi satırda düz dursun, gölge yok */
 .cp-v .cp-row .cp-stepper { background: var(--fill); box-shadow: none; }
 .cp-v .cp-row .cp-stepper > button { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
-.cp-v .cp-row .cp-stepper > button:hover { background: var(--ink); color: #fff; }
+.cp-v .cp-row .cp-stepper > button:hover { background: var(--acc); color: #fff; }
 .cp-v .cp-row-price { font-variant-numeric: tabular-nums; }
 .cp-v .cp-row-price .cp-tl { white-space: nowrap; }
 .cp-v .cp-row .cp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 861px) {
   .cp-v .cp-row { grid-template-columns: 48px minmax(0, 1fr) minmax(140px, auto) 150px 92px; padding: 11px 14px; }
   .cp-v .cp-row:not(:has(.cp-row-date)) { grid-template-columns: 48px minmax(0, 1fr) minmax(140px, auto) 150px; }
-  .cp-v .cp-rows:not(:has(.cp-row-img:not(.is-type))) .cp-row { grid-template-columns: minmax(0, 1fr) minmax(140px, auto) 150px 92px; }
-  .cp-v .cp-rows:not(:has(.cp-row-img:not(.is-type))) .cp-row:not(:has(.cp-row-date)) { grid-template-columns: minmax(0, 1fr) minmax(140px, auto) 150px; }
 }
 @media (min-width: 861px) and (max-width: 1280px) {
   .cp-v .cp-row, .cp-v .cp-row:not(:has(.cp-row-date)) { grid-template-columns: 48px minmax(0, 1fr) minmax(130px, auto) 140px; }
-  .cp-v .cp-rows:not(:has(.cp-row-img:not(.is-type))) .cp-row { grid-template-columns: minmax(0, 1fr) minmax(130px, auto) 140px; }
 }
 @media (max-width: 860px) {
   /* Ad ve bilgi satırı tam genişlik; fiyat ile adet aynı alt satırda */
   .cp-v .cp-row { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: 'img main main' 'img price cart'; gap: 6px 12px; padding: 13px 2px 13px 10px; align-items: center; }
   .cp-v .cp-row-img { align-self: start; }
   .cp-v .cp-row-cart { align-self: center; }
-  .cp-v .cp-rows:not(:has(.cp-row-img:not(.is-type))) .cp-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'main main' 'price cart'; }
   .cp-v .cp-row .cp-stepper { height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { .cp-v .cp-row.in-cart::before { animation: none; } }

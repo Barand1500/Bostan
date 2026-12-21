@@ -37,4 +37,16 @@ export const Ico = {
     </svg>
   ),
   bag: (p) => <S {...p}><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></S>,
+  /* Ürün bilgisi ikonları: her alanın ne olduğu ilk bakışta anlaşılsın */
+  hash: (p) => <S {...p}><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></S>,
+  barcode: (p) => <S {...p}><path d="M4 6v12M7.5 6v12M11 6v12M13.5 6v12M17 6v12M20 6v12" /></S>,
+  box: (p) => <S {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></S>,
+  scale: (p) => <S {...p}><path d="M12 4v16M7 20h10M5 8h14" /><path d="m5 8-2.5 6a2.5 2.5 0 0 0 5 0L5 8ZM19 8l-2.5 6a2.5 2.5 0 0 0 5 0L19 8Z" /></S>,
+  percent: (p) => <S {...p}><path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.4" /><circle cx="17" cy="17" r="2.4" /></S>,
+  clock: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></S>,
+  note: (p) => <S {...p}><path d="M6 3h9l4 4v14H6V3Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></S>,
+  copy: (p) => <S {...p}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></S>,
+  info: (p) => <S {...p}><path d="M12 10.5V17M12 6.8v.01" /></S>,
+  turn: (p) => <S {...p}><path d="M4 11a8 8 0 0 1 14-4l2 2M20 13a8 8 0 0 1-14 4l-2-2" /><path d="M20 4v5h-5M4 20v-5h5" /></S>,
+  apple: (p) => <S {...p}><path d="M12 7c-1.5-1.6-4-1.9-5.8-.6-1.9 1.4-2.6 4-1.9 6.9.7 3 2.6 6.2 4.9 6.2 1.1 0 1.7-.6 2.8-.6s1.7.6 2.8.6c2.3 0 4.2-3.2 4.9-6.2.7-2.9 0-5.5-1.9-6.9C16 5.1 13.5 5.4 12 7Z" /><path d="M12 7c0-1.7.7-3.1 2.2-4" /></S>,
 };
