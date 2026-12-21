@@ -104,7 +104,7 @@ export default function SiparisSection() {
             {v.not.trim() && <p className="st-cartpv-note"><I.info size={15} />{v.not.trim()}</p>}
             <div className="st-cartpv-btns">
               {showMail && <span className="is-main"><I.mail size={17} />E-posta ile gönder</span>}
-              {showWa && <span className={showMail ? '' : 'is-main'}><I.msg size={17} />WhatsApp ile gönder</span>}
+              {showWa && <span className={showMail ? '' : 'is-main'}><I.wa size={17} />WhatsApp ile gönder</span>}
               {!showMail && !showWa && <span className="is-none">Henüz kanal tanımlı değil</span>}
             </div>
           </div>
