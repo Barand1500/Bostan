@@ -7,7 +7,7 @@ import { I } from './icons';
 import { COLS, fmtMoney, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 // Tab sırası: ad → fiyat → ... → stok miktarı → (isteğe bağlı kodlar) → ekle düğmesi
-const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="addbtn"]'];
+const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
 
 const blank = (units) => ({
   name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1,
@@ -155,6 +155,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         <div className="pr-add-sub">
           <input data-t="kod" className="pr-in is-mini" value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok Kodu" aria-label="Stok Kodu" />
           <input data-t="barkod" className="pr-in is-mini" value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="Barkod" aria-label="Barkod" />
+          <input data-t="acik" className="pr-in is-mini" value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Açıklama" aria-label="Açıklama" />
         </div>
       </td>
 
