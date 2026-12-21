@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { cleanByKind, focusCell, lower, moveCell } from './helpers';
+import { cleanByKind, focusCell, foldTr, lower, moveCell } from './helpers';
 import { I } from './icons';
 
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -120,9 +120,9 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const filtered = useMemo(() => {
-    const s = lower(q.trim());
+    const s = foldTr(q.trim());
     if (!s) return options;
-    return options.filter((o) => lower(o.label).includes(s));
+    return options.filter((o) => foldTr(o.label).includes(s));
   }, [options, q]);
   const [active, setActive] = useState(() => Math.max(0, options.findIndex((o) => o.value === value)));
   const safeActive = filtered.length === 0 ? 0 : Math.min(active, filtered.length - 1);

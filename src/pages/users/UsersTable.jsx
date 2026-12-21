@@ -80,7 +80,7 @@ export default function UsersTable({ users, allUsers, busy, fresh, onSave, onTog
         <thead>
           <tr className="us-th">
             <th>Ad Soyad</th>
-            <th>Kullanıcı adı</th>
+            <th>Kullanıcı Adı</th>
             <th>Şifre</th>
             {PAGES.map((p) => { const Icon = I[p.icon]; return <th key={p.id} className="us-th-perm" title={p.hint}><Icon size={16} /><span>{p.label}</span></th>; })}
             <th />

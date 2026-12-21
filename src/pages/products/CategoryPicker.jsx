@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import CatCreateRow from './CatCreateRow';
 import { useCatCreate } from './hooks';
 import { I } from './icons';
-import { lower } from './helpers';
+import { foldTr } from './helpers';
 
 // Çoklu kategori seçici: seçilenler çip olarak, altında aranabilir ağaç listesi
 export default function CategoryPicker({ value, onChange, catIndex, startOpen = false }) {
@@ -10,9 +10,9 @@ export default function CategoryPicker({ value, onChange, catIndex, startOpen = 
   const [q, setQ] = useState('');
 
   const list = useMemo(() => {
-    const s = lower(q.trim());
+    const s = foldTr(q.trim());
     if (!s) return catIndex.flat;
-    return catIndex.flat.filter((c) => lower(c.path).includes(s));
+    return catIndex.flat.filter((c) => foldTr(c.path).includes(s));
   }, [q, catIndex]);
 
   const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
@@ -37,7 +37,7 @@ export default function CategoryPicker({ value, onChange, catIndex, startOpen = 
         })}
         {!startOpen && (
           <button type="button" className={`pr-chip is-add${open ? ' is-open' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            <I.plus size={14} stroke={2.4} /> {value.length ? 'Ekle' : 'Kategori seç'}
+            <I.plus size={14} stroke={2.4} /> {value.length ? 'Ekle' : 'Kategori Seç'}
           </button>
         )}
       </div>

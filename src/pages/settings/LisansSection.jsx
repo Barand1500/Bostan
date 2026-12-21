@@ -133,11 +133,11 @@ export default function LisansSection() {
 
   const rows = [
     ['Firma', status?.companyName || '—'],
-    ['Ürün / paket', [status?.productName, status?.packageName].filter(Boolean).join(' / ') || '—'],
-    ['Lisanslı alan adı', status?.domain || '—'],
+    ['Ürün / Paket', [status?.productName, status?.packageName].filter(Boolean).join(' / ') || '—'],
+    ['Lisanslı Alan Adı', status?.domain || '—'],
     ['Başlangıç', formatDateTr(status?.startsAt)],
-    ['Kalan süre / bitiş', getRemainingText(status)],
-    ['Son kontrol', formatDateTimeTr(status?.checkedAt)],
+    ['Kalan Süre / Bitiş', getRemainingText(status)],
+    ['Son Kontrol', formatDateTimeTr(status?.checkedAt)],
   ];
   const doluluk = maxUsers ? Math.min(100, Math.round((activeStaffCount / Math.max(1, maxUsers)) * 100)) : 0;
 
@@ -146,18 +146,18 @@ export default function LisansSection() {
       <SectionHead id="lisans" icon="shield" title="Lisans" desc="Ürün lisansınızın durumu ve anahtarı."
         actions={(
           <button type="button" className="st-btn is-ghost is-sm" onClick={handleRefresh} disabled={refreshing || loading}>
-            {refreshing ? <Spinner size={16} /> : <I.refresh size={16} />}Durumu yenile
+            {refreshing ? <Spinner size={16} /> : <I.refresh size={16} />}Durumu Yenile
           </button>
         )} />
 
       {loading ? <div className="st-skel is-grid"><i /><i /><i /></div> : (
         <>
           {status && (
-            <Card title="Lisans bilgileri" right={<span className={`st-badge is-${badge.tone}`}>{badge.text}</span>} className="st-lic">
+            <Card title="Lisans Bilgileri" right={<span className={`st-badge is-${badge.tone}`}>{badge.text}</span>} className="st-lic">
               <dl className="st-kv">
                 {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
-              {status.message && <p className="st-lic-msg"><b>Durum mesajı</b>{status.message}</p>}
+              {status.message && <p className="st-lic-msg"><b>Durum Mesajı</b>{status.message}</p>}
             </Card>
           )}
 

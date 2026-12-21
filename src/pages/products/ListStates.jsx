@@ -23,11 +23,11 @@ export function EmptyState({ kind, onAdd, onImport, onClear }) {
           <span className="a"><I.box size={34} stroke={1.5} /></span>
           <span className="b" /><span className="c" />
         </div>
-        <h3>Henüz ürün yok</h3>
+        <h3>Henüz Ürün Yok</h3>
         <p>İlk ürününüzü ekleyin ya da elinizdeki Excel listesini topluca yükleyin.</p>
         <div className="pr-empty-act">
-          <button type="button" className="adm-btn" onClick={onAdd}><I.plus size={18} /> Yeni ürün</button>
-          <button type="button" className="adm-btn is-ghost" onClick={onImport}><I.upload size={18} /> Excel&apos;den yükle</button>
+          <button type="button" className="adm-btn" onClick={onAdd}><I.plus size={18} /> Yeni Ürün</button>
+          <button type="button" className="adm-btn is-ghost" onClick={onImport}><I.upload size={18} /> Excel&apos;den Yükle</button>
         </div>
       </div>
     );
@@ -38,10 +38,10 @@ export function EmptyState({ kind, onAdd, onImport, onClear }) {
         <span className="a"><I.search size={32} stroke={1.5} /></span>
         <span className="b" /><span className="c" />
       </div>
-      <h3>Eşleşen ürün bulunamadı</h3>
+      <h3>Eşleşen Ürün Bulunamadı</h3>
       <p>Arama ya da filtreleri değiştirip tekrar deneyin.</p>
       <div className="pr-empty-act">
-        <button type="button" className="adm-btn is-ghost" onClick={onClear}>Filtreleri temizle</button>
+        <button type="button" className="adm-btn is-ghost" onClick={onClear}>Filtreleri Temizle</button>
       </div>
     </div>
   );

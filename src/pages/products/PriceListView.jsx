@@ -91,7 +91,7 @@ export default function PriceListView({ products, listId, listName, state, paraB
                 <span>{[p.stokKodu, p.markaAd, defLabel].filter(Boolean).join(' · ') || 'Fiyat listesi satırları'}</span>
               </div>
               {!addingNew && (
-                <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={() => openNew(p.id)}><I.plus size={16} stroke={2.2} /> Fiyat ekle</button>
+                <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={() => openNew(p.id)}><I.plus size={16} stroke={2.2} /> Fiyat Ekle</button>
               )}
             </header>
 

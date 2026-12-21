@@ -95,14 +95,14 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
 
   return (
     <Layer variant="sheet" onClose={onClose}>
-      <form className="us-drawer" onSubmit={save} role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni kullanıcı' : 'Kullanıcıyı düzenle'}>
+      <form className="us-drawer" onSubmit={save} role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni Kullanıcı' : 'Kullanıcıyı Düzenle'}>
         <span className="adm-grip" />
         <header className="us-dh">
           {isNew
             ? <span className="us-dh-ico"><I.plus size={22} stroke={2.2} /></span>
             : <Avatar name={name} username={user.username} admin={admin} size={52} />}
           <div>
-            <h2>{isNew ? 'Yeni kullanıcı' : name}</h2>
+            <h2>{isNew ? 'Yeni Kullanıcı' : name}</h2>
             <p>{isNew ? 'Panele giriş yapabilecek bir ekip üyesi ekleyin' : `@${user.username}${admin ? ' · Yönetici' : ''}`}</p>
           </div>
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
@@ -119,7 +119,7 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
           </label>
 
           <label className="adm-field">
-            <span>Kullanıcı adı <i>giriş yaparken kullanılır</i></span>
+            <span>Kullanıcı Adı <i>Giriş yaparken kullanılır</i></span>
             <div className="us-inwrap">
               <em className="us-in-pre">@</em>
               <input

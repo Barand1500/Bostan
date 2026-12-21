@@ -34,13 +34,13 @@ const API_URL = '/api';
 const PAGE = 24;
 
 const SORTS = [
-  { value: 'default', label: 'Reyon sırasına göre' },
+  { value: 'default', label: 'Reyon Sırasına Göre' },
   { value: 'a-z', label: 'İsim (A → Z)' },
   { value: 'z-a', label: 'İsim (Z → A)' },
-  { value: 'price-asc', label: 'Fiyat (artan)' },
-  { value: 'price-desc', label: 'Fiyat (azalan)' },
-  { value: 'newest', label: 'En yeni eklenen' },
-  { value: 'updated', label: 'Fiyatı en son güncellenen' },
+  { value: 'price-asc', label: 'Fiyat (Artan)' },
+  { value: 'price-desc', label: 'Fiyat (Azalan)' },
+  { value: 'newest', label: 'En Yeni Eklenen' },
+  { value: 'updated', label: 'Fiyatı En Son Güncellenen' },
 ];
 
 const readLS = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fallback; } catch { return fallback; } };

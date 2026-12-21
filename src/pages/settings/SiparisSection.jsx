@@ -57,13 +57,13 @@ export default function SiparisSection() {
 
   return (
     <>
-      <SectionHead id="siparis" icon="cart" title="Sipariş kanalları" desc="Müşteriler sepetten siparişi hangi yollarla size iletsin?" />
+      <SectionHead id="siparis" icon="cart" title="Sipariş Kanalları" desc="Müşteriler sepetten siparişi hangi yollarla size iletsin?" />
       <div className="st-split">
         <div className="st-stack">
-          <Card title="Siparişin ulaşacağı yer">
+          <Card title="Siparişin Ulaşacağı Yer">
             <div className="st-stack">
               <div className="st-two">
-              <Field label="Sipariş e-postası" anchor="st-f-eposta" error={touched.eposta ? mailErr : ''}
+              <Field label="Sipariş E-postası" anchor="st-f-eposta" error={touched.eposta ? mailErr : ''}
                 info={mailServisi === false ? { tone: 'warn', text: 'E-posta servisi kapalı (RESEND_API_KEY tanımlı değil); sipariş e-postaları gönderilemez.' } : null}
                 hint="Birden fazla adresi virgülle ayırabilirsiniz.">
                 {(id) => (
@@ -80,7 +80,7 @@ export default function SiparisSection() {
                 )}
               </Field>
 
-              <Field label="WhatsApp numarası" anchor="st-f-whatsapp" error={touched.whatsapp ? waErr : ''} hint="Boş bırakırsanız WhatsApp seçeneği müşteriye gösterilmez.">
+              <Field label="WhatsApp Numarası" anchor="st-f-whatsapp" error={touched.whatsapp ? waErr : ''} hint="Boş bırakırsanız WhatsApp seçeneği müşteriye gösterilmez.">
                 {(id) => (
                   <div className="st-input-ico"><I.phone size={18} />
                     <input id={id} className="st-input" value={v.whatsapp} onChange={e => set('whatsapp', e.target.value)} onBlur={() => touch('whatsapp')} placeholder="0532 123 45 67" inputMode="tel" />
@@ -90,7 +90,7 @@ export default function SiparisSection() {
 
               </div>
 
-              <Field label="Sepette müşteriye gösterilecek not" optional anchor="st-f-not" hint={`${v.not.length}/300`}>
+              <Field label="Sepette Müşteriye Gösterilecek Not" optional anchor="st-f-not" hint={`${v.not.length}/300`}>
                 {(id) => <textarea id={id} className="st-input st-area" rows={3} maxLength={300} value={v.not} onChange={e => set('not', e.target.value)} placeholder="Örn. Saat 16:00'ya kadar verilen siparişler aynı gün yola çıkar." />}
               </Field>
             </div>
@@ -98,13 +98,13 @@ export default function SiparisSection() {
         </div>
 
         <aside className="st-pvcol" aria-label="Önizleme">
-          <span className="st-bp-cap">Müşteri sepetinde</span>
+          <span className="st-bp-cap">Müşteri Sepetinde</span>
           <div className="st-cartpv">
             <div className="st-cartpv-head"><b>Sepetim</b><span>3 ürün</span></div>
             {v.not.trim() && <p className="st-cartpv-note"><I.info size={15} />{v.not.trim()}</p>}
             <div className="st-cartpv-btns">
-              {showMail && <span className="is-main"><I.mail size={17} />E-posta ile gönder</span>}
-              {showWa && <span className={showMail ? '' : 'is-main'}><I.wa size={17} />WhatsApp ile gönder</span>}
+              {showMail && <span className="is-main"><I.mail size={17} />E-posta ile Gönder</span>}
+              {showWa && <span className={showMail ? '' : 'is-main'}><I.wa size={17} />WhatsApp ile Gönder</span>}
               {!showMail && !showWa && <span className="is-none">Henüz kanal tanımlı değil</span>}
             </div>
           </div>

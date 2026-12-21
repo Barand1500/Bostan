@@ -118,24 +118,24 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
         {done.waUrl && <a className="cp-link cp-center" href={done.waUrl} target="_blank" rel="noreferrer">WhatsApp açılmadıysa buraya dokunun</a>}
       </div>
     );
-    foot = <button type="button" className="cp-btn cp-btn-red cp-btn-wide" onClick={() => { onBrowse(); close(); }}>Alışverişe devam et</button>;
+    foot = <button type="button" className="cp-btn cp-btn-red cp-btn-wide" onClick={() => { onBrowse(); close(); }}>Alışverişe Devam Et</button>;
   } else if (step === 'send') {
     body = (
       <div className="cp-send">
-        <button type="button" className="cp-link cp-send-back" onClick={() => setStep('cart')}><Ico.chev size={14} className="cp-flip" /> sepete dön</button>
+        <button type="button" className="cp-link cp-send-back" onClick={() => setStep('cart')}><Ico.chev size={14} className="cp-flip" /> Sepete Dön</button>
         <h3>Siparişiniz nasıl gitsin?</h3>
         <p className="cp-send-sum">{okLines.length} kalem · <b>{fmtNum(sum.total)} ₺</b>{sum.saving > 0.004 && <> · <span>{fmtNum(sum.saving)} ₺ kazanç</span></>}</p>
         {wa && (
           <button type="button" className="cp-channel is-wa" disabled={!!busy} onClick={() => send('whatsapp')}>
             <span className="cp-channel-ico"><Ico.whatsapp size={26} /></span>
-            <span className="cp-channel-txt"><b>WhatsApp ile yolla</b><small>Sipariş listesi hazır mesaj olarak açılır, siz sadece Gönder'e basarsınız.</small></span>
+            <span className="cp-channel-txt"><b>WhatsApp ile Yolla</b><small>Sipariş listesi hazır mesaj olarak açılır, siz sadece Gönder'e basarsınız.</small></span>
             {busy === 'whatsapp' ? <span className="cp-spin" /> : <Ico.chev />}
           </button>
         )}
         {mail && (
           <button type="button" className="cp-channel is-mail" disabled={!!busy} onClick={() => send('eposta')}>
             <span className="cp-channel-ico"><Ico.mail size={24} /></span>
-            <span className="cp-channel-txt"><b>E-postayla yolla</b><small>Sipariş doğrudan yöneticinin e-postasına gider, başka bir şey yapmanız gerekmez.</small></span>
+            <span className="cp-channel-txt"><b>E-posta ile Yolla</b><small>Sipariş doğrudan yöneticinin e-postasına gider, başka bir şey yapmanız gerekmez.</small></span>
             {busy === 'eposta' ? <span className="cp-spin" /> : <Ico.chev />}
           </button>
         )}
@@ -150,7 +150,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
           <div className="cp-empty-bag"><Ico.basket size={40} stroke={1.6} /></div>
           <h3>Sepetiniz boş</h3>
           <p>Ürünlerdeki <b>Sepete ekle</b> düğmesiyle başlayın.</p>
-          <button type="button" className="cp-btn cp-btn-red" onClick={() => { onBrowse(); close(); }}>Ürünlere göz at</button>
+          <button type="button" className="cp-btn cp-btn-red" onClick={() => { onBrowse(); close(); }}>Ürünlere Göz At</button>
         </div>
       </>
     );
@@ -189,14 +189,14 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
 
 
         <label className="cp-in cp-note">
-          <span>Sipariş notu <i>(isteğe bağlı)</i></span>
+          <span>Sipariş Notu <i>(İsteğe Bağlı)</i></span>
           <textarea rows={2} value={note} onChange={e => setNote(e.target.value.slice(0, 500))} placeholder="Teslim saati, kasa tercihi, adres tarifi…" />
         </label>
         {siteSettings?.siparis_notu && <p className="cp-cart-info"><Ico.alert size={15} /> {siteSettings.siparis_notu}</p>}
 
         <div className="cp-totals">
-          {sum.saving > 0.004 && <div><span>Liste fiyatıyla</span><s>{fmtNum(sum.listTotal)} ₺</s></div>}
-          {sum.saving > 0.004 && <div className="is-save"><span>Size özel indirim</span><b>−{fmtNum(sum.saving)} ₺</b></div>}
+          {sum.saving > 0.004 && <div><span>Liste Fiyatıyla</span><s>{fmtNum(sum.listTotal)} ₺</s></div>}
+          {sum.saving > 0.004 && <div className="is-save"><span>Size Özel İndirim</span><b>−{fmtNum(sum.saving)} ₺</b></div>}
           <div className="is-total"><span>Toplam</span><Money key={sum.total} n={sum.total} className="cp-totals-num" /></div>
           {sum.hasForeign && <p className="cp-totals-fx">Döviz fiyatlı ürünler güncel kurla TL'ye çevrildi.</p>}
         </div>
@@ -204,7 +204,7 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
     );
     foot = (
       <button type="button" className="cp-btn cp-btn-red cp-btn-wide cp-sendbtn" onClick={goSend} disabled={!hasChannel}>
-        <Ico.send size={18} /> {hasChannel ? <>Siparişi yolla <em>{fmtNum(sum.total)} ₺</em></> : 'Sipariş kanalı ayarlanmamış'}
+        <Ico.send size={18} /> {hasChannel ? <>Siparişi Yolla <em>{fmtNum(sum.total)} ₺</em></> : 'Sipariş Kanalı Ayarlanmamış'}
       </button>
     );
   }

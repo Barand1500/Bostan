@@ -3,13 +3,13 @@ import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import { SelectDropdown } from './cells';
 import { I } from './icons';
-import { iskontoLabel, lower, sanitizeDecimal, sanitizeIskonto } from './helpers';
+import { foldTr, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const META = {
-  categories: { title: 'Kategoriler', icon: 'folder', placeholder: 'Yeni kategori adı', empty: 'Henüz kategori eklenmemiş.' },
-  units: { title: 'Birim tanımları', icon: 'ruler', placeholder: 'Yeni birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
-  markalar: { title: 'Markalar', icon: 'tag', placeholder: 'Yeni marka adı', empty: 'Henüz marka eklenmemiş.' },
-  kdv: { title: 'KDV oranları', icon: 'percent', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
+  categories: { title: 'Kategoriler', icon: 'folder', placeholder: 'Yeni Kategori Adı', empty: 'Henüz kategori eklenmemiş.' },
+  units: { title: 'Birim Tanımları', icon: 'ruler', placeholder: 'Yeni Birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
+  markalar: { title: 'Markalar', icon: 'tag', placeholder: 'Yeni Marka Adı', empty: 'Henüz marka eklenmemiş.' },
+  kdv: { title: 'KDV Oranları', icon: 'percent', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
 };
 
 // İskonto rozeti: tıkla → küçük düzenleyici
@@ -156,13 +156,13 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
     e.target.value = '';
   };
 
-  const needle = lower(q.trim());
+  const needle = foldTr(q.trim());
   const list = useMemo(() => {
-    if (type === 'units') return units.filter((u) => lower(u.name).includes(needle));
-    if (type === 'markalar') return markalar.filter((m) => lower(m.ad).includes(needle)).sort((a, b) => ((a.sira ?? 0) - (b.sira ?? 0)) || a.ad.localeCompare(b.ad, 'tr'));
+    if (type === 'units') return units.filter((u) => foldTr(u.name).includes(needle));
+    if (type === 'markalar') return markalar.filter((m) => foldTr(m.ad).includes(needle)).sort((a, b) => ((a.sira ?? 0) - (b.sira ?? 0)) || a.ad.localeCompare(b.ad, 'tr'));
     if (type === 'kdv') return kdvOranlari;
     if (!needle) return catIndex.flat;
-    return catIndex.flat.filter((c) => lower(c.path).includes(needle));
+    return catIndex.flat.filter((c) => foldTr(c.path).includes(needle));
   }, [type, units, markalar, kdvOranlari, catIndex, needle]);
 
   const showSearch = type !== 'kdv' && count > 7;
@@ -210,9 +210,9 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
               searchPlaceholder="Üst kategori ara…"
               value={parent}
               onChange={setParent}
-              options={[{ value: '', label: 'Ana kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
-              placeholder="Ana kategori"
-              ariaLabel="Üst kategori"
+              options={[{ value: '', label: 'Ana Kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
+              placeholder="Ana Kategori"
+              ariaLabel="Üst Kategori"
             />
           )}
           {error && <div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div>}

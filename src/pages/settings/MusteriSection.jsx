@@ -82,10 +82,10 @@ export default function MusteriSection() {
 
   return (
     <>
-      <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Mağazanızın tasarımını ve ürün kartlarında gösterilecek bilgileri seçin." />
+      <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Mağazanızın tasarımını ve ürün kartlarında gösterilecek bilgileri seçin." />
       <div className="st-split">
         <div className="st-stack" style={{ minWidth: 0 }}>
-          <Card title="Mağaza tasarımı" sub="Kaydettiğiniz tasarım tüm müşterileriniz için geçerli olur.">
+          <Card title="Mağaza Tasarımı" sub="Kaydettiğiniz tasarım tüm müşterileriniz için geçerli olur.">
             <div className="st-designs">
               {[
                 ['mevcut', 'Mevcut', 'Sade ürün ızgarası'],
@@ -102,8 +102,8 @@ export default function MusteriSection() {
               ))}
             </div>
           </Card>
-          <Card title="Fiyat gösterim şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
-            <div className="st-opts is-wide" role="radiogroup" aria-label="Fiyat gösterim şekli">
+          <Card title="Fiyat Gösterim Şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
+            <div className="st-opts is-wide" role="radiogroup" aria-label="Fiyat Gösterim Şekli">
               <button
                 type="button"
                 role="radio"
@@ -113,7 +113,7 @@ export default function MusteriSection() {
               >
                 <span className="st-opt-ico"><I.tag size={22} /></span>
                 <span className="st-opt-txt">
-                  <b>Adet (Birim) fiyatı</b>
+                  <b>Adet (Birim) Fiyatı</b>
                   <small>Kartta tekli fiyat (ör. 7,60 ₺ / adet) görünür; sepette koli tutarı hesaplanır.</small>
                 </span>
                 {priceMode === 'birim' && <i className="st-opt-check"><I.check size={14} /></i>}
@@ -127,7 +127,7 @@ export default function MusteriSection() {
               >
                 <span className="st-opt-ico"><I.package size={22} /></span>
                 <span className="st-opt-txt">
-                  <b>Koli (Çarpanlı) fiyatı</b>
+                  <b>Koli (Çarpanlı) Fiyatı</b>
                   <small>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
                 </span>
                 {priceMode === 'koli' && <i className="st-opt-check"><I.check size={14} /></i>}
@@ -135,10 +135,10 @@ export default function MusteriSection() {
             </div>
           </Card>
 
-          <Card title="Gösterilecek bilgiler" sub="İsim, fiyat, birim ve görsel her zaman görünür."
+          <Card title="Gösterilecek Bilgiler" sub="İsim, fiyat, birim ve görsel her zaman görünür."
           right={(
             <div className="st-tools">
-              <button type="button" className="st-btn is-soft is-sm" onClick={allOn}><I.check size={16} />Tümünü aç</button>
+              <button type="button" className="st-btn is-soft is-sm" onClick={allOn}><I.check size={16} />Tümünü Aç</button>
               <button type="button" className="st-btn is-ghost is-sm" onClick={defaults}><I.refresh size={16} />Varsayılan</button>
             </div>
           )}>
@@ -159,7 +159,7 @@ export default function MusteriSection() {
         </div>
 
         <aside className="st-pvcol" aria-label="Önizleme">
-          <span className="st-bp-cap">Müşteri ürün kartı · {openCount} bilgi açık</span>
+          <span className="st-bp-cap">Müşteri Ürün Kartı · {openCount} Bilgi Açık</span>
           <CardPreview settings={siteSettings} values={v} />
           <small>Görsele dokunarak kartı çevirin. Buradaki miktar değişiklikleri örnektir.</small>
         </aside>

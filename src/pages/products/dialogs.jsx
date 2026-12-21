@@ -4,7 +4,7 @@ import Layer from './Layer';
 import { I } from './icons';
 
 // Silme / geri alınamaz işlem onayı
-export function ConfirmDialog({ title = 'Emin misiniz?', message, detail = 'Bu işlem geri alınamaz.', confirmText = 'Evet, sil', onConfirm, onCancel }) {
+export function ConfirmDialog({ title = 'Emin misiniz?', message, detail = 'Bu işlem geri alınamaz.', confirmText = 'Evet, Sil', onConfirm, onCancel }) {
   return (
     <Layer variant="center" onClose={onCancel}>
       <div className="adm-dialog pr-dialog" role="alertdialog" aria-modal="true" aria-label={title}>
@@ -47,17 +47,17 @@ export function NewPriceListDialog({ onClose, onCreated }) {
     <Layer variant="center" onClose={onClose}>
       <form className="adm-sheet pr-sheet is-narrow" onSubmit={save}>
         <div className="adm-sheet-head">
-          <div><h2>Yeni fiyat listesi</h2><p>Toptan, bayi, kampanya gibi ayrı fiyatlar için</p></div>
+          <div><h2>Yeni Fiyat Listesi</h2><p>Toptan, bayi, kampanya gibi ayrı fiyatlar için</p></div>
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
         <div className="adm-sheet-body">
           <label className="pr-field">
-            <span>Liste adı</span>
+            <span>Liste Adı</span>
             <input autoFocus value={form.ad} onChange={(e) => { setForm((p) => ({ ...p, ad: e.target.value })); setErr(''); }} placeholder="Örn. Toptan, Bayi, Kampanya" />
           </label>
           <div className="pr-grid-2">
-            <label className="pr-field"><span>Başlangıç <i>isteğe bağlı</i></span><input type="date" value={form.bas} onChange={(e) => setForm((p) => ({ ...p, bas: e.target.value }))} /></label>
-            <label className="pr-field"><span>Bitiş <i>isteğe bağlı</i></span><input type="date" value={form.bit} onChange={(e) => setForm((p) => ({ ...p, bit: e.target.value }))} /></label>
+            <label className="pr-field"><span>Başlangıç <i>İsteğe Bağlı</i></span><input type="date" value={form.bas} onChange={(e) => setForm((p) => ({ ...p, bas: e.target.value }))} /></label>
+            <label className="pr-field"><span>Bitiş <i>İsteğe Bağlı</i></span><input type="date" value={form.bit} onChange={(e) => setForm((p) => ({ ...p, bit: e.target.value }))} /></label>
           </div>
           {err && <div className="adm-note is-err"><I.alert size={18} />{err}</div>}
           <div className="adm-row">

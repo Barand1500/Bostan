@@ -214,7 +214,7 @@ export default function Login({ onLogin }) {
               {face === 'login' ? (
                 <form className={`lx-form lx-swap${error ? ' has-error' : ''}`} onSubmit={handleSubmit} noValidate>
                   <div className="lx-s" style={{ '--k': 0 }}>
-                    <h1 className="lx-h">Hoş geldiniz</h1>
+                    <h1 className="lx-h">Hoş Geldiniz</h1>
                     <p className="lx-p">E-posta, telefon, vergi numarası ya da kullanıcı adınızla giriş yapın.</p>
                   </div>
 
@@ -277,12 +277,12 @@ export default function Login({ onLogin }) {
                       onPointerMove={magnet}
                       onPointerLeave={unmagnet}
                     >
-                      <span>{submitting ? 'Bakılıyor' : 'Giriş yap'}</span>
+                      <span>{submitting ? 'Bakılıyor' : 'Giriş Yap'}</span>
                       <i className="lx-btn-arrow">
                         {submitting ? <b className="lx-dots"><u /><u /><u /></b> : <IcoArrow size={20} stroke={2.4} />}
                       </i>
                     </button>
-                    <button type="button" className="lx-link" onClick={openForgot}>Şifremi unuttum</button>
+                    <button type="button" className="lx-link" onClick={openForgot}>Şifremi Unuttum</button>
                   </div>
                 </form>
               ) : (

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { SelectDropdown } from './cells';
+import { PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { calcPriceBreakdown, fmtMoney, fmtWeight, isDahil, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
+import { calcPriceBreakdown, fmtDateTime, fmtMoney, fmtWeight, isDahil, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 export const blankPriceForm = (units) => ({
   birim_id: units[0]?.id || 1,
@@ -64,13 +64,13 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
         <input autoFocus inputMode="decimal" value={form.fiyat} onChange={(e) => upd('fiyat', sanitizeDecimal(e.target.value))} placeholder="0,00" />
       </label>
       {paraBirimleri.length > 1 && (
-        <div className="pr-field"><span>Para birimi</span>
+        <div className="pr-field"><span>Para Birimi</span>
           <SelectDropdown
             value={form.para_birimi_id}
             onChange={(v) => upd('para_birimi_id', parseInt(v, 10))}
             options={paraBirimleri.map((p) => ({ value: p.id, label: `${p.sembol} ${p.kisa_ad}` }))}
             minWidth={140}
-            ariaLabel="Para birimi"
+            ariaLabel="Para Birimi"
           />
         </div>
       )}
@@ -78,14 +78,14 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
         <SelectDropdown
           value={form.kdv_oran_id}
           onChange={(v) => setForm((p) => ({ ...p, kdv_oran_id: v, kdv_dahil: v ? (p.kdv_dahil ?? 1) : null }))}
-          options={[{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: k.id, label: `%${parseFloat(k.oran)}` }))]}
-          placeholder="KDV yok"
+          options={[{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: k.id, label: `%${parseFloat(k.oran)}` }))]}
+          placeholder="KDV Yok"
           minWidth={140}
           ariaLabel="KDV"
         />
       </div>
       {form.kdv_oran_id ? (
-        <div className="pr-field"><span>KDV durumu</span>
+        <div className="pr-field"><span>KDV Durumu</span>
           <div className="pr-seg is-fill">
             <button type="button" className={Number(form.kdv_dahil) !== 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 1)}>Dahil</button>
             <button type="button" className={Number(form.kdv_dahil) === 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 0)}>Hariç</button>
@@ -99,11 +99,11 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
           options={[{ value: '', label: 'Yok' }, { value: 'oran', label: '% Oran' }, { value: 'tutar', label: 'Tutar' }]}
           placeholder="Yok"
           minWidth={140}
-          ariaLabel="İskonto türü"
+          ariaLabel="İskonto Türü"
         />
       </div>
       {form.iskonto_tipi ? (
-        <label className="pr-field"><span>İskonto değeri</span>
+        <label className="pr-field"><span>İskonto Değeri</span>
           <input value={form.iskonto_orani} onChange={(e) => upd('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder={form.iskonto_tipi === 'oran' ? 'Örn. 10 veya 20+10' : 'Örn. 5'} />
         </label>
       ) : null}
@@ -124,7 +124,7 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
               <span className="is-main">Çarpanlı (×{fmtCarpan(validCarpan)}): <b>{fmtMoney(total, sembol)}</b></span>
             )}
             {hasGr && validCarpan !== 1 && (
-              <span>Toplam gramaj: <b>{fmtWeight(adetGrNum * validCarpan)}</b> ({adetGrNum} gr × {fmtCarpan(validCarpan)})</span>
+              <span>Toplam Gramaj: <b>{fmtWeight(adetGrNum * validCarpan)}</b> ({adetGrNum} gr × {fmtCarpan(validCarpan)})</span>
             )}
             {breakdown?.hasDiscount && (
               <span className="is-net">Net: <b>{fmtMoney(breakdown.net, sembol)}</b></span>
@@ -144,6 +144,118 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
   );
 }
 
+/** Net, KDV Hariç/Dahil ve Koli özeti dökümü (tablo satırı ve varyant satırı bilgi balonu) */
+export function PriceBreakdownContent({
+  unitPrice,
+  carpan = 1,
+  unitLabel = 'Koli',
+  iskontoOrani,
+  iskontoTipi,
+  kdvOrani,
+  kdvDahil,
+  adetGr,
+  sembol = '₺',
+  mode = 'main',
+  dates = null,
+}) {
+  const c = parseFloat(carpan) > 0 ? parseFloat(carpan) : 1;
+  const u = parseFloat(unitPrice) || 0;
+  const total = u * c;
+  const baseAmt = mode === 'row' ? total : u;
+  const pb = calcPriceBreakdown(baseAmt, iskontoOrani, iskontoTipi, kdvOrani, kdvDahil);
+  const multiPb = c > 1 ? calcPriceBreakdown(total, iskontoOrani, iskontoTipi, kdvOrani, kdvDahil) : null;
+  const isk = iskontoLabel(iskontoOrani, iskontoTipi);
+  const hasKdv = kdvOrani !== null && kdvOrani !== undefined && kdvOrani !== '' && !isNaN(parseFloat(kdvOrani));
+  const gr = parseFloat(adetGr);
+  const hasGr = Number.isFinite(gr) && gr > 0;
+  const showMultiSummary = mode === 'main' && c > 1;
+
+  return (
+    <div className="pr-pbpop">
+      <div className="pr-pbpop-sec">
+        <div className="pr-pbpop-cap">{mode === 'row' ? 'Fiyat Dökümü' : 'Birim Fiyat Dökümü'}</div>
+        <dl className="pr-pbpop-dl">
+          <div>
+            <dt>Liste Fiyatı</dt>
+            <dd>{fmtMoney(baseAmt, sembol)}</dd>
+          </div>
+          {mode === 'row' && c > 1 && (
+            <div>
+              <dt>Hesaplama</dt>
+              <dd>{fmtMoney(u, sembol)} × {fmtCarpan(c)}</dd>
+            </div>
+          )}
+          {pb.hasDiscount && (
+            <>
+              <div>
+                <dt>İskonto ({isk?.full || isk?.text})</dt>
+                <dd className="is-mute">−{fmtMoney(baseAmt - pb.net, sembol)}</dd>
+              </div>
+              <div className="is-hl">
+                <dt>Net Fiyat</dt>
+                <dd>{fmtMoney(pb.net, sembol)}</dd>
+              </div>
+            </>
+          )}
+          {hasKdv && (
+            <div>
+              <dt>KDV</dt>
+              <dd>%{parseFloat(kdvOrani)} {isDahil(kdvDahil) ? 'Dahil' : 'Hariç'}</dd>
+            </div>
+          )}
+          {pb.altPrice != null && (
+            <div>
+              <dt>KDV {pb.altLabel} Fiyat</dt>
+              <dd>{fmtMoney(pb.altPrice, sembol)}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+
+      {showMultiSummary && multiPb && (
+        <div className="pr-pbpop-sec">
+          <div className="pr-pbpop-cap">Koli Özeti ({unitLabel} × {fmtCarpan(c)})</div>
+          <dl className="pr-pbpop-dl">
+            <div>
+              <dt>Çarpanlı Liste</dt>
+              <dd>{fmtMoney(total, sembol)}</dd>
+            </div>
+            {multiPb.hasDiscount && (
+              <div className="is-hl">
+                <dt>Çarpanlı Net</dt>
+                <dd>{fmtMoney(multiPb.net, sembol)}</dd>
+              </div>
+            )}
+            {multiPb.altPrice != null && (
+              <div>
+                <dt>Çarpanlı KDV {multiPb.altLabel}</dt>
+                <dd>{fmtMoney(multiPb.altPrice, sembol)}</dd>
+              </div>
+            )}
+            {hasGr && (
+              <div>
+                <dt>Toplam Gramaj</dt>
+                <dd>{fmtWeight(gr * c)}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      )}
+
+      {dates && (
+        <div className="pr-pbpop-sec">
+          <div className="pr-pbpop-cap">Kayıt Bilgisi</div>
+          <dl className="pr-pbpop-dl is-meta">
+            <div><dt>Eklenme</dt><dd>{fmtDateTime(dates.createdAt) || '—'}</dd></div>
+            <div><dt>Bilgi Güncelleme</dt><dd>{fmtDateTime(dates.lastInfoChange) || 'Değişmedi'}</dd></div>
+            <div><dt>Fiyat Güncelleme</dt><dd>{fmtDateTime(dates.lastPriceChange) || 'Değişmedi'}</dd></div>
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
   const carpan = parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1;
   const unitPrice = parseFloat(f.fiyat) || 0;
@@ -158,7 +270,7 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
       <div className="pr-plprice-grp">
         <b className="pr-plprice">{fmtMoney(total, sembol)}</b>
         {carpan !== 1 && (
-          <span className="pr-plunit">Birim {fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</span>
+          <span className="pr-plunit">{fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</span>
         )}
       </div>
       {(pb.hasDiscount || pb.altPrice != null) && (
@@ -167,7 +279,7 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
           {pb.altPrice != null && <span>{pb.altLabel} {fmtMoney(pb.altPrice, sembol)}</span>}
         </div>
       )}
-      {f.kdv_oran != null && <span className="pr-pill">KDV %{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'dahil' : 'hariç'}</span>}
+      {f.kdv_oran != null && <span className="pr-pill">KDV %{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>}
       {isk && <span className="pr-pill is-accent" title={isk.full || undefined}>İskonto {isk.text}</span>}
       {f.adet_gr != null && parseFloat(f.adet_gr) > 0 && (() => {
         const gr = parseFloat(f.adet_gr);
@@ -188,6 +300,198 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
         )}
       </span>
     </div>
+  );
+}
+
+/**
+ * Stok Listesi tablosunda satır açıldığında sütunlara birebir hizalı alt <tr> satırları çizer.
+ */
+export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false }) {
+  const { units, kdvOranlari } = useData();
+  const [edit, setEdit] = useState(null); // null | { fiyatId: number|null }
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const openNew = () => { setEdit({ fiyatId: null }); setForm(blankPriceForm(units)); };
+  const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f)); };
+  const cancel = () => { setEdit(null); setForm({}); };
+
+  const save = async () => {
+    if (!edit) return;
+    const fiyat = parseFloat(String(form.fiyat).replace(',', '.'));
+    if (isNaN(fiyat) || fiyat < 0) { notify?.('Lütfen geçerli bir birim fiyatı girin (0 veya daha büyük).', 'err'); return; }
+    const carpan = parseFloat(String(form.carpan).replace(',', '.'));
+    if (isNaN(carpan) || carpan <= 0) { notify?.('Çarpan 0\'dan büyük olmalıdır.', 'err'); return; }
+    const birimId = parseInt(form.birim_id, 10) || units[0]?.id || 1;
+    const dup = rows.some((r) => r.id !== edit.fiyatId && Number(r.birim_id) === birimId && Math.abs((parseFloat(r.carpan) || 1) - carpan) < 0.0001);
+    if (dup) {
+      notify?.('Bu ürün için aynı birim ve çarpan zaten eklenmiş.', 'err');
+      return;
+    }
+    const iskStr = String(form.iskonto_orani ?? '').trim();
+    const body = {
+      fiyat_tanimi_id: listId,
+      urun_id: urunId,
+      birim_id: birimId,
+      carpan,
+      fiyat,
+      para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
+      kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
+      kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
+      iskonto_tipi: iskStr && form.iskonto_tipi ? form.iskonto_tipi : null,
+      iskonto_orani: iskStr && form.iskonto_tipi ? iskStr : null,
+      barkod: form.barkod?.trim() || null,
+      adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
+    };
+    setSaving(true);
+    try {
+      const res = await fetch(edit.fiyatId ? `/api/fiyatlar/${edit.fiyatId}` : '/api/fiyatlar', {
+        method: edit.fiyatId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        notify?.(`Fiyat kaydedilemedi${e.error ? `: ${e.error}` : '.'}`, 'err');
+      } else {
+        await onChanged?.();
+        cancel();
+        notify?.('Fiyat kaydedildi.');
+      }
+    } catch {
+      notify?.('Fiyat kaydedilemedi. Bağlantıyı kontrol edin.', 'err');
+    }
+    setSaving(false);
+  };
+
+  const remove = (f) => {
+    const run = async () => {
+      const res = await fetch(`/api/fiyatlar/${f.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        await onChanged?.();
+        notify?.('Fiyat satırı silindi.');
+      } else {
+        notify?.('Silme işlemi başarısız oldu.', 'err');
+      }
+    };
+    if (onAskDelete) onAskDelete('Bu fiyat satırını silmek istiyor musunuz?', run);
+    else run();
+  };
+
+  const addingNew = edit && edit.fiyatId == null;
+  const formProps = { form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave: save, onCancel: cancel };
+
+  return (
+    <>
+      <tr className="pr-exp-head">
+        <td colSpan={11}>
+          <div className="pr-exp-headin">
+            <span className="pr-exp-title">
+              <b>Varsayılan Birim ve Fiyat Satırları</b>
+              <small>Tek satırda seçici çıkmaz, 2+ satırda müşteride seçici açılır.</small>
+            </span>
+            {!addingNew && (
+              <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={openNew}>
+                <I.plus size={15} stroke={2.2} /> Birim / Fiyat Ekle
+              </button>
+            )}
+          </div>
+        </td>
+      </tr>
+      {rows.length === 0 && !addingNew && (
+        <tr className="pr-exp-row">
+          <td colSpan={11} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
+        </tr>
+      )}
+      {rows.map((f, idx) => {
+        if (edit?.fiyatId === f.id) {
+          return (
+            <tr key={f.id} className="pr-exp-form">
+              <td colSpan={11}><PriceRowForm {...formProps} /></td>
+            </tr>
+          );
+        }
+        const carpan = parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1;
+        const unitPrice = parseFloat(f.fiyat) || 0;
+        const total = unitPrice * carpan;
+        const sembol = f.sembol || '₺';
+        const isk = iskontoLabel(f.iskonto_orani, f.iskonto_tipi);
+        const gr = parseFloat(f.adet_gr);
+        const hasGr = Number.isFinite(gr) && gr > 0;
+        const canDelete = !(protectLastRow && rows.length <= 1);
+        return (
+          <tr key={f.id} className="pr-exp-row">
+            <td className="pr-exp-indent" />
+            <td>
+              {f.barkod
+                ? <span className="pr-c-sub"><I.barcode size={12} /> {f.barkod}</span>
+                : <span className="pr-exp-lbl">Fiyat Satırı</span>}
+            </td>
+            <td className="is-num">
+              <div className="pr-exp-price">
+                <b>{fmtMoney(total, sembol)}</b>
+                {carpan !== 1 && <small>{fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</small>}
+              </div>
+            </td>
+            <td>
+              {f.kdv_oran != null
+                ? <span className="pr-pill">%{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>
+                : <span className="pr-dash">—</span>}
+            </td>
+            <td>
+              <span className="pr-pill is-unit">{f.birim_adi}</span>
+            </td>
+            <td className="pr-td-pack is-num">
+              <div className="pr-exp-pack">
+                <span>× {fmtCarpan(carpan)}</span>
+                {hasGr && (
+                  <small title={carpan !== 1 ? `${gr} gr × ${fmtCarpan(carpan)}` : undefined}>
+                    {fmtWeight(gr * carpan)}
+                  </small>
+                )}
+              </div>
+            </td>
+            <td />
+            <td />
+            <td className="is-num">
+              {isk
+                ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span>
+                : <span className="pr-dash">—</span>}
+            </td>
+            <td />
+            <td className="pr-td-act">
+              <div className="pr-rowact is-sub">
+                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} asButton display={<I.info size={16} />} className="pr-infobtn">
+                  {() => (
+                    <PriceBreakdownContent
+                      unitPrice={unitPrice}
+                      carpan={carpan}
+                      unitLabel={f.birim_adi}
+                      iskontoOrani={f.iskonto_orani}
+                      iskontoTipi={f.iskonto_tipi}
+                      kdvOrani={f.kdv_oran}
+                      kdvDahil={f.kdv_dahil}
+                      adetGr={f.adet_gr}
+                      sembol={sembol}
+                      mode="row"
+                    />
+                  )}
+                </PopCell>
+                <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
+                {canDelete && (
+                  <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Sil" onClick={() => remove(f)}><I.trash size={16} /></button>
+                )}
+              </div>
+            </td>
+          </tr>
+        );
+      })}
+      {addingNew && (
+        <tr className="pr-exp-form">
+          <td colSpan={11}><PriceRowForm {...formProps} /></td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -272,10 +576,10 @@ export default function PriceRowEditor({ urunId, listId, rows = [], paraBirimler
   return (
     <div className="pr-pre">
       <div className="pr-pre-head">
-        <span>{title || 'Birim ve fiyat satırları'}</span>
+        <span>{title || 'Birim ve Fiyat Satırları'}</span>
         {!addingNew && (
           <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={openNew}>
-            <I.plus size={15} stroke={2.2} /> Birim / fiyat ekle
+            <I.plus size={15} stroke={2.2} /> Birim / Fiyat Ekle
           </button>
         )}
       </div>

@@ -3,7 +3,7 @@ import AddRow from './AddRow';
 import DataRow from './DataRow';
 import Empty from './Empty';
 
-const HEAD = ['Müşteri', 'E-posta', 'Telefon', 'TC / VKN', 'Şifre', 'İskonto %', 'Fiyat tipi', ''];
+const HEAD = ['Müşteri', 'E-posta', 'Telefon', 'TC / VKN', 'Şifre', 'İskonto %', 'Fiyat Tipi', ''];
 
 function SkeletonRows() {
   return (

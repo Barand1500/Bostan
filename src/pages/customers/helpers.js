@@ -1,4 +1,5 @@
 /* Müşteriler sayfası yardımcıları: biçimlendirme, iskonto hesabı, avatar rengi */
+import { foldTr } from '../../utils/turkishSearch';
 
 export function formatPhoneDynamic(val) {
   let digits = String(val || '').replace(/\D/g, '');
@@ -96,7 +97,7 @@ export function randomPassword(len = 8) {
   return Array.from(arr, n => chars[n % chars.length]).join('');
 }
 
-export const norm = (v) => String(v || '').toLocaleLowerCase('tr-TR');
+export const norm = (v) => foldTr(v);
 
 /** Kaydetmeden önce doğrulama; hata varsa mesaj, yoksa boş metin döner. */
 export function validateCustomer(v, customers, selfId = null) {

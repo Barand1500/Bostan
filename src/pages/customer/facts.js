@@ -68,7 +68,7 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMo
   const out = [];
   if (gorunum.koli_ici_adet) {
     const count = packCount(p, pr, selected, list) ?? 1;
-    if (count) out.push({ k: 'koli', label: 'Koli içi adet', v: `×${count}`, plain: `${count} adet` });
+    if (count) out.push({ k: 'koli', label: 'Koli İçi Adet', v: `×${count}`, plain: `${count} adet` });
   }
   if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok/Envanter', v: `${trimNum(p.stokMiktari)} stokta`, plain: trimNum(p.stokMiktari) });
   if (gorunum.adet_gr && gramaj > 0) {
@@ -77,7 +77,7 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMo
   }
   if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün Kodu', v: String(p.stokKodu), copy: true });
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
-  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
+  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat Güncellendi', v: updated });
   return out;
 }
 
@@ -134,7 +134,7 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
     : '';
   // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
   const loud = pr.showCrossed || (pr.hasDeal && !quietDeal);
-  const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel}` : 'Size özel') : '';
+  const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel}` : 'Size Özel') : '';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, carpanInfo, loud, dealLabel, unitName,
     showUnitMode, dispFinal, dispCrossed, dispUnitLabel,

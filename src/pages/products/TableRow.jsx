@@ -1,20 +1,19 @@
 import { memo, useState } from 'react';
-import ClampText from '../../components/ClampText';
 import Thumb from './Thumb';
 import Switch from './Switch';
 import { useData } from '../../context/DataContext';
 import { TextCell, PopCell, OptionList } from './cells';
 import CatCreateRow from './CatCreateRow';
 import { useCatCreate } from './hooks';
-import PriceRowEditor from './PriceRowEditor';
+import { PriceBreakdownContent, TablePriceRows } from './PriceRowEditor';
 import { I } from './icons';
-import { COLS, calcPriceBreakdown, fmtDateTime, fmtMoney, isDahil, iskontoLabel, leafCategories, lower, sanitizeIskonto } from './helpers';
+import { COLS, foldTr, isDahil, iskontoLabel, leafCategories, sanitizeIskonto } from './helpers';
 
 // Kategori seçim paneli (çoklu, anında kaydeder)
 function CatPanel({ ids, catIndex, onChange, close }) {
   const [q, setQ] = useState('');
-  const s = lower(q.trim());
-  const list = s ? catIndex.flat.filter((c) => lower(c.path).includes(s)) : catIndex.flat;
+  const s = foldTr(q.trim());
+  const list = s ? catIndex.flat.filter((c) => foldTr(c.path).includes(s)) : catIndex.flat;
   const toggle = (id) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const cc = useCatCreate(q, catIndex.flat, (id) => { if (!ids.includes(id)) onChange([...ids, id]); setQ(''); });
   const onSearchKey = (e) => {
@@ -63,7 +62,7 @@ function IskPanel({ product, onSave, close }) {
   );
 }
 
-function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
+function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onEdit, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
   const [expanded, setExpanded] = useState(false);
   const cats = leafCategories(p.categoryIds || [], catIndex.byId);
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
@@ -72,13 +71,11 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
   const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
   const isKoliMulti = carpan > 1 && String(p.unit || '').trim().toLocaleLowerCase('tr-TR') === 'koli';
   const extraUnitsCount = Math.max(0, (p.fiyatlar?.length || 1) - 1);
-  // Ana satırda her zaman birim (adet) fiyatı ve iskontolu/KDV kırılımı gösterilir
-  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
 
-  const kdvOptions = [{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}`, raw: k.oran }))];
+  const kdvOptions = [{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}`, raw: k.oran }))];
   const kdvCurrent = hasKdv ? String(parseFloat(p.kdvOrani)) : '';
 
   return (
@@ -87,24 +84,23 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
       <td className="pr-td-img">
         <div className="pr-imgcell">
           <Thumb src={p.image} settings={settings} onClick={() => onZoom(p.image)} />
-          <button type="button" className="pr-imgbtn is-cam" title="Görsel yükle / değiştir" aria-label="Görsel yükle veya değiştir" onClick={() => onPickImage(p.id)}><I.camera size={13} /></button>
-          {hasImg && <button type="button" className="pr-imgbtn is-x" title="Görseli kaldır" aria-label="Görseli kaldır" onClick={() => up({ image: '' })}><I.x size={11} stroke={3} /></button>}
+          <button type="button" className="pr-imgbtn is-cam" title="Görsel Yükle / Değiştir" aria-label="Görsel Yükle veya Değiştir" onClick={() => onPickImage(p.id)}><I.camera size={13} /></button>
+          {hasImg && <button type="button" className="pr-imgbtn is-x" title="Görseli Kaldır" aria-label="Görseli Kaldır" onClick={() => up({ image: '' })}><I.x size={11} stroke={3} /></button>}
         </div>
       </td>
 
       <td className="pr-td-main">
-        <TextCell r={r} c={COLS.name} value={p.name} upper clearable={false} className="pr-c-name" title="Ürün adı" onCommit={(v) => { if (v) up({ name: v }); }} />
+        <TextCell r={r} c={COLS.name} value={p.name} upper clearable={false} className="pr-c-name" title="Ürün Adı" onCommit={(v) => { if (v) up({ name: v }); }} />
         <div className="pr-subcells">
-          <TextCell r={r} c={COLS.kod} value={p.stokKodu} placeholder="+ stok kodu" className="pr-c-sub is-code" title="Stok kodu" onCommit={async (v) => {
+          <TextCell r={r} c={COLS.kod} value={p.stokKodu} placeholder="+ Stok Kodu" display={<><I.hash size={12} /> {p.stokKodu}</>} className="pr-c-sub is-code" title="Stok Kodu" onCommit={async (v) => {
             const res = await onUpdate(p, { stok_kodu: v || null });
             if (res?.status === 409) notify('Bu stok kodu zaten kullanılıyor.', 'err');
           }} />
-          <TextCell r={r} c={COLS.barkod} value={p.barkod} placeholder="+ barkod" display={<><I.barcode size={12} /> {p.barkod}</>} className="pr-c-sub" title="Barkod" onCommit={(v) => up({ barkod: v || null })} />
-          <TextCell r={r} c={COLS.aciklama} value={p.aciklama} placeholder="+ açıklama" className="pr-c-desc" title="Açıklama" display={<ClampText text={p.aciklama} lines={1} className="pr-desc" />} onCommit={(v) => up({ aciklama: v || null })} />
+          <TextCell r={r} c={COLS.barkod} value={p.barkod} placeholder="+ Barkod" display={<><I.barcode size={12} /> {p.barkod}</>} className="pr-c-sub" title="Barkod" onCommit={(v) => up({ barkod: v || null })} />
         </div>
       </td>
 
-      <td>
+      <td className="pr-td-num">
         <TextCell
           r={r}
           c={COLS.price}
@@ -112,20 +108,14 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
           kind="decimal"
           clearable={false}
           className="pr-c-price"
-          title="Birim fiyatı düzenle"
+          title="Birim Fiyatını Düzenle"
           display={<><b>{Number(p.price).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>}
           onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }}
         />
-        {(pb.hasDiscount || pb.altPrice != null) && (
-          <div className="pr-price-sub">
-            {pb.hasDiscount && <span className="is-net" title="İskontolu birim net fiyat">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
-            {pb.altPrice != null && <span title={pb.altLabel === 'Hariç' ? 'KDV hariç birim fiyat' : 'KDV dahil birim fiyat'}>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
-          </div>
-        )}
       </td>
 
       <td>
-        <PopCell r={r} c={COLS.kdv} title="KDV" width={220} display={hasKdv ? <span className="pr-pill">%{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'dahil' : 'hariç'}</span> : <span className="pr-dash">—</span>}>
+        <PopCell r={r} c={COLS.kdv} title="KDV" width={220} display={hasKdv ? <span className="pr-pill">%{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'Dahil' : 'Hariç'}</span> : <span className="pr-dash">—</span>}>
           {({ close }) => (
             <div className="pr-poplist">
               <OptionList options={kdvOptions} value={kdvCurrent} onPick={(v) => {
@@ -135,7 +125,7 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
               }} />
               {hasKdv && (
                 <div className="pr-pop-foot is-seg">
-                  <div className="pr-seg is-fill" role="group" aria-label="KDV durumu">
+                  <div className="pr-seg is-fill" role="group" aria-label="KDV Durumu">
                     <button type="button" className={isDahil(p.kdvDahil) ? 'is-on' : ''} onClick={() => up({ kdv_dahil: 1 })}>Dahil</button>
                     <button type="button" className={!isDahil(p.kdvDahil) ? 'is-on' : ''} onClick={() => up({ kdv_dahil: 0 })}>Hariç</button>
                   </div>
@@ -152,14 +142,9 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
             <OptionList options={units.map((u) => ({ value: u.id, label: u.name }))} value={p.birimId} onPick={(v) => { up({ birim_id: v }); close(); }} />
           )}
         </PopCell>
-        {(isKoliMulti || extraUnitsCount > 0) && (
-          <button type="button" className="pr-unitmore" onClick={() => setExpanded((e) => !e)} title="Çarpılmış koli / birim detaylarını aç">
-            {isKoliMulti ? `Koli ×${carpan}${extraUnitsCount > 0 ? ` +${extraUnitsCount}` : ''}` : `+${extraUnitsCount} birim`}
-          </button>
-        )}
       </td>
 
-      <td className="pr-td-pack">
+      <td className="pr-td-pack is-num">
         <TextCell r={r} c={COLS.koli} value={carpan} kind="qty" className="pr-c-pack" title="Çarpan" display={`× ${carpan}`} empty="× 1" onCommit={(v) => { const n = parseFloat(v); up({ carpan: Number.isFinite(n) && n > 0 ? n : 1 }); }} />
         <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
       </td>
@@ -181,7 +166,7 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
             <OptionList
               searchable
               searchPlaceholder="Marka ara veya yeni yaz…"
-              options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+              options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
               value={p.markaId || ''}
               onPick={(v) => { up({ marka_id: v === '' ? null : v }); close(); }}
               onCreate={async (name) => {
@@ -193,49 +178,57 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
         </PopCell>
       </td>
 
-      <td>
+      <td className="pr-td-isk is-num">
         <PopCell r={r} c={COLS.isk} title="İskonto" width={260} display={isk ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span> : <span className="pr-dash">—</span>}>
           {({ close }) => <IskPanel product={p} close={close} onSave={(str, tip) => up({ iskonto_orani: str, iskonto_tipi: tip })} />}
         </PopCell>
       </td>
 
-      <td className="pr-td-stock">
+      <td className="pr-td-stock is-num">
         <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} />
-        <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok miktarı" display={`Mik: ${p.stokMiktari}`} empty="Mik —" onCommit={(v) => up({ stok_miktari: v === '' ? null : parseFloat(v) })} />
+        <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok Miktarı" display={`Mik: ${p.stokMiktari}`} empty="Mik —" onCommit={(v) => up({ stok_miktari: v === '' ? null : parseFloat(v) })} />
       </td>
 
       <td className="pr-td-act">
         <div className={`pr-rowact${expanded ? ' is-open' : ''}`}>
-          <button type="button" className={`pr-icobtn${expanded ? ' is-active' : ''}`} title="Birim ve fiyat satırları (Adet / Koli)" aria-label="Birim ve fiyat satırları" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}><I.layers size={17} /></button>
-          <PopCell r={r} c={99} title="Bilgi" width={270} asButton display={<I.info size={17} />} className="pr-infobtn">
+          <button type="button" className="pr-icobtn" title="Ürünü Düzenle" aria-label="Ürünü Düzenle" onClick={() => onEdit(p)}><I.pencil size={16} /></button>
+          <button type="button" className={`pr-icobtn${expanded ? ' is-active' : ''}`} title="Birim ve Fiyat Satırları" aria-label="Birim ve Fiyat Satırları" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
+            <I.layers size={16} />
+            {extraUnitsCount > 0 && <em className="pr-icobadge">{extraUnitsCount + 1}</em>}
+          </button>
+          <PopCell r={r} c={99} title="Fiyat Dökümü ve Bilgi" width={310} asButton display={<I.info size={16} />} className="pr-infobtn">
             {() => (
-              <dl className="pr-dates is-pop">
-                <div><dt>Eklenme</dt><dd>{fmtDateTime(p.createdAt) || '—'}</dd></div>
-                <div><dt>Bilgi güncelleme</dt><dd>{fmtDateTime(p.lastInfoChange) || 'Değişmedi'}</dd></div>
-                <div><dt>Fiyat güncelleme</dt><dd>{fmtDateTime(p.lastPriceChange) || 'Değişmedi'}</dd></div>
-              </dl>
+              <PriceBreakdownContent
+                unitPrice={p.price}
+                carpan={carpan}
+                unitLabel={p.unit || 'Koli'}
+                iskontoOrani={p.iskontoOrani}
+                iskontoTipi={p.iskontoTipi}
+                kdvOrani={p.kdvOrani}
+                kdvDahil={p.kdvDahil}
+                adetGr={p.adetGr}
+                sembol={p.pbSembol || '₺'}
+                mode="main"
+                dates={{ createdAt: p.createdAt, lastInfoChange: p.lastInfoChange, lastPriceChange: p.lastPriceChange }}
+              />
             )}
           </PopCell>
-          <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Ürünü sil" onClick={() => onDelete(p)}><I.trash size={17} /></button>
+          <button type="button" className="pr-icobtn is-danger" title="Ürünü Sil" aria-label="Ürünü Sil" onClick={() => onDelete(p)}><I.trash size={16} /></button>
         </div>
       </td>
     </tr>
     {expanded && (
-      <tr className="pr-exprow">
-        <td colSpan={11}>
-          <PriceRowEditor
-            urunId={p.id}
-            listId={defaultListId}
-            rows={p.fiyatlar || []}
-            paraBirimleri={paraBirimleri}
-            onChanged={onPriceRowsChanged}
-            onAskDelete={onAskDelete}
-            notify={notify}
-            protectLastRow
-            title="Varsayılan birim ve fiyat satırları (tek satırda seçici çıkmaz, 2+ satırda müşteride seçici açılır)"
-          />
-        </td>
-      </tr>
+      <TablePriceRows
+        urunId={p.id}
+        listId={defaultListId}
+        rowIndex={r}
+        rows={p.fiyatlar || []}
+        paraBirimleri={paraBirimleri}
+        onChanged={onPriceRowsChanged}
+        onAskDelete={onAskDelete}
+        notify={notify}
+        protectLastRow
+      />
     )}
     </>
   );

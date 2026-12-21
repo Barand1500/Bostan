@@ -13,7 +13,7 @@ import ProductDrawer from './products/ProductDrawer';
 import ManageModal from './products/ManageModal';
 import ExcelImportModal from './products/ExcelImportModal';
 import { ConfirmDialog, NewPriceListDialog, Lightbox, Toast } from './products/dialogs';
-import { buildCategoryIndex, lower } from './products/helpers';
+import { buildCategoryIndex, foldTr } from './products/helpers';
 import './products/products.css';
 
 // Masaüstü: üstteki ekleme satırının ürün adı hücresine git
@@ -113,7 +113,7 @@ export default function Products() {
   }, [products, catIndex]);
 
   const filtered = useMemo(() => {
-    const s = lower(search.trim());
+    const s = foldTr(search.trim());
     const catSet = catFilter != null ? catIndex.descendants(catFilter) : null;
     return products
       .filter((p) => {
@@ -121,11 +121,11 @@ export default function Products() {
         if (status === 'out' && p.inStock) return false;
         if (catSet && !(p.categoryIds || []).some((id) => catSet.has(id))) return false;
         if (!s) return true;
-        return lower(p.name).includes(s)
-          || lower(p.stokKodu).includes(s)
-          || lower(p.barkod).includes(s)
-          || (Array.isArray(p.allBarcodes) && p.allBarcodes.some((b) => lower(b).includes(s)))
-          || lower(p.markaAd).includes(s);
+        return foldTr(p.name).includes(s)
+          || foldTr(p.stokKodu).includes(s)
+          || foldTr(p.barkod).includes(s)
+          || (Array.isArray(p.allBarcodes) && p.allBarcodes.some((b) => foldTr(b).includes(s)))
+          || foldTr(p.markaAd).includes(s);
       })
       .sort((a, b) => b.id - a.id);
   }, [products, search, catFilter, status, catIndex]);
@@ -236,6 +236,7 @@ export default function Products() {
                 markalar={markalar}
                 settings={siteSettings}
                 onUpdate={updateRow}
+                onEdit={openProduct}
                 onToggleStock={toggleStock}
                 onDelete={askDeleteProduct}
                 onZoom={zoomImg}

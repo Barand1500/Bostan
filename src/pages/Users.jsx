@@ -224,35 +224,35 @@ export default function Users() {
           )}
           {!mobile && visible.length === 0 && filtered && (
             <div className="us-empty is-inline">
-              <h3>Eşleşen kullanıcı yok</h3>
+              <h3>Eşleşen Kullanıcı Yok</h3>
               <p>{q ? <>“{search.trim()}” için sonuç bulunamadı.</> : 'Bu süzgece uyan kimse yok.'}</p>
-              <button type="button" className="adm-btn is-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Süzgeçleri temizle</button>
+              <button type="button" className="adm-btn is-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Süzgeçleri Temizle</button>
             </div>
           )}
           {list.length > visible.length && (
             <button type="button" className="us-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-              Daha fazla göster <b>{list.length - visible.length} kişi daha</b>
+              Daha Fazla Göster <b>{list.length - visible.length} kişi daha</b>
             </button>
           )}
         </>
       ) : filtered ? (
         <div className="us-empty">
           <span className="us-empty-art"><I.search size={30} /></span>
-          <h3>Eşleşen kullanıcı yok</h3>
+          <h3>Eşleşen Kullanıcı Yok</h3>
           <p>{q ? <>“{search.trim()}” için sonuç bulunamadı.</> : 'Bu süzgece uyan kimse yok.'}</p>
-          <button type="button" className="adm-btn is-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Süzgeçleri temizle</button>
+          <button type="button" className="adm-btn is-ghost" onClick={() => { setSearch(''); setFilter('all'); }}>Süzgeçleri Temizle</button>
         </div>
       ) : (
         <div className="us-empty">
           <span className="us-empty-art"><I.users size={32} /></span>
-          <h3>Henüz kullanıcı yok</h3>
+          <h3>Henüz Kullanıcı Yok</h3>
           <p>Ekip arkadaşlarınızı ekleyin; her biri yalnızca izin verdiğiniz sayfaları görsün.</p>
-          <button type="button" className="adm-btn" onClick={() => setDrawer('new')}><I.plus size={19} stroke={2.3} />İlk kullanıcıyı ekle</button>
+          <button type="button" className="adm-btn" onClick={() => setDrawer('new')}><I.plus size={19} stroke={2.3} />İlk Kullanıcıyı Ekle</button>
         </div>
       )}
 
       {mobile && !drawerOpen && (
-        <button type="button" className="us-fab" onClick={() => setDrawer('new')} aria-label="Yeni kullanıcı"><I.plus size={26} /></button>
+        <button type="button" className="us-fab" onClick={() => setDrawer('new')} aria-label="Yeni Kullanıcı"><I.plus size={26} /></button>
       )}
       {drawerOpen && mobile && (
         <UserDrawer
@@ -265,7 +265,7 @@ export default function Users() {
         />
       )}
       {del && <DeleteDialog user={del} onCancel={() => setDel(null)} onConfirm={confirmDelete} />}
-      {snack && <Snack key={snack.k} tone={snack.tone} msg={snack.msg} actionLabel={snack.undo ? 'Geri al' : ''} onAction={snack.undo} onDone={clearSnack} />}
+      {snack && <Snack key={snack.k} tone={snack.tone} msg={snack.msg} actionLabel={snack.undo ? 'Geri Al' : ''} onAction={snack.undo} onDone={clearSnack} />}
     </div>
   );
 }

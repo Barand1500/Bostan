@@ -49,16 +49,16 @@ export default function AddRow({ users, onAdded }) {
       <tr className="us-add" onKeyDown={onKey}>
         <td className="us-c-name"><div className="us-cp">
           <span className="us-add-ico" aria-hidden="true"><I.plus size={18} stroke={2.4} /></span>
-          <input ref={nameRef} value={f.contact} placeholder="Yeni kullanıcı: ad soyad" aria-label="Yeni kullanıcı ad soyad" autoComplete="off"
+          <input ref={nameRef} value={f.contact} placeholder="Yeni Kullanıcı: Ad Soyad" aria-label="Yeni Kullanıcı Ad Soyad" autoComplete="off"
             onChange={(e) => { const v = e.target.value; setF((p) => ({ ...p, contact: v, username: touched ? p.username : suggestUsername(v, taken) })); setError(''); }} />
         </div></td>
         <td className="us-c-user"><div className="us-cp">
-          <input className={unameTaken ? 'is-bad' : ''} value={f.username} placeholder="kullanıcı adı" aria-label="Yeni kullanıcı adı" autoComplete="off" autoCapitalize="none" spellCheck={false}
+          <input className={unameTaken ? 'is-bad' : ''} value={f.username} placeholder="Kullanıcı Adı" aria-label="Yeni Kullanıcı Adı" autoComplete="off" autoCapitalize="none" spellCheck={false}
             onChange={(e) => { setTouched(true); set('username', e.target.value.replace(/\s/g, '')); }} />
           {unameTaken && <span className="us-add-st" title="Bu kullanıcı adı kullanımda"><I.alert size={16} /></span>}
         </div></td>
         <td className="us-c-pass"><div className="us-cp">
-          <input type={show ? 'text' : 'password'} value={f.password} placeholder="şifre" aria-label="Yeni kullanıcı şifresi" autoComplete="new-password" spellCheck={false}
+          <input type={show ? 'text' : 'password'} value={f.password} placeholder="Şifre" aria-label="Yeni Kullanıcı Şifresi" autoComplete="new-password" spellCheck={false}
             onChange={(e) => set('password', e.target.value)} />
           <span className="us-add-tools">
             <button type="button" tabIndex={-1} className="us-mini" onClick={() => setShow((v) => !v)} title={show ? 'Gizle' : 'Göster'} aria-label="Şifreyi göster/gizle">{show ? <I.eyeOff size={16} /> : <I.eye size={16} />}</button>

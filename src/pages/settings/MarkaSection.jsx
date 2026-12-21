@@ -105,13 +105,13 @@ export default function MarkaSection() {
     <>
       <SectionHead id="marka" icon="bookmark" title="Markalar" desc="Ürünlerinizin markaları; logolar müşteri ekranında görünür." />
 
-      <Card className="st-addcard" title="Yeni marka" sub="Logo isteğe bağlıdır; büyük görseller otomatik küçültülür.">
+      <Card className="st-addcard" title="Yeni Marka" sub="Logo isteğe bağlıdır; büyük görseller otomatik küçültülür.">
         <div className="st-brandadd" id="st-f-markaekle">
           <LogoDrop value={yeniLogo} onChange={setYeniLogo} label="Logo" onNote={notify} />
           <div className="st-addbar st-brandadd-form">
             <div className="st-addbar-f">
-              <span>Marka adı</span>
-              <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Örn. Bostan" aria-label="Yeni marka adı" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
+              <span>Marka Adı</span>
+              <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Örn. Bostan" aria-label="Yeni Marka Adı" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
             </div>
             <button type="button" className="st-btn st-addbar-go" onClick={ekle} disabled={adding || !yeniAd.trim()}>
               {adding ? <Spinner size={16} /> : <I.plus size={17} />}Ekle
@@ -120,7 +120,7 @@ export default function MarkaSection() {
         </div>
       </Card>
 
-      <Card title="Marka listesi" sub={list.length ? 'Sıralamak için sürükleyin ya da okları kullanın.' : undefined}>
+      <Card title="Marka Listesi" sub={list.length ? 'Sıralamak için sürükleyin ya da okları kullanın.' : undefined}>
         {list.length === 0 ? (
           <Empty icon="bookmark" title="Henüz marka yok" text="Yukarıdan ilk markanızı ekleyin." />
         ) : (
@@ -160,7 +160,7 @@ export default function MarkaSection() {
       </Card>
 
       {delAsk && (
-        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, sil"
+        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, Sil"
           text="Bu markaya bağlı ürünler etkilenmez, yalnızca marka bağlantısı kopar."
           onConfirm={sil} onCancel={() => setDelAsk(null)} />
       )}

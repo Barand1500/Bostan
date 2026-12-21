@@ -25,7 +25,7 @@ export default function AddRow({ customers, fiyatTanimlari, onAdd, nameRef }) {
     return out;
   }, [v, customers]);
 
-  const priceOptions = [{ value: '', label: 'Liste fiyatı' }, ...fiyatTanimlari.map(ft => ({ value: String(ft.id), label: ft.ad }))];
+  const priceOptions = [{ value: '', label: 'Liste Fiyatı' }, ...fiyatTanimlari.map(ft => ({ value: String(ft.id), label: ft.ad }))];
 
   const bad = new Set([...Object.keys(dups), ...(submitErr?.fields || [])]);
   const messages = [...new Set([...Object.values(dups), ...(submitErr ? [submitErr.msg] : [])])];
@@ -83,7 +83,7 @@ export default function AddRow({ customers, fiyatTanimlari, onAdd, nameRef }) {
       <div className="cu-tr cu-add-row">
         <div className="cu-td cu-td-name">
           <span className="cu-add-plus" aria-hidden="true"><I.plus size={17} /></span>
-          <input ref={nameRef} data-c="name" className={cls('name')} value={v.name} onChange={onName} placeholder="Yeni müşteri adı" autoComplete="off" aria-label="Yeni müşteri adı" />
+          <input ref={nameRef} data-c="name" className={cls('name')} value={v.name} onChange={onName} placeholder="Yeni Müşteri Adı" autoComplete="off" aria-label="Yeni Müşteri Adı" />
         </div>
         <div className="cu-td"><input data-c="email" className={cls('email')} type="email" value={v.email} onChange={e => set('email', e.target.value)} placeholder="E-posta" autoComplete="off" aria-label="E-posta" /></div>
         <div className="cu-td"><input data-c="phone" className={cls('phone')} inputMode="tel" value={v.phone} onChange={e => set('phone', formatPhoneDynamic(e.target.value))} placeholder="Telefon" autoComplete="off" aria-label="Telefon" /></div>
@@ -103,9 +103,9 @@ export default function AddRow({ customers, fiyatTanimlari, onAdd, nameRef }) {
             value={v.fiyatTanimlariId}
             options={priceOptions}
             onChange={(val) => set('fiyatTanimlariId', val)}
-            placeholder="Fiyat tipi"
+            placeholder="Fiyat Tipi"
             emptyAsPlaceholder
-            ariaLabel="Fiyat tipi"
+            ariaLabel="Fiyat Tipi"
           />
         </div>
         <div className="cu-td cu-td-act">

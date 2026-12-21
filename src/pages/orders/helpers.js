@@ -1,5 +1,6 @@
 /* Siparişler sayfası yardımcıları: para/tarih biçimi, gün gruplama, müşteriye yazma bağlantıları */
 export { initials, avatarTone } from '../customers/helpers';
+import { foldTr } from '../../utils/turkishSearch';
 
 export const nf = (n, d = 2) => Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const money = (n) => `${nf(n)} ₺`;
@@ -36,7 +37,7 @@ export function ago(d) {
   return `${Math.floor(s / 86400)} gün önce`;
 }
 
-export const norm = (s) => String(s || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+export const norm = (s) => foldTr(s);
 
 /** Gün gün gruplar (liste zaten en yeni önce); her grup için adet ve ciro hesaplar */
 export function groupByDay(orders) {
@@ -87,7 +88,7 @@ export const firstName = (ad) => String(ad || '').trim().split(/\s+/)[0] || '';
 export const TEMPLATES = [
   { id: 'aldik', label: 'Aldık', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişinizi aldık, teşekkür ederiz.` },
   { id: 'hazir', label: 'Hazırlanıyor', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz hazırlanıyor. Hazır olunca haber vereceğiz.` },
-  { id: 'yolda', label: 'Yola çıktı', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz yola çıktı.` },
+  { id: 'yolda', label: 'Yola Çıktı', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz yola çıktı.` },
   { id: 'eksik', label: 'Eksik ürün var', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişinizdeki bazı ürünler şu an stokta yok. Size alternatif önerebilir miyiz?` },
   { id: 'teslim', label: 'Teslim edildi', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz teslim edildi. Bizi tercih ettiğiniz için teşekkürler.` },
 ];

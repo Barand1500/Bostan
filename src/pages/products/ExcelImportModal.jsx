@@ -5,7 +5,7 @@ import ClampText from '../../components/ClampText';
 import Layer from './Layer';
 import { I } from './icons';
 
-const MODE_TEXT = { catalog: 'Katalog', full: 'Tam şablon' };
+const MODE_TEXT = { catalog: 'Katalog', full: 'Tam Şablon' };
 
 export default function ExcelImportModal({ onClose }) {
   const { products, units, fetchData } = useData();
@@ -118,7 +118,7 @@ export default function ExcelImportModal({ onClose }) {
             <div>
               <b>Dosyanızı seçin</b>
               <p><strong>Çok sayfalı fiyat listesi (.xls)</strong> doğrudan algılanır: marka sayfaları, alt kategoriler, stok kodu, barkod, koli içi adet, gramaj, KDV, iskonto, birim ve stok miktarı otomatik okunur. Tek sayfalı dosyada yalnızca <strong>Ürün adı + Fiyat</strong> sütunları da yeterlidir.</p>
-              <button type="button" className="pr-linkbtn" onClick={downloadSampleTemplate}><I.download size={16} /> Örnek şablonu indir (.xlsx)</button>
+              <button type="button" className="pr-linkbtn" onClick={downloadSampleTemplate}><I.download size={16} /> Örnek Şablonu İndir (.xlsx)</button>
             </div>
           </div>
           <div className="pr-xl-step"><i>2</i>
@@ -158,10 +158,10 @@ export default function ExcelImportModal({ onClose }) {
     body = (
       <div className="adm-sheet-body">
         <div className="pr-xl-stats">
-          <div className="pr-stat"><b>{effectiveRows.length}</b><span>aktarılacak</span></div>
-          <div className="pr-stat is-new"><b>{newCount}</b><span>yeni ürün</span></div>
-          <div className="pr-stat is-upd"><b>{updCount}</b><span>güncelleme</span></div>
-          {meta && <div className="pr-stat is-info"><b>{meta.sheetCount}</b><span>sayfa · {MODE_TEXT[meta.mode] || 'Basit'}</span></div>}
+          <div className="pr-stat"><b>{effectiveRows.length}</b><span>Aktarılacak</span></div>
+          <div className="pr-stat is-new"><b>{newCount}</b><span>Yeni Ürün</span></div>
+          <div className="pr-stat is-upd"><b>{updCount}</b><span>Güncelleme</span></div>
+          {meta && <div className="pr-stat is-info"><b>{meta.sheetCount}</b><span>Sayfa · {MODE_TEXT[meta.mode] || 'Basit'}</span></div>}
         </div>
         {meta && (meta.brandsCount > 0 || meta.categoriesCount > 0 || meta.unitsCount > 0 || meta.duplicateCount > 0) && (
           <p className="pr-xl-line">
@@ -181,7 +181,7 @@ export default function ExcelImportModal({ onClose }) {
         <div className="pr-xl-table">
           <table>
             <thead>
-              <tr><th>#</th><th>Stok kodu</th><th>Ürün</th><th>Barkod</th><th>Ambalaj</th><th>Birim</th><th className="r">Fiyat</th><th>KDV / İskonto</th><th>Marka / Kategori</th><th>Stok</th><th>Durum</th></tr>
+              <tr><th>#</th><th>Stok Kodu</th><th>Ürün</th><th>Barkod</th><th>Ambalaj</th><th>Birim</th><th className="r">Fiyat</th><th>KDV / İskonto</th><th>Marka / Kategori</th><th>Stok</th><th>Durum</th></tr>
             </thead>
             <tbody>
               {effectiveRows.slice(0, 100).map((r, i) => {
@@ -215,7 +215,7 @@ export default function ExcelImportModal({ onClose }) {
         <div className="adm-row pr-xl-foot">
           <button type="button" className="adm-btn is-ghost" disabled={loading} onClick={reset}><I.chevLeft size={17} /> Geri</button>
           <button type="button" className="adm-btn pr-grow" disabled={loading || effectiveRows.length === 0} onClick={runImport}>
-            {loading ? `Aktarılıyor… ${progress}` : `${effectiveRows.length} ürünü aktar`}
+            {loading ? `Aktarılıyor… ${progress}` : `${effectiveRows.length} Ürünü Aktar`}
           </button>
         </div>
       </div>
@@ -226,11 +226,11 @@ export default function ExcelImportModal({ onClose }) {
     body = (
       <div className="adm-sheet-body pr-xl-done">
         <div className="pr-done-ico"><I.check size={34} stroke={2.4} /></div>
-        <h3>Aktarım tamamlandı</h3>
+        <h3>Aktarım Tamamlandı</h3>
         <div className="pr-xl-stats is-center">
-          <div className="pr-stat is-new"><b>{summary?.added ?? 0}</b><span>yeni eklendi</span></div>
-          <div className="pr-stat is-upd"><b>{summary?.updated ?? 0}</b><span>güncellendi</span></div>
-          {summary?.skipped > 0 && <div className="pr-stat is-info"><b>{summary.skipped}</b><span>atlandı</span></div>}
+          <div className="pr-stat is-new"><b>{summary?.added ?? 0}</b><span>Yeni Eklendi</span></div>
+          <div className="pr-stat is-upd"><b>{summary?.updated ?? 0}</b><span>Güncellendi</span></div>
+          {summary?.skipped > 0 && <div className="pr-stat is-info"><b>{summary.skipped}</b><span>Atlandı</span></div>}
         </div>
         {(summary?.createdBrands > 0 || summary?.createdCategories > 0 || summary?.createdUnits > 0 || summary?.createdKdv > 0) && (
           <p className="pr-xl-line is-center">Otomatik oluşturulanlar: {summary.createdBrands} marka, {summary.createdCategories} kategori, {summary.createdUnits} birim, {summary.createdKdv} KDV oranı</p>
@@ -242,11 +242,11 @@ export default function ExcelImportModal({ onClose }) {
 
   return (
     <Layer onClose={close}>
-      <div className={`adm-sheet pr-sheet ${step === 'preview' ? 'is-wide' : 'is-med'}`} role="dialog" aria-modal="true" aria-label="Excel'den ürün yükle">
+      <div className={`adm-sheet pr-sheet ${step === 'preview' ? 'is-wide' : 'is-med'}`} role="dialog" aria-modal="true" aria-label="Excel'den Ürün Yükle">
         <div className="adm-grip" />
         <div className="adm-sheet-head">
           <span className="pr-sheet-ico"><I.upload size={22} /></span>
-          <div><h2>Excel&apos;den ürün yükle</h2><p>Toplu ekleme ve güncelleme</p></div>
+          <div><h2>Excel&apos;den Ürün Yükle</h2><p>Toplu ekleme ve güncelleme</p></div>
           <button type="button" className="adm-x" onClick={close} aria-label="Kapat" disabled={loading}><I.x size={18} /></button>
         </div>
         {body}

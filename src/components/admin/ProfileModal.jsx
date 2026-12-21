@@ -142,13 +142,13 @@ export default function ProfileModal({ session, initialTab = 'info', onClose, on
         <div className="adm-sheet-body">
           {tab === 'info' && (
             <>
-              <label className="adm-field"><span>Ad soyad</span>
+              <label className="adm-field"><span>Ad Soyad</span>
                 <input value={info.ad_soyad} onChange={e => setInfo(p => ({ ...p, ad_soyad: e.target.value }))} placeholder="Ad Soyad" />
               </label>
-              <label className="adm-field"><span>Kullanıcı adı <i>değiştirilemez</i></span>
+              <label className="adm-field"><span>Kullanıcı Adı <i>Değiştirilemez</i></span>
                 <input value={session?.username || ''} readOnly className="is-ro" />
               </label>
-              <label className="adm-field"><span>E-posta <i>isteğe bağlı</i></span>
+              <label className="adm-field"><span>E-posta <i>İsteğe Bağlı</i></span>
                 <input type="email" value={info.eposta} onChange={e => setInfo(p => ({ ...p, eposta: e.target.value }))} placeholder="ornek@eposta.com" />
               </label>
               <Note n={infoMsg} />
@@ -158,43 +158,43 @@ export default function ProfileModal({ session, initialTab = 'info', onClose, on
 
           {tab === 'pass' && (
             <>
-              <h3 className="adm-h3">Mevcut şifre ile değiştir</h3>
-              <PassField label="Mevcut şifre" value={pass.current} onChange={v => setPass(p => ({ ...p, current: v }))} />
-              <PassField label="Yeni şifre" value={pass.new1} onChange={v => setPass(p => ({ ...p, new1: v }))} />
-              <PassField label="Yeni şifre (tekrar)" value={pass.new2} onChange={v => setPass(p => ({ ...p, new2: v }))} />
+              <h3 className="adm-h3">Mevcut Şifre ile Değiştir</h3>
+              <PassField label="Mevcut Şifre" value={pass.current} onChange={v => setPass(p => ({ ...p, current: v }))} />
+              <PassField label="Yeni Şifre" value={pass.new1} onChange={v => setPass(p => ({ ...p, new1: v }))} />
+              <PassField label="Yeni Şifre (Tekrar)" value={pass.new2} onChange={v => setPass(p => ({ ...p, new2: v }))} />
               <Note n={passMsg} />
-              <button type="button" className="adm-btn" onClick={changePass} disabled={passBusy}>{passBusy ? 'Değiştiriliyor…' : 'Şifreyi değiştir'}</button>
+              <button type="button" className="adm-btn" onClick={changePass} disabled={passBusy}>{passBusy ? 'Değiştiriliyor…' : 'Şifreyi Değiştir'}</button>
 
               {hasMail && (
                 <div className="adm-reset">
-                  <h3 className="adm-h3"><A.mail size={16} /> Şifremi unuttum</h3>
+                  <h3 className="adm-h3"><A.mail size={16} /> Şifremi Unuttum</h3>
                   {step === 0 && (
                     <>
                       <label className="adm-field"><span>E-posta</span>
                         <input type="email" value={resetEmail} onChange={e => setResetEmail(e.target.value)} placeholder="e-posta adresiniz" />
                       </label>
                       {resetMsg && <p className="adm-note is-err"><A.alert size={16} /> {resetMsg}</p>}
-                      <button type="button" className="adm-btn is-ghost" onClick={sendCode} disabled={resetBusy}>{resetBusy ? 'Gönderiliyor…' : 'Kod gönder'}</button>
+                      <button type="button" className="adm-btn is-ghost" onClick={sendCode} disabled={resetBusy}>{resetBusy ? 'Gönderiliyor…' : 'Kod Gönder'}</button>
                     </>
                   )}
                   {step === 1 && (
                     <>
                       <p className="adm-hint"><b>{resetEmail}</b> adresine 6 haneli kod gönderildi.</p>
-                      <label className="adm-field"><span>Doğrulama kodu</span>
+                      <label className="adm-field"><span>Doğrulama Kodu</span>
                         <input className="adm-code" value={code} onChange={e => setCode(e.target.value)} placeholder="······" maxLength={6} inputMode="numeric" />
                       </label>
                       {resetMsg && <p className="adm-note is-err"><A.alert size={16} /> {resetMsg}</p>}
                       <div className="adm-row">
                         <button type="button" className="adm-btn is-ghost" onClick={() => { setStep(0); setResetMsg(''); }}>Geri</button>
-                        <button type="button" className="adm-btn" onClick={verifyCode} disabled={resetBusy}>{resetBusy ? '…' : 'Kodu doğrula'}</button>
+                        <button type="button" className="adm-btn" onClick={verifyCode} disabled={resetBusy}>{resetBusy ? '…' : 'Kodu Doğrula'}</button>
                       </div>
                     </>
                   )}
                   {step === 2 && (
                     <>
-                      <PassField label="Yeni şifre" value={newPass} onChange={setNewPass} />
+                      <PassField label="Yeni Şifre" value={newPass} onChange={setNewPass} />
                       {resetMsg && <p className="adm-note is-err"><A.alert size={16} /> {resetMsg}</p>}
-                      <button type="button" className="adm-btn" onClick={resetPass} disabled={resetBusy}>{resetBusy ? 'Sıfırlanıyor…' : 'Şifreyi sıfırla'}</button>
+                      <button type="button" className="adm-btn" onClick={resetPass} disabled={resetBusy}>{resetBusy ? 'Sıfırlanıyor…' : 'Şifreyi Sıfırla'}</button>
                     </>
                   )}
                 </div>

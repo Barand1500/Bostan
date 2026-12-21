@@ -86,22 +86,22 @@ export default function KartSection() {
 
   return (
     <>
-      <SectionHead id="kart" icon="qr" title="Firma kartı ve QR" desc="Giriş istemeyen herkese açık sayfa: firma bilgileriniz ve güncel fiyat listesi." />
+      <SectionHead id="kart" icon="qr" title="Firma Kartı ve QR" desc="Giriş istemeyen herkese açık sayfa: firma bilgileriniz ve güncel fiyat listesi." />
       <div className="st-split">
         <div className="st-stack">
           <Card title="Yayın">
             <ul className="st-toggles">
               <li id="st-f-kartacik" className={v.acik ? 'is-on' : ''}>
-                <button type="button" className="st-toggle-hit" onClick={() => set('acik', !v.acik)} aria-label="Sayfa herkese açık" tabIndex={-1} />
+                <button type="button" className="st-toggle-hit" onClick={() => set('acik', !v.acik)} aria-label="Sayfa Herkese Açık" tabIndex={-1} />
                 <span className="st-toggle-ico"><I.globe size={19} /></span>
-                <div><b>Sayfa herkese açık</b><p>Açıkken bağlantıyı ve QR kodu okutan herkes fiyat listesini görür. Kapatınca bağlantı hemen çalışmaz olur.</p></div>
-                <Switch checked={v.acik} onChange={(x) => set('acik', x)} label="Sayfa herkese açık" />
+                <div><b>Sayfa Herkese Açık</b><p>Açıkken bağlantıyı ve QR kodu okutan herkes fiyat listesini görür. Kapatınca bağlantı hemen çalışmaz olur.</p></div>
+                <Switch checked={v.acik} onChange={(x) => set('acik', x)} label="Sayfa Herkese Açık" />
               </li>
             </ul>
           </Card>
 
           <Card title="Adres" sub="QR kod, müşterilerin siteye girdiği bu adrese göre üretilir.">
-            <Field label="Site adresi" anchor="st-f-kartadres" error={touched.adres ? adresErr : ''}
+            <Field label="Site Adresi" anchor="st-f-kartadres" error={touched.adres ? adresErr : ''}
               hint={adres ? undefined : 'Örn. siparis.firma.com'}>
               {(id) => (
                 <>
@@ -115,9 +115,9 @@ export default function KartSection() {
             <p className="kt-warn"><I.info size={15} />Basılı QR&apos;lar bu adrese gider. Adres sonradan değişirse QR&apos;ı yeniden basmanız gerekir.</p>
           </Card>
 
-          <Card title="Sayfada görünenler">
+          <Card title="Sayfada Görünenler">
             <div className="st-stack">
-              <Field label="Kısa tanıtım" optional anchor="st-f-karttanitim" hint={`${v.tanitim.length}/300`}>
+              <Field label="Kısa Tanıtım" optional anchor="st-f-karttanitim" hint={`${v.tanitim.length}/300`}>
                 {(id) => <textarea id={id} className="st-input st-area" rows={3} maxLength={300} value={v.tanitim} onChange={e => set('tanitim', e.target.value)} placeholder="Örn. 1998'den beri taze ürünü kapınıza getiriyoruz." />}
               </Field>
               <div className="st-two">
@@ -138,16 +138,16 @@ export default function KartSection() {
               </div>
               <ul className="st-toggles">
                 <li className={v.fiyatGoster ? 'is-on' : ''}>
-                  <button type="button" className="st-toggle-hit" onClick={() => set('fiyatGoster', !v.fiyatGoster)} aria-label="Fiyatları göster" tabIndex={-1} />
+                  <button type="button" className="st-toggle-hit" onClick={() => set('fiyatGoster', !v.fiyatGoster)} aria-label="Fiyatları Göster" tabIndex={-1} />
                   <span className="st-toggle-ico"><I.tag size={19} /></span>
-                  <div><b>Fiyatları göster</b><p>Kapatırsanız sayfa fiyatsız bir katalog olur.</p></div>
-                  <Switch checked={v.fiyatGoster} onChange={(x) => set('fiyatGoster', x)} label="Fiyatları göster" />
+                  <div><b>Fiyatları Göster</b><p>Kapatırsanız sayfa fiyatsız bir katalog olur.</p></div>
+                  <Switch checked={v.fiyatGoster} onChange={(x) => set('fiyatGoster', x)} label="Fiyatları Göster" />
                 </li>
                 <li className={v.stokGizle ? 'is-on' : ''}>
-                  <button type="button" className="st-toggle-hit" onClick={() => set('stokGizle', !v.stokGizle)} aria-label="Stokta olmayanları gizle" tabIndex={-1} />
+                  <button type="button" className="st-toggle-hit" onClick={() => set('stokGizle', !v.stokGizle)} aria-label="Stokta Olmayanları Gizle" tabIndex={-1} />
                   <span className="st-toggle-ico"><I.box size={19} /></span>
-                  <div><b>Stokta olmayanları gizle</b><p>Kapalıyken "Stokta yok" etiketiyle listelenir.</p></div>
-                  <Switch checked={v.stokGizle} onChange={(x) => set('stokGizle', x)} label="Stokta olmayanları gizle" />
+                  <div><b>Stokta Olmayanları Gizle</b><p>Kapalıyken "Stokta Yok" etiketiyle listelenir.</p></div>
+                  <Switch checked={v.stokGizle} onChange={(x) => set('stokGizle', x)} label="Stokta Olmayanları Gizle" />
                 </li>
               </ul>
             </div>
@@ -157,7 +157,7 @@ export default function KartSection() {
         <aside className="st-pvcol" aria-label="QR kod" id="st-f-kartqr">
           <span className="st-bp-cap">QR kod</span>
           <div className="kt-qrcard">
-            <span className={`kt-state${yayinda ? ' is-on' : ''}`}>{yayinda ? 'Yayında' : (base.acik ? 'Adres bekleniyor' : 'Kapalı')}</span>
+            <span className={`kt-state${yayinda ? ' is-on' : ''}`}>{yayinda ? 'Yayında' : (base.acik ? 'Adres Bekleniyor' : 'Kapalı')}</span>
             {link ? (
               <div className="kt-qr"><QrCode text={link} quiet={1} label="Firma kartı QR kodu" /></div>
             ) : (
@@ -168,8 +168,8 @@ export default function KartSection() {
             <div className="kt-acts">
               <button type="button" className="st-btn is-soft is-sm" onClick={copy} disabled={!link}><I.copy size={16} />Kopyala</button>
               <a className={`st-btn is-soft is-sm${yayinda ? '' : ' is-off'}`} href={yayinda ? savedLink : undefined} target="_blank" rel="noreferrer" aria-disabled={!yayinda}><I.ext size={16} />Aç</a>
-              <button type="button" className="st-btn is-ghost is-sm" onClick={download} disabled={!link}><I.download size={16} />PNG indir</button>
-              <button type="button" className="st-btn is-ghost is-sm" onClick={() => setPrinting(true)} disabled={!link}><I.printer size={16} />Kartı yazdır</button>
+              <button type="button" className="st-btn is-ghost is-sm" onClick={download} disabled={!link}><I.download size={16} />PNG İndir</button>
+              <button type="button" className="st-btn is-ghost is-sm" onClick={() => setPrinting(true)} disabled={!link}><I.printer size={16} />Kartı Yazdır</button>
             </div>
           </div>
           <p className="st-pv-cap">Değişiklikler Kaydet&apos;e basınca yayına girer. &quot;Aç&quot; kayıtlı adresi açar.</p>

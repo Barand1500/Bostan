@@ -10,8 +10,8 @@ import { I } from './orders/icons';
 import { ago, dayKey, groupByDay, money, nf, norm, shortDay, timeOf } from './orders/helpers';
 import './orders/orders.css';
 
-const RANGES = [['today', 'Bugün'], ['7', '7 gün'], ['30', '30 gün'], ['all', 'Tümü']];
-const RANGE_LABEL = { today: 'Bugün', 7: 'Son 7 gün', 30: 'Son 30 gün', all: 'Tüm zamanlar' };
+const RANGES = [['today', 'Bugün'], ['7', '7 Gün'], ['30', '30 Gün'], ['all', 'Tümü']];
+const RANGE_LABEL = { today: 'Bugün', 7: 'Son 7 Gün', 30: 'Son 30 Gün', all: 'Tüm Zamanlar' };
 
 function inRange(o, range) {
   if (range === 'all') return true;
@@ -114,9 +114,9 @@ export default function Orders() {
       return (
         <div className="or-empty is-error">
           <span className="or-empty-ico"><I.alert size={30} /></span>
-          <h2>{state === 'nosession' ? 'Oturum yenilenmeli' : state === 'forbidden' ? 'Yetki yok' : 'Siparişler getirilemedi'}</h2>
+          <h2>{state === 'nosession' ? 'Oturum Yenilenmeli' : state === 'forbidden' ? 'Yetki Yok' : 'Siparişler Getirilemedi'}</h2>
           <p>{message}</p>
-          {state === 'error' && <button type="button" className="or-btn is-main" onClick={refresh}><I.refresh size={17} />Tekrar dene</button>}
+          {state === 'error' && <button type="button" className="or-btn is-main" onClick={refresh}><I.refresh size={17} />Tekrar Dene</button>}
         </div>
       );
     }
@@ -124,7 +124,7 @@ export default function Orders() {
       return (
         <div className="or-empty">
           <span className="or-empty-ico is-float"><I.inbox size={34} /><i /><i /><i /></span>
-          <h2>Henüz sipariş yok</h2>
+          <h2>Henüz Sipariş Yok</h2>
           <p>Müşteriler sepetlerini gönderdiğinde siparişler burada fiş fiş birikir. Yeni bir sipariş geldiğinde menüde küçük bir rozet çıkar.</p>
         </div>
       );
@@ -140,9 +140,9 @@ export default function Orders() {
           {list.length === 0 ? (
             <div className="or-empty is-small">
               <span className="or-empty-ico"><I.search size={26} /></span>
-              <h2>Eşleşen sipariş yok</h2>
+              <h2>Eşleşen Sipariş Yok</h2>
               <p>Aramayı ya da tarih süzgecini değiştirmeyi dene.</p>
-              {filtering || range !== 'all' ? <button type="button" className="or-btn" onClick={clearAll}>Hepsini göster</button> : null}
+              {filtering || range !== 'all' ? <button type="button" className="or-btn" onClick={clearAll}>Hepsini Göster</button> : null}
             </div>
           ) : groups.map((g) => (
             <section key={g.key} className="or-day">

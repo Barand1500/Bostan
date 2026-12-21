@@ -29,7 +29,7 @@ export function Paper({ o, siteName, logo, imgOf, isNew }) {
         <span className="or-p-logo">{logo ? <img src={logo} alt="" /> : (siteName || 'B').charAt(0)}</span>
         <div>
           <b>{siteName || 'Sipariş'}</b>
-          <small>Sipariş fişi</small>
+          <small>Sipariş Fişi</small>
         </div>
         <span className="or-p-no">#{o.no}</span>
       </header>
@@ -68,7 +68,7 @@ export function Paper({ o, siteName, logo, imgOf, isNew }) {
       <dl className="or-p-sum">
         {o.kazanc > 0.004 && (
           <>
-            <div><dt>Liste fiyatıyla</dt><dd>{money(o.toplam + o.kazanc)}</dd></div>
+            <div><dt>Liste Fiyatıyla</dt><dd>{money(o.toplam + o.kazanc)}</dd></div>
             <div className="is-save"><dt>İskonto</dt><dd>−{money(o.kazanc)}</dd></div>
           </>
         )}
@@ -99,7 +99,7 @@ function Composer({ o, siteName }) {
   const subject = `${siteName ? `${siteName} · ` : ''}Siparişiniz #${o.no}`;
   return (
     <section className="or-compose" aria-label="Müşteriye mesaj yaz">
-      <h4><I.send size={16} />Müşteriye yaz</h4>
+      <h4><I.send size={16} />Müşteriye Yaz</h4>
       <div className="or-chips" role="group" aria-label="Hazır mesajlar">
         {TEMPLATES.map((t) => (
           <button key={t.id} type="button" className={`or-chip${tpl === t.id ? ' is-on' : ''}`} onClick={() => pick(t)} aria-pressed={tpl === t.id}>{t.label}</button>
@@ -108,8 +108,8 @@ function Composer({ o, siteName }) {
       <textarea value={text} onChange={(e) => { setText(e.target.value); setTpl(null); }} rows={3} aria-label="Mesaj metni" />
       <div className="or-send">
         {canWa
-          ? <a className="or-btn is-main" href={waLink(tel, text)} target="_blank" rel="noopener noreferrer"><I.wa size={18} />WhatsApp'ta aç</a>
-          : <button type="button" className="or-btn is-main" disabled title="Müşterinin telefonu kayıtlı değil"><I.wa size={18} />WhatsApp'ta aç</button>}
+          ? <a className="or-btn is-main" href={waLink(tel, text)} target="_blank" rel="noopener noreferrer"><I.wa size={18} />WhatsApp&apos;ta Aç</a>
+          : <button type="button" className="or-btn is-main" disabled title="Müşterinin telefonu kayıtlı değil"><I.wa size={18} />WhatsApp&apos;ta Aç</button>}
         {mail
           ? <a className="or-btn" href={mailLink(mail, subject, text)}><I.mail size={18} />E-posta</a>
           : <button type="button" className="or-btn" disabled title="Müşterinin e-postası kayıtlı değil"><I.mail size={18} />E-posta</button>}
@@ -130,7 +130,7 @@ export default function Receipt({ o, siteName, logo, imgOf, isNew, onPrint }) {
       <div className="or-tools">
         <button type="button" className="or-btn is-ghost" onClick={onPrint}><I.print size={17} />Yazdır</button>
         <button type="button" className="or-btn is-ghost" onClick={() => copy('sum', summaryText(o, siteName))}>
-          {copied === 'sum' ? <><I.check size={17} />Kopyalandı</> : <><I.copy size={17} />Özeti kopyala</>}
+          {copied === 'sum' ? <><I.check size={17} />Kopyalandı</> : <><I.copy size={17} />Özeti Kopyala</>}
         </button>
       </div>
       <Composer key={`compose-${o.id}`} o={o} siteName={siteName} />

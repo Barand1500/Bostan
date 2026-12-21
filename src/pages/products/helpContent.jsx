@@ -17,15 +17,15 @@ function Tip({ icon, title, children }) {
 export function PageHelp() {
   return (
     <div className="pr-help">
-      <Tip icon="plus" title="Yeni ürün eklemek">Tablonun en üstündeki <strong>indigo tonlu satıra</strong> yazın: ad ve fiyat yeterlidir. Sol kutudan görsel ekleyebilir veya kaldırabilirsiniz. <strong>Enter</strong> ekler, <strong>Tab</strong> sonraki kutuya geçer, <strong>Esc</strong> satırı temizler.</Tip>
-      <Tip icon="pencil" title="Ürünü değiştirmek">Değiştirmek istediğiniz hücreye <strong>tıklayın</strong> (ya da ok tuşlarıyla gidip yazmaya başlayın), <strong>Enter</strong> kaydeder ve bir alt satıra iner, <strong>Esc</strong> vazgeçer. KDV, birim, kategori, marka ve iskonto alanları aşağı açılan, kaydırılabilir özel listeler kullanır.</Tip>
-      <Tip icon="filter" title="Arama ve filtreler">Arama kutusu ürün adı, stok kodu, barkod ve markada anında arar. Hemen sağındaki <strong>Kategori</strong> menüsünden (arayarak) ve <strong>Tümü / Stokta var / Stokta yok</strong> seçicisinden listeyi daraltabilirsiniz.</Tip>
-      <Tip icon="check" title="Stok durumu">Satırın sağındaki anahtara tıklayarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapabilirsiniz. Stokta olmayan ürünler müşteri ekranında gizlenir veya soluk görünür.</Tip>
-      <Tip icon="sliders" title="Kategori, birim, marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden bu tanımları ekleyin, değiştirin ya da silin.</Tip>
-      <Tip icon="upload" title="Excel&apos;den yükleme">Hazır bir fiyat listeniz varsa <strong>Excel&apos;den yükle</strong> ile topluca aktarın. Aynı stok kodlu ürünler güncellenir, yeniler eklenir.</Tip>
-      <Tip icon="layers" title="Çarpan ve çoklu birim">Her satırda <strong>Birim fiyatı</strong> girilir; <strong>Çarpan</strong> (ör. Koli için 20) girildiğinde sistem müşteriye <strong>birim × çarpan</strong> tutarını gösterir. Satırın sağındaki katman simgesiyle bir ürüne birden fazla birim (Adet + Koli) ekleyebilirsiniz; tek satır varsa müşteride seçici çıkmaz.</Tip>
-      <Tip icon="layers" title="Fiyat listeleri">Üstteki sekmelerle <strong>Varsayılan</strong> fiyatlar ile ek fiyat listeleri arasında geçiş yapın; <strong>+</strong> ile yeni liste oluşturun.</Tip>
-      <Tip icon="search" title="Klavye kısayolları"><strong>/</strong> tuşu aramaya, <strong>N</strong> tuşu yeni ürün satırına odaklanır; <strong>F1</strong> bu rehberi açar. Ok tuşlarıyla hücreler ve açılır listeler arasında gezinebilirsiniz.</Tip>
+      <Tip icon="plus" title="Yeni Ürün Eklemek">Tablonun en üstündeki <strong>indigo tonlu satıra</strong> yazın: ad ve fiyat yeterlidir. Sol kutudan görsel ekleyebilir veya kaldırabilirsiniz. <strong>Enter</strong> ekler, <strong>Tab</strong> sonraki kutuya geçer, <strong>Esc</strong> satırı temizler.</Tip>
+      <Tip icon="pencil" title="Ürünü Düzenlemek">Değiştirmek istediğiniz hücreye <strong>tıklayın</strong> (ya da ok tuşlarıyla gidip yazmaya başlayın), <strong>Enter</strong> kaydeder ve bir alt satıra iner, <strong>Esc</strong> vazgeçer. Açıklama ve tüm alanlar için satırın sağındaki <strong>kalem (Düzenle)</strong> simgesine tıklayın.</Tip>
+      <Tip icon="filter" title="Arama ve Filtreler">Arama kutusu ürün adı, stok kodu, barkod ve markada Türkçe karakter duyarsız arar (ör. <strong>çağlar</strong> ↔ <strong>caglar</strong>). Sağındaki <strong>Kategori</strong> menüsü ve <strong>Tümü / Stokta Var / Stokta Yok</strong> seçicisiyle listeyi daraltabilirsiniz.</Tip>
+      <Tip icon="check" title="Stok Durumu">Satırın sağındaki anahtara tıklayarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapabilirsiniz. Stokta olmayan ürünler müşteri ekranında gizlenir veya soluk görünür.</Tip>
+      <Tip icon="sliders" title="Kategori, Birim, Marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden bu tanımları ekleyin, değiştirin ya da silin.</Tip>
+      <Tip icon="upload" title="Excel&apos;den Yükleme">Hazır bir fiyat listeniz varsa <strong>Excel&apos;den Yükle</strong> ile topluca aktarın. Aynı stok kodlu ürünler güncellenir, yeniler eklenir.</Tip>
+      <Tip icon="layers" title="Çarpan ve Çoklu Birim">Her satırda <strong>Birim Fiyatı</strong> sağa dayalı görünür; <strong>bilgi (i)</strong> simgesiyle <strong>Net</strong>, <strong>KDV Hariç/Dahil</strong> ve <strong>Koli Özeti</strong> dökümünü açabilirsiniz. <strong>Katman</strong> simgesine tıklayınca sütunlara hizalı alt satırlar ve çarpanlı tutarlar açılır.</Tip>
+      <Tip icon="layers" title="Fiyat Listeleri">Üstteki sekmelerle <strong>Varsayılan</strong> fiyatlar ile ek fiyat listeleri arasında geçiş yapın; <strong>+</strong> ile yeni liste oluşturun.</Tip>
+      <Tip icon="search" title="Klavye Kısayolları"><strong>/</strong> tuşu aramaya, <strong>N</strong> tuşu yeni ürün satırına odaklanır; <strong>F1</strong> bu rehberi açar. Ok tuşlarıyla hücreler ve açılır listeler arasında gezinebilirsiniz.</Tip>
     </div>
   );
 }
@@ -34,10 +34,10 @@ export function PageHelp() {
 export function PageHelpMobile() {
   return (
     <div className="pr-help">
-      <Tip icon="pencil" title="Ürünü düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın.</Tip>
-      <Tip icon="filter" title="Arama ve filtreler">Üstteki arama kutusunun altındaki <strong>Kategori</strong> ve <strong>Stok durumu</strong> filtrelerini kullanın.</Tip>
-      <Tip icon="check" title="Stok durumu">Kartın sağındaki anahtara dokunarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapın.</Tip>
-      <Tip icon="sliders" title="Kategori, birim, marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden yönetin.</Tip>
+      <Tip icon="pencil" title="Ürünü Düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın.</Tip>
+      <Tip icon="filter" title="Arama ve Filtreler">Üstteki arama kutusunun altındaki <strong>Kategori</strong> ve <strong>Stok Durumu</strong> filtrelerini kullanın.</Tip>
+      <Tip icon="check" title="Stok Durumu">Kartın sağındaki anahtara dokunarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapın.</Tip>
+      <Tip icon="sliders" title="Kategori, Birim, Marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden yönetin.</Tip>
     </div>
   );
 }
@@ -86,7 +86,7 @@ export default function HelpSheet({ isMobile = false }) {
             <span className="adm-grip" />
             <div className="adm-sheet-head">
               <div>
-                <h2>Stok Listesi nasıl kullanılır?</h2>
+                <h2>Stok Listesi Nasıl Kullanılır?</h2>
                 <p>Kısa bir rehber</p>
               </div>
               <button type="button" className="adm-x" onClick={() => setOpen(false)} aria-label="Kapat"><I.x size={18} /></button>

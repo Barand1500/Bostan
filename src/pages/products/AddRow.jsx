@@ -7,7 +7,7 @@ import { I } from './icons';
 import { COLS, fmtMoney, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 // Tab sırası: ad → fiyat → ... → stok miktarı → (isteğe bağlı kodlar) → ekle düğmesi
-const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
+const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="addbtn"]'];
 
 const blank = (units) => ({
   name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1,
@@ -151,15 +151,14 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       </td>
 
       <td className="pr-td-main">
-        <input ref={nameRef} data-add="name" className={`pr-in is-name${bad.name ? ' is-bad' : ''}`} value={d.name} onChange={onName} placeholder="Yeni ürün adı…" aria-label="Yeni ürün adı" autoComplete="off" />
+        <input ref={nameRef} data-add="name" className={`pr-in is-name${bad.name ? ' is-bad' : ''}`} value={d.name} onChange={onName} placeholder="Yeni Ürün Adı…" aria-label="Yeni Ürün Adı" autoComplete="off" />
         <div className="pr-add-sub">
-          <input data-t="kod" className="pr-in is-mini" value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok kodu" aria-label="Stok kodu" />
+          <input data-t="kod" className="pr-in is-mini" value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok Kodu" aria-label="Stok Kodu" />
           <input data-t="barkod" className="pr-in is-mini" value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="Barkod" aria-label="Barkod" />
-          <input data-t="acik" className="pr-in is-mini" value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Açıklama" aria-label="Açıklama" />
         </div>
       </td>
 
-      <td>
+      <td className="is-num">
         <div className="pr-add-price">
           <input data-add="price" className={`pr-in${bad.price ? ' is-bad' : ''}`} inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="Birim 0,00" aria-label="Birim fiyatı" />
           {(() => {
@@ -192,9 +191,9 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
           minWidth={130}
           value={d.kdv}
           onChange={(v) => set('kdv', v)}
-          options={[{ value: '', label: 'KDV yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}` }))]}
-          placeholder="KDV yok"
-          ariaLabel="KDV oranı"
+          options={[{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}` }))]}
+          placeholder="KDV Yok"
+          ariaLabel="KDV Oranı"
         />
         {d.kdv !== '' && (
           <button type="button" data-t="kdvd" className="pr-minitog" onClick={() => set('kdv_dahil', d.kdv_dahil ? 0 : 1)} aria-label="KDV dahil mi hariç mi">{d.kdv_dahil ? 'Dahil' : 'Hariç'}</button>
@@ -213,13 +212,13 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         />
       </td>
 
-      <td className="pr-td-pack">
+      <td className="pr-td-pack is-num">
         <input data-t="koli" className="pr-in is-mini" type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="Çarpan (1)" aria-label="Çarpan" />
         <input data-t="gr" className="pr-in is-mini" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="Gramaj (gr)" aria-label="Gramaj" />
       </td>
 
       <td>
-        <PopCell r={-1} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span>{catCount ? `${catCount} kategori` : 'Kategori seç'}<I.chevDown size={14} /></span>}>
+        <PopCell r={-1} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}<I.chevDown size={14} /></span>}>
           {() => (
             <div className="pr-catpanel is-add"><CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} startOpen /></div>
           )}
@@ -227,12 +226,12 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       </td>
 
       <td>
-        <PopCell r={-1} c={COLS.marka} title="Marka" width={240} asButton className="pr-addcat" display={<span><span>{selectedMarka ? selectedMarka.ad : 'Marka yok'}</span><I.chevDown size={14} /></span>}>
+        <PopCell r={-1} c={COLS.marka} title="Marka" width={240} asButton className="pr-addcat" display={<span><span>{selectedMarka ? selectedMarka.ad : 'Marka Yok'}</span><I.chevDown size={14} /></span>}>
           {({ close }) => (
             <OptionList
               searchable
               searchPlaceholder="Marka ara veya yeni yaz…"
-              options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+              options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
               value={d.marka_id || ''}
               onPick={(v) => { set('marka_id', v === '' ? null : v); close(); }}
               onCreate={async (name) => {
@@ -244,7 +243,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         </PopCell>
       </td>
 
-      <td>
+      <td className="is-num">
         <div className="pr-add-isk">
           <SelectDropdown
             data-t="isktip"
@@ -253,15 +252,15 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             value={d.iskonto_tipi}
             onChange={(v) => set('iskonto_tipi', v)}
             options={[{ value: 'oran', label: '% Yüzde' }, { value: 'tutar', label: '₺ Tutar' }]}
-            ariaLabel="İskonto türü"
+            ariaLabel="İskonto Türü"
           />
-          <input data-t="isk" className="pr-in is-mini" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="İskonto" aria-label="İskonto değeri" />
+          <input data-t="isk" className="pr-in is-mini" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="İskonto" aria-label="İskonto Değeri" />
         </div>
       </td>
 
-      <td className="pr-td-stock">
-        <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok durumu" />
-        <input data-t="miktar" className="pr-in is-mini" type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="Miktar" aria-label="Stok miktarı" />
+      <td className="pr-td-stock is-num">
+        <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" />
+        <input data-t="miktar" className="pr-in is-mini" type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="Miktar" aria-label="Stok Miktarı" />
       </td>
 
       <td className="pr-td-act">

@@ -32,4 +32,5 @@ export const I = {
   sparkle: (p) => <S {...p}><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18l-1.8-5.4L4.5 10.8 10.2 9 12 3.5Z" /></S>,
   info: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.2M12 7.6v.1" /></S>,
   filter: (p) => <S {...p}><path d="M4 6h16M7 12h10M10 18h4" /></S>,
+  hash: (p) => <S {...p}><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></S>,
 };

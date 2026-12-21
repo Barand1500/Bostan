@@ -84,22 +84,22 @@ export default function YedekSection() {
     <>
       <SectionHead id="yedek" icon="database" title="Yedekleme" desc="Tüm verilerinizin güvenli bir kopyasını alın." />
 
-      <Card info={{ tone: 'info', text: 'İpucu: yedek dosyasını bilgisayarınızın dışında (bulut, harici disk) da saklayın.' }} title="Yedek al" sub="Tablolar, görseller ve tüm veriler tek bir SQL dosyasında. Sunucu taşıma ve güvenlik için önerilir.">
+      <Card info={{ tone: 'info', text: 'İpucu: yedek dosyasını bilgisayarınızın dışında (bulut, harici disk) da saklayın.' }} title="Yedek Al" sub="Tablolar, görseller ve tüm veriler tek bir SQL dosyasında. Sunucu taşıma ve güvenlik için önerilir.">
         <div className="st-backup" id="st-f-yedekindir">
           <div>
-            <b>{son ? `Bu tarayıcıdan son yedek: ${gecen(son, now)}` : 'Henüz yedek almadınız'}</b>
+            <b>{son ? `Bu tarayıcıdan son yedek: ${gecen(son, now)}` : 'Henüz Yedek Almadınız'}</b>
             <p>{!son ? 'Düzenli yedek almak, olası bir sorunda her şeyi geri getirmenizi sağlar.' : eski ? 'Bir haftadan uzun süredir yedek almadınız; yenisini indirmeniz önerilir.' : 'Güncel görünüyor.'}</p>
           </div>
           <button type="button" className="st-btn" onClick={indir} disabled={backupBusy}>
-            {backupBusy ? <Spinner size={16} /> : <I.download size={18} />}SQL yedeğini indir
+            {backupBusy ? <Spinner size={16} /> : <I.download size={18} />}SQL Yedeğini İndir
           </button>
         </div>
       </Card>
 
-      <Card title="Tehlikeli bölge" tone="danger" className="st-danger">
+      <Card title="Tehlikeli Bölge" tone="danger" className="st-danger">
         <div className="st-danger-row is-col" id="st-f-yedekyukle">
           <div>
-            <b>Yedekten geri yükle</b>
+            <b>Yedekten Geri Yükle</b>
             <p>Seçtiğiniz yedek mevcut tüm verilerin üzerine yazılır ve geri alınamaz. Yönetici hesabı korunur.</p>
           </div>
           <input ref={fileRef} type="file" accept=".sql" hidden onChange={e => { dosyaAl(e.target.files[0]); e.target.value = ''; }} />
@@ -116,7 +116,7 @@ export default function YedekSection() {
       </Card>
 
       {confirm && (
-        <Confirm danger title="Geri yükleme onayı" confirmLabel="Evet, geri yükle"
+        <Confirm danger title="Geri Yükleme Onayı" confirmLabel="Evet, Geri Yükle"
           text={`"${confirm.ad}" içindeki verilerle tüm mevcut veriler değiştirilecek. Bu işlem geri alınamaz; yönetici hesabı korunur.`}
           onConfirm={geriYukle} onCancel={() => setConfirm(null)} />
       )}

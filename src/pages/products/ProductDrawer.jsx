@@ -46,7 +46,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const isNew = !product;
   const [d, setD] = useState(() => initialDraft(product, units, kdvOranlari));
   const [imgChanged, setImgChanged] = useState(false);
-  const [more, setMore] = useState(() => !isNew && !!(product.stokKodu || product.barkod || (product.carpan && product.carpan !== 1) || product.adetGr != null || product.kdvOrani != null || product.iskontoOrani != null));
+  const [more, setMore] = useState(() => !isNew);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
@@ -140,12 +140,12 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
 
   return (
     <Layer variant="drawer" onClose={onClose}>
-      <form className="pr-drawer" onSubmit={save} role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni ürün' : 'Ürünü düzenle'}>
+      <form className="pr-drawer" onSubmit={save} role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni Ürün' : 'Ürünü Düzenle'}>
         <div className="adm-grip" />
         <div className="pr-drawer-head">
           <div>
-            <h2>{isNew ? 'Yeni ürün' : 'Ürünü düzenle'}</h2>
-            <p>{isNew ? 'Gerekli bilgileri girin, gerisi isteğe bağlı' : (product.stokKodu ? `Stok kodu ${product.stokKodu}` : 'Bilgileri güncelleyin')}</p>
+            <h2>{isNew ? 'Yeni Ürün' : 'Ürünü Düzenle'}</h2>
+            <p>{isNew ? 'Gerekli bilgileri girin, gerisi isteğe bağlı' : (product.stokKodu ? `Stok Kodu: ${product.stokKodu}` : 'Bilgileri güncelleyin')}</p>
           </div>
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
@@ -166,7 +166,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
             </div>
             <div className="pr-top2-fields">
               <label className="pr-field">
-                <span>Ürün adı</span>
+                <span>Ürün Adı</span>
                 <input autoFocus={isNew} value={d.name} onChange={onName} placeholder="Örn. DOMATES" />
               </label>
               <div className="pr-price-row">
@@ -185,7 +185,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
                 </label>
                 {paraBirimleri.length > 1 && (
                   <div className="pr-field is-short">
-                    <span>Para birimi</span>
+                    <span>Para Birimi</span>
                     <SelectDropdown
                       value={d.para_birimi_id}
                       onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
@@ -211,9 +211,9 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               />
             </div>
             <div className="pr-field">
-              <span>Stok durumu</span>
+              <span>Stok Durumu</span>
               <div className="pr-stockbox">
-                <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok durumu" onText="Stokta var" offText="Stokta yok" />
+                <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" onText="Stokta Var" offText="Stokta Yok" />
               </div>
             </div>
           </div>
@@ -228,9 +228,9 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               <span>Marka</span>
               <SelectDropdown
                 value={d.marka_id || ''}
-                options={[{ value: '', label: 'Marka yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+                options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
                 onChange={(v) => set('marka_id', v === '' ? null : v)}
-                placeholder="Marka yok"
+                placeholder="Marka Yok"
                 searchable
                 searchPlaceholder="Marka ara veya yeni yaz…"
                 ariaLabel="Marka"
@@ -238,25 +238,25 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               />
             </div>
             <label className="pr-field">
-              <span>Stok miktarı <i>isteğe bağlı</i></span>
+              <span>Stok Miktarı <i>İsteğe Bağlı</i></span>
               <input type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />
             </label>
           </div>
 
           <label className="pr-field">
-            <span>Açıklama <i>isteğe bağlı</i></span>
+            <span>Açıklama <i>İsteğe Bağlı</i></span>
             <textarea rows={2} value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Müşterilerin göreceği kısa not" />
           </label>
 
           <button type="button" className={`pr-more${more ? ' is-open' : ''}`} onClick={() => setMore((m) => !m)} aria-expanded={more}>
-            <span><b>Daha fazla alan</b><small>Stok kodu, barkod, ambalaj, KDV, iskonto</small></span>
+            <span><b>Daha Fazla Alan</b><small>Stok kodu, barkod, ambalaj, KDV, iskonto</small></span>
             <I.chevDown size={18} />
           </button>
 
           {more && (
             <div className="pr-more-body">
               <div className="pr-grid-2">
-                <label className="pr-field"><span>Stok kodu</span><input value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="BK-100" /></label>
+                <label className="pr-field"><span>Stok Kodu</span><input value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="BK-100" /></label>
                 <label className="pr-field"><span>Barkod</span><input value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="869…" /></label>
               </div>
               <div className="pr-grid-2">
@@ -265,18 +265,18 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               </div>
               <div className="pr-grid-2">
                 <div className="pr-field">
-                  <span>KDV oranı</span>
+                  <span>KDV Oranı</span>
                   <SelectDropdown
                     value={d.kdv}
                     onChange={(v) => set('kdv', v)}
-                    options={[{ value: '', label: 'KDV yok' }, ...kdvOptions.map((k) => ({ value: k, label: `%${k}` }))]}
-                    placeholder="KDV yok"
+                    options={[{ value: '', label: 'KDV Yok' }, ...kdvOptions.map((k) => ({ value: k, label: `%${k}` }))]}
+                    placeholder="KDV Yok"
                     minWidth={140}
-                    ariaLabel="KDV oranı"
+                    ariaLabel="KDV Oranı"
                   />
                 </div>
                 <div className="pr-field">
-                  <span>KDV durumu</span>
+                  <span>KDV Durumu</span>
                   <div className={`pr-seg is-fill${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV durumu">
                     <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>Dahil</button>
                     <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>Hariç</button>
@@ -306,15 +306,15 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               onAskDelete={onAskDelete}
               notify={notify}
               protectLastRow
-              title="Varsayılan birim / fiyat satırları"
+              title="Varsayılan Birim / Fiyat Satırları"
             />
           )}
 
           {!isNew && (
             <dl className="pr-dates">
               <div><dt>Eklenme</dt><dd>{created || '—'}</dd></div>
-              <div><dt>Bilgi güncelleme</dt><dd>{fmtDateTime(product.lastInfoChange) || 'Değişmedi'}</dd></div>
-              <div><dt>Fiyat güncelleme</dt><dd>{fmtDateTime(product.lastPriceChange) || 'Değişmedi'}</dd></div>
+              <div><dt>Bilgi Güncelleme</dt><dd>{fmtDateTime(product.lastInfoChange) || 'Değişmedi'}</dd></div>
+              <div><dt>Fiyat Güncelleme</dt><dd>{fmtDateTime(product.lastPriceChange) || 'Değişmedi'}</dd></div>
             </dl>
           )}
         </div>
@@ -326,7 +326,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               <button type="button" className="pr-trash" onClick={() => onDelete(product)} title="Ürünü sil" aria-label="Ürünü sil"><I.trash size={20} /></button>
             )}
             <button type="button" className="adm-btn is-ghost" onClick={onClose}>Vazgeç</button>
-            <button type="submit" className="adm-btn" disabled={saving}>{saving ? 'Kaydediliyor…' : isNew ? 'Ürünü ekle' : 'Kaydet'}</button>
+            <button type="submit" className="adm-btn" disabled={saving}>{saving ? 'Kaydediliyor…' : isNew ? 'Ürünü Ekle' : 'Kaydet'}</button>
           </div>
         </div>
       </form>

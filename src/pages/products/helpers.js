@@ -1,4 +1,5 @@
 // Ürünler sayfası ortak yardımcıları (arayüzden bağımsız, saf işlevler)
+export { foldTr } from '../../utils/turkishSearch';
 
 export const validImg = (src) =>
   !!src && (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('/') || src.startsWith('blob:'));

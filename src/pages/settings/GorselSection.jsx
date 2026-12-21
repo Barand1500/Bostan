@@ -8,7 +8,7 @@ const duzelt = (d) => ({ urunDb: Number(d?.urunDb) || 0, urunDosya: Number(d?.ur
 
 const SECENEKLER = [
   { value: 'veritabani', icon: 'database', label: 'Veritabanı', desc: 'Görseller veritabanında tutulur. Kurulum gerektirmez, taşınması kolaydır.' },
-  { value: 'dosya', icon: 'folder', label: 'Dosya sistemi', desc: 'Görseller sunucu klasöründe durur. Veritabanı küçük kalır, sayfalar daha hızlı açılır.' },
+  { value: 'dosya', icon: 'folder', label: 'Dosya Sistemi', desc: 'Görseller sunucu klasöründe durur. Veritabanı küçük kalır, sayfalar daha hızlı açılır.' },
 ];
 
 /** Ürün ve marka görsellerinin nerede saklanacağı; yöntem değişirken mevcut görselleri taşıma */
@@ -69,13 +69,13 @@ export default function GorselSection() {
   const dosya = durum ? durum.urunDosya + durum.markaDosya : null;
   const toplam = (db || 0) + (dosya || 0);
   const tasinacak = hedef && durum ? (hedef === 'dosya' ? db : dosya) : 0;
-  const hedefAd = hedef === 'dosya' ? 'Dosya sistemi' : 'Veritabanı';
+  const hedefAd = hedef === 'dosya' ? 'Dosya Sistemi' : 'Veritabanı';
 
   return (
     <>
-      <SectionHead id="gorsel" icon="image" title="Görsel saklama" desc="Ürün ve marka görsellerinin nerede tutulacağını seçin." />
+      <SectionHead id="gorsel" icon="image" title="Görsel Saklama" desc="Ürün ve marka görsellerinin nerede tutulacağını seçin." />
 
-      <Card title="Şu an nerede?">
+      <Card title="Şu An Nerede?">
         <div className="st-stor">
           <div className="st-stor-bar" aria-hidden="true">
             <i className="is-db" style={{ width: toplam ? `${(db / toplam) * 100}%` : '50%' }} />
@@ -88,7 +88,7 @@ export default function GorselSection() {
         </div>
       </Card>
 
-      <Card info={busy ? { tone: 'warn', text: 'Görseller taşınıyor; lütfen sayfadan ayrılmayın. İşlem bitince bildirim göreceksiniz.' } : null} title="Saklama yöntemi" sub="Yöntemi değiştirirken mevcut görselleri taşımayı seçebilirsiniz.">
+      <Card info={busy ? { tone: 'warn', text: 'Görseller taşınıyor; lütfen sayfadan ayrılmayın. İşlem bitince bildirim göreceksiniz.' } : null} title="Saklama Yöntemi" sub="Yöntemi değiştirirken mevcut görselleri taşımayı seçebilirsiniz.">
         <div className="st-opts is-wide" id="st-f-saklama">
           {SECENEKLER.map(o => {
             const Ic = I[o.icon];
@@ -123,11 +123,11 @@ export default function GorselSection() {
           <div className="st-stack is-tight st-dialog-stack">
             {tasinacak > 0 && (
               <button type="button" className="st-btn is-block" onClick={() => onayla(true)}>
-                <I.refresh size={17} />{tasinacak} görseli taşı ve kaydet
+                <I.refresh size={17} />{tasinacak} Görseli Taşı ve Kaydet
               </button>
             )}
             <button type="button" className={`st-btn is-block ${tasinacak > 0 ? 'is-soft' : ''}`} onClick={() => onayla(false)}>
-              {busy ? <Spinner size={16} /> : <I.check size={17} />}{tasinacak > 0 ? 'Yalnızca tercihi kaydet (taşıma)' : 'Tercihi kaydet'}
+              {busy ? <Spinner size={16} /> : <I.check size={17} />}{tasinacak > 0 ? 'Yalnızca Tercihi Kaydet (Taşıma)' : 'Tercihi Kaydet'}
             </button>
             <button type="button" className="st-btn is-ghost is-block" onClick={() => setHedef(null)}>Vazgeç</button>
           </div>

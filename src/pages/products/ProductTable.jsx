@@ -2,18 +2,19 @@ import TableRow from './TableRow';
 import AddRow from './AddRow';
 
 const COLS = [
-  ['img', 64], ['main', null], ['price', 152], ['kdv', 108], ['birim', 98], ['pack', 96], ['cats', 150], ['marka', 118], ['isk', 110], ['stock', 104], ['act', 104],
+  ['img', 64], ['main', null], ['price', 128], ['kdv', 104], ['birim', 88], ['pack', 104], ['cats', 148], ['marka', 116], ['isk', 100], ['stock', 108], ['act', 136],
 ];
 const HEAD = ['', 'Ürün', 'Fiyat', 'KDV', 'Birim', 'Çarpan / Gr', 'Kategoriler', 'Marka', 'İskonto', 'Stok', ''];
+const NUM_COLS = new Set([2, 5, 8, 9]);
 
 // Masaüstü: Excel benzeri tablo — üstte sürekli görünen ekleme satırı, hücreye tıklayıp yerinde düzenleme
-export default function ProductTable({ rows, flashId, showAdd, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onAdded, onPriceRowsChanged, onAskDelete, notify }) {
+export default function ProductTable({ rows, flashId, showAdd, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onEdit, onToggleStock, onDelete, onZoom, onPickImage, onAdded, onPriceRowsChanged, onAskDelete, notify }) {
   return (
     <div className="pr-tablewrap">
       <table className="pr-table" role="grid">
         <colgroup>{COLS.map(([k, w]) => <col key={k} style={w ? { width: w } : undefined} />)}</colgroup>
         <thead>
-          <tr>{HEAD.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr>
+          <tr>{HEAD.map((h, i) => <th key={i} scope="col" className={NUM_COLS.has(i) ? 'is-num' : undefined}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {showAdd && <AddRow paraBirimleri={paraBirimleri} catIndex={catIndex} onAdded={onAdded} notify={notify} />}
@@ -31,6 +32,7 @@ export default function ProductTable({ rows, flashId, showAdd, defaultListId, pa
               markalar={markalar}
               settings={settings}
               onUpdate={onUpdate}
+              onEdit={onEdit}
               onToggleStock={onToggleStock}
               onDelete={onDelete}
               onZoom={onZoom}

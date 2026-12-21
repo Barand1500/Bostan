@@ -14,7 +14,7 @@ function durumu(ft) {
   const bugun = new Date().toISOString().slice(0, 10);
   if (!bas && !bit) return { text: 'Süresiz', tone: 'mute' };
   if (bas && bugun < bas) return { text: 'Yakında', tone: 'warn' };
-  if (bit && bugun > bit) return { text: 'Süresi doldu', tone: 'bad' };
+  if (bit && bugun > bit) return { text: 'Süresi Doldu', tone: 'bad' };
   return { text: 'Aktif', tone: 'ok' };
 }
 
@@ -23,7 +23,7 @@ function Cells({ d, set, onEnter, onEsc, focusField, errs = {} }) {
   const ref = (f) => (el) => { if (el && focusField === f && !el.dataset.focused) { el.dataset.focused = '1'; el.focus(); } };
   return (
     <>
-      <label className="st-c" data-l="Tanım adı"><input ref={ref('ad')} className={`st-input is-cell${errs.ad ? ' is-err' : ''}`} value={d.ad} onChange={e => set('ad', e.target.value)} onKeyDown={key} placeholder="Örn. Toptan" aria-label="Tanım adı" /></label>
+      <label className="st-c" data-l="Tanım Adı"><input ref={ref('ad')} className={`st-input is-cell${errs.ad ? ' is-err' : ''}`} value={d.ad} onChange={e => set('ad', e.target.value)} onKeyDown={key} placeholder="Örn. Toptan" aria-label="Tanım Adı" /></label>
       <label className="st-c" data-l="Başlangıç"><input ref={ref('bas')} className="st-input is-cell" type="date" value={d.bas} onChange={e => set('bas', e.target.value)} onKeyDown={key} aria-label="Başlangıç" /></label>
       <label className="st-c" data-l="Bitiş"><input ref={ref('bit')} className={`st-input is-cell${errs.bit ? ' is-err' : ''}`} type="date" min={d.bas || undefined} value={d.bit} onChange={e => set('bit', e.target.value)} onKeyDown={key} aria-label="Bitiş" /></label>
     </>
@@ -116,11 +116,11 @@ export default function FiyatSection() {
 
   return (
     <>
-      <SectionHead id="fiyat" icon="tag" title="Fiyat tanımları" desc="Müşteri gruplarına özel fiyat listeleri: Toptan, Bayi, VIP gibi." />
+      <SectionHead id="fiyat" icon="tag" title="Fiyat Tanımları" desc="Müşteri gruplarına özel fiyat listeleri: Toptan, Bayi, VIP gibi." />
 
       <Card className="st-tblcard" info={addErr ? { tone: 'bad', text: addErr } : null} title="Tanımlar" sub="Satıra tıklayarak düzenleyin; üstteki satırdan yenisini ekleyin (Enter ile ekle). Tarih vermezseniz tanım süresiz geçerli olur.">
         <div className="st-tbl" style={{ '--cols': COLS }} id="st-f-fiyatekle">
-          <div className="st-tbl-head"><span>Tanım adı</span><span>Başlangıç</span><span>Bitiş</span><span>Durum</span><span>Kullanan müşteri</span><span /></div>
+          <div className="st-tbl-head"><span>Tanım Adı</span><span>Başlangıç</span><span>Bitiş</span><span>Durum</span><span>Kullanan Müşteri</span><span /></div>
 
           <div className="st-tbl-row is-add" ref={addRef}>
             <Cells d={add} set={(f, v) => setAdd(p => ({ ...p, [f]: v }))} onEnter={ekle} errs={addErrs} />
@@ -151,7 +151,7 @@ export default function FiyatSection() {
             const isDef = Number(ft.varsayilan) === 1;
             return (
               <div key={ft.id} className="st-tbl-row">
-                <span className={`st-c st-c-name${isDef ? '' : ' is-click'}`} data-l="Tanım adı" onClick={() => !isDef && duzenleBaslat(ft, 'ad')}><i className="st-pb-sym"><I.tag size={16} /></i><b>{ft.ad}</b></span>
+                <span className={`st-c st-c-name${isDef ? '' : ' is-click'}`} data-l="Tanım Adı" onClick={() => !isDef && duzenleBaslat(ft, 'ad')}><i className="st-pb-sym"><I.tag size={16} /></i><b>{ft.ad}</b></span>
                 <span className="st-c is-click" data-l="Başlangıç" onClick={() => duzenleBaslat(ft, 'bas')}>{formatTarih(ft.baslangic_tarihi) || <em className="st-dim">—</em>}</span>
                 <span className="st-c is-click" data-l="Bitiş" onClick={() => duzenleBaslat(ft, 'bit')}>{formatTarih(ft.bitis_tarihi) || <em className="st-dim">—</em>}</span>
                 <span className="st-c" data-l="Durum"><span className={`st-badge is-${isDef ? 'ok' : d.tone}`}>{isDef ? 'Varsayılan' : d.text}</span></span>

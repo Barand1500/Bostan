@@ -45,7 +45,7 @@ export default function Kunye({ facts, kdv, aciklama, barkod, onZoom, hasHeaderC
     rows.push({ k: 'kdv', label: kdv.dahil ? 'KDV Dahil' : 'KDV Hariç', v: `%${kdv.rate}` });
     if (kdv.other) rows.push({ k: 'kdv2', label: kdv.dahil ? 'KDV Hariç' : 'KDV Dahil', v: kdv.other.replace(/^(hariç|dahil) /, '') });
   }
-  if (aciklama) rows.push({ k: 'aciklama', label: 'Ürün açıklaması', v: aciklama });
+  if (aciklama) rows.push({ k: 'aciklama', label: 'Ürün Açıklaması', v: aciklama });
   rows.sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
   const hasBars = !!barkod && !!ean13Bars(barkod);
 
@@ -71,7 +71,7 @@ export default function Kunye({ facts, kdv, aciklama, barkod, onZoom, hasHeaderC
       {hasBars && (
         <button type="button" className="cp-ean" onClick={() => onZoom?.(barkod)} title="Barkodu büyüt">
           <Barcode code={barkod} unit={2} height={46} />
-          <span>Barkodu büyüt</span>
+          <span>Barkodu Büyüt</span>
         </button>
       )}
       {rows.length === 0 && !hasBars && !hasHeaderCode && <p className="cp-kunye-empty">Bu ürün için ek bilgi yok.</p>}

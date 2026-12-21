@@ -148,7 +148,7 @@ export default function Customers() {
   const chips = [
     ['all', 'Tümü'],
     ['discount', 'İskontolu'],
-    ...(counts.priced > 0 || filter === 'priced' ? [['priced', 'Fiyat tipli']] : []),
+    ...(counts.priced > 0 || filter === 'priced' ? [['priced', 'Fiyat Tipli']] : []),
   ];
 
   return (
@@ -163,7 +163,7 @@ export default function Customers() {
         <div className="cu-head-act">
           <HelpSheet />
           <button type="button" className="adm-btn cu-new" onClick={startNew}>
-            <I.plus size={19} />Yeni müşteri
+            <I.plus size={19} />Yeni Müşteri
           </button>
         </div>
       </header>
@@ -192,7 +192,7 @@ export default function Customers() {
           ))}
         </div>
         <button type="button" className="cu-sort" onClick={() => { setSort(s => s === 'name' ? 'new' : 'name'); setLimit(PAGE); }} title="Sıralamayı değiştir">
-          <I.sort size={16} />{sort === 'name' ? 'A – Z' : 'En yeni'}
+          <I.sort size={16} />{sort === 'name' ? 'A – Z' : 'En Yeni'}
         </button>
       </div>
 
@@ -227,7 +227,7 @@ export default function Customers() {
       )}
 
       {mobile && !drawer && (
-        <button type="button" className="cu-fab" onClick={startNew} aria-label="Yeni müşteri"><I.plus size={26} /></button>
+        <button type="button" className="cu-fab" onClick={startNew} aria-label="Yeni Müşteri"><I.plus size={26} /></button>
       )}
 
       {mobile && drawer && (drawer.mode === 'new' || current) && (

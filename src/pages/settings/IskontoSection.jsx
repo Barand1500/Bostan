@@ -42,14 +42,14 @@ export default function IskontoSection() {
 
   return (
     <>
-      <SectionHead id="iskonto" icon="layers" title="İndirim öncelik sırası" desc="Birden fazla iskonto tanımlıysa hangisi önce uygulansın?" />
+      <SectionHead id="iskonto" icon="layers" title="İndirim Öncelik Sırası" desc="Birden fazla iskonto tanımlıysa hangisi önce uygulansın?" />
 
       <Card className="st-iskonto" title="Sıralama" sub="Sürükleyin ya da okları kullanın. Sistem yukarıdan aşağıya bakar; ilk bulunan iskonto uygulanır.">
         <ol className="st-steps" id="st-f-iskonto">
           <li className="st-step is-fixed">
             <span className="st-step-no">1</span>
             <span className="st-step-ico"><I.star size={20} /></span>
-            <div><b>Özel fiyat listesi</b><p>Müşteriye atanmış fiyat listesi her zaman en yüksek önceliktedir.</p></div>
+            <div><b>Özel Fiyat Listesi</b><p>Müşteriye atanmış fiyat listesi her zaman en yüksek önceliktedir.</p></div>
             <span className="st-tag"><I.lock size={13} />Sabit</span>
           </li>
           {order.map((key, idx) => {
@@ -81,7 +81,7 @@ export default function IskontoSection() {
       </Card>
 
       {ask && (
-        <Confirm icon="layers" title="Sıralama kaydedilsin mi?" confirmLabel="Evet, kaydet"
+        <Confirm icon="layers" title="Sıralama kaydedilsin mi?" confirmLabel="Evet, Kaydet"
           text="Bu değişiklik müşteri portalındaki tüm fiyat görüntülemelerini anında etkiler. Mevcut siparişler değişmez."
           onConfirm={save} onCancel={() => setAsk(false)}>
           <ol className="st-confirm-list">

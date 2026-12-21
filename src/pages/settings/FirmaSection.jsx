@@ -8,7 +8,7 @@ import { Card, Confirm, Field, ImageDrop, SectionHead } from './ui';
 const VARSAYILAN_SECENEKLER = [
   { value: 'elma', label: 'Elma', icon: 'apple' },
   { value: 'kutu', label: 'Paket', icon: 'package' },
-  { value: 'ozel', label: 'Özel resim', icon: 'image' },
+  { value: 'ozel', label: 'Özel Resim', icon: 'image' },
 ];
 
 /** Firma kimliği: ad, logo, favicon ve resmi olmayan ürünlerde gösterilecek varsayılan görsel */
@@ -69,12 +69,12 @@ export default function FirmaSection() {
 
   return (
     <>
-      <SectionHead id="firma" icon="store" title="Firma ve marka" desc="Müşterilerin ve ekibin her yerde göreceği kimlik." />
+      <SectionHead id="firma" icon="store" title="Firma ve Marka" desc="Müşterilerin ve ekibin her yerde göreceği kimlik." />
 
       <Card className="st-brandcard">
         <div className="st-bp" aria-label="Önizleme">
           <div className="st-bp-col">
-            <span className="st-bp-cap">Üst menüde</span>
+            <span className="st-bp-cap">Üst Menüde</span>
             <div className="st-bp-island">
               <span className="st-bp-logo">{v.logo ? <img src={v.logo} alt="" /> : initial}</span>
               <b>{name}</b>
@@ -82,7 +82,7 @@ export default function FirmaSection() {
             </div>
           </div>
           <div className="st-bp-col">
-            <span className="st-bp-cap">Tarayıcı sekmesinde</span>
+            <span className="st-bp-cap">Tarayıcı Sekmesinde</span>
             <div className="st-bp-tab">
               <span className="st-bp-fav">{v.favicon ? <img src={v.favicon} alt="" /> : <I.globe size={14} />}</span>
               <span>{name}</span>
@@ -92,7 +92,7 @@ export default function FirmaSection() {
         </div>
 
         <div className="st-stack">
-          <Field label="Site adı" anchor="st-f-siteadi" error={nameErr} hint="Yükleme ekranında, üst menüde ve tarayıcı başlığında görünür.">
+          <Field label="Site Adı" anchor="st-f-siteadi" error={nameErr} hint="Yükleme ekranında, üst menüde ve tarayıcı başlığında görünür.">
             {(id) => <input id={id} className="st-input" value={v.site_adi} onChange={e => set('site_adi', e.target.value)} placeholder="Bostan Manav" />}
           </Field>
 
@@ -107,7 +107,7 @@ export default function FirmaSection() {
         </div>
       </Card>
 
-      <Card title="Varsayılan ürün görseli" sub="Resmi olmayan ürünlerde bu görsel gösterilir." className="st-defimg" >
+      <Card title="Varsayılan Ürün Görseli" sub="Resmi olmayan ürünlerde bu görsel gösterilir." className="st-defimg" >
         <div id="st-f-varsayilan" className="st-opts">
           {VARSAYILAN_SECENEKLER.map(o => {
             const Ic = I[o.icon];
@@ -127,10 +127,10 @@ export default function FirmaSection() {
         )}
       </Card>
 
-      <Card title="Tehlikeli bölge" tone="danger" className="st-danger" >
+      <Card title="Tehlikeli Bölge" tone="danger" className="st-danger" >
         <div className="st-danger-row" id="st-f-sifirla">
           <div>
-            <b>Kimliği varsayılana sıfırla</b>
+            <b>Kimliği Varsayılana Sıfırla</b>
             <p>Site adı, logo ve favicon ilk haline döner. Bu işlem geri alınamaz.</p>
           </div>
           <button type="button" className="st-btn is-danger-soft" onClick={() => setResetAsk(true)} disabled={saving}>
@@ -142,7 +142,7 @@ export default function FirmaSection() {
       {resetAsk && (
         <Confirm danger icon="refresh" title="Varsayılana sıfırlansın mı?"
           text="Site adı, logo ve favicon varsayılan değerlere döner. Bu işlem geri alınamaz."
-          confirmLabel="Evet, sıfırla" onConfirm={reset} onCancel={() => setResetAsk(false)} />
+          confirmLabel="Evet, Sıfırla" onConfirm={reset} onCancel={() => setResetAsk(false)} />
       )}
     </>
   );

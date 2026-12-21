@@ -163,14 +163,14 @@ export default function KategoriSection() {
     <>
       <SectionHead id="kategori" icon="folder" title="Kategoriler" desc="Ürünleri gruplandırın; alt kategorilerle istediğiniz kadar derinleşin." />
 
-      <Card className="st-addcard" title="Yeni kategori" sub={yeniUst ? 'Seçili kategorinin altına eklenecek.' : 'Ana kategori olarak eklenecek. Adı yazıp Enter\'a basın.'}>
+      <Card className="st-addcard" title="Yeni Kategori" sub={yeniUst ? 'Seçili kategorinin altına eklenecek.' : 'Ana kategori olarak eklenecek. Adı yazıp Enter\'a basın.'}>
         <div className="st-addbar" id="st-f-kategoriekle">
           <div className="st-addbar-f">
-            <span>Kategori adı</span>
-            <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Örn. Meyve" aria-label="Yeni kategori adı" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
+            <span>Kategori Adı</span>
+            <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Örn. Meyve" aria-label="Yeni Kategori Adı" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
           </div>
           <div className="st-addbar-f">
-            <span>Üst kategori</span>
+            <span>Üst Kategori</span>
             <ParentPicker items={local} value={yeniUst} onChange={setYeniUst} />
           </div>
           <button type="button" className="st-btn st-addbar-go" onClick={ekle} disabled={adding || !yeniAd.trim()}>
@@ -179,7 +179,7 @@ export default function KategoriSection() {
         </div>
       </Card>
 
-      <Card className="st-tree-card" title="Kategori ağacı" sub={tree.length ? 'Aynı seviyedeki kategorileri sürükleyerek sıralayın.' : undefined}>
+      <Card className="st-tree-card" title="Kategori Ağacı" sub={tree.length ? 'Aynı seviyedeki kategorileri sürükleyerek sıralayın.' : undefined}>
         {tree.length === 0 ? (
           <Empty icon="folder" title="Henüz kategori yok" text="Yukarıdan ilk kategorinizi ekleyin." />
         ) : (
@@ -223,7 +223,7 @@ export default function KategoriSection() {
       </Card>
 
       {delAsk && (
-        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, sil"
+        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, Sil"
           text="Silinen kategoriye bağlı ürünler etkilenmez, yalnızca kategori bağlantısı kopar."
           onConfirm={sil} onCancel={() => setDelAsk(null)} />
       )}

@@ -9,10 +9,10 @@ export const KUR_TURU_LABEL = {
 
 export const DEFAULT_ISKONTO_SIRASI = ['urun', 'kategori', 'marka', 'musteri'];
 export const ISKONTO_LABELS = {
-  urun:     { icon: 'package', label: 'Ürün iskontosu',     short: 'Ürün',     desc: 'Ürün kartına doğrudan tanımlanan iskonto' },
-  kategori: { icon: 'folder',  label: 'Kategori iskontosu', short: 'Kategori', desc: 'Ürünün ait olduğu kategoriye tanımlanan iskonto' },
-  marka:    { icon: 'bookmark', label: 'Marka iskontosu',   short: 'Marka',    desc: 'Ürünün markasına tanımlanan iskonto' },
-  musteri:  { icon: 'user',    label: 'Müşteri iskontosu',  short: 'Müşteri',  desc: 'Müşteriye doğrudan tanımlanan kişisel iskonto' },
+  urun:     { icon: 'package', label: 'Ürün İskontosu',     short: 'Ürün',     desc: 'Ürün kartına doğrudan tanımlanan iskonto' },
+  kategori: { icon: 'folder',  label: 'Kategori İskontosu', short: 'Kategori', desc: 'Ürünün ait olduğu kategoriye tanımlanan iskonto' },
+  marka:    { icon: 'bookmark', label: 'Marka İskontosu',   short: 'Marka',    desc: 'Ürünün markasına tanımlanan iskonto' },
+  musteri:  { icon: 'user',    label: 'Müşteri İskontosu',  short: 'Müşteri',  desc: 'Müşteriye doğrudan tanımlanan kişisel iskonto' },
 };
 
 export function parseIskontoSirasi(raw) {

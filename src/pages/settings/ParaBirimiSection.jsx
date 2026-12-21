@@ -5,7 +5,7 @@ import { KUR_TURU_LABEL, formatKur, formatSonGuncelleme } from './helpers';
 import { useSection, useNotify } from './registry';
 import { Card, Confirm, Empty, SectionHead, Select, Spinner } from './ui';
 
-const KUR_TIPI_OPTS = [{ value: 'manuel', label: 'Manuel' }, { value: 'api', label: 'TCMB (otomatik)', short: 'TCMB' }];
+const KUR_TIPI_OPTS = [{ value: 'manuel', label: 'Manuel' }, { value: 'api', label: 'TCMB (Otomatik)', short: 'TCMB' }];
 const KUR_TURU_OPTS = Object.entries(KUR_TURU_LABEL).map(([value, label]) => ({ value, label }));
 
 const BOS_FORM = { ad: '', kisa_ad: '', sembol: '', kur_tipi: 'manuel', kur: '', kur_turu: 'doviz_satis' };
@@ -29,13 +29,13 @@ function EditCells({ d, set, tcmbVal, onEnter, onEsc, focusField, errs = {} }) {
   return (
     <>
       <label className="st-c" data-l="Ad"><input ref={ref('ad')} className={`st-input is-cell${errs.ad ? ' is-err' : ''}`} value={d.ad} onChange={e => set('ad', e.target.value)} onKeyDown={key} placeholder="Örn. Amerikan Doları" aria-label="Ad" /></label>
-      <label className="st-c" data-l="Kısa ad"><input ref={ref('kisa_ad')} className={`st-input is-cell${errs.kisa_ad ? ' is-err' : ''}`} value={d.kisa_ad} onChange={e => set('kisa_ad', e.target.value.toUpperCase())} onKeyDown={key} placeholder="USD" maxLength={10} aria-label="Kısa ad" /></label>
+      <label className="st-c" data-l="Kısa Ad"><input ref={ref('kisa_ad')} className={`st-input is-cell${errs.kisa_ad ? ' is-err' : ''}`} value={d.kisa_ad} onChange={e => set('kisa_ad', e.target.value.toUpperCase())} onKeyDown={key} placeholder="USD" maxLength={10} aria-label="Kısa Ad" /></label>
       <label className="st-c" data-l="Sembol"><input ref={ref('sembol')} className={`st-input is-cell${errs.sembol ? ' is-err' : ''}`} value={d.sembol} onChange={e => set('sembol', e.target.value)} onKeyDown={key} placeholder="$" maxLength={5} aria-label="Sembol" /></label>
-      <div className="st-c" data-l="Kur tipi">
-        <Select innerRef={ref('kur_tipi')} className="is-cell" value={d.kur_tipi} onChange={v => set('kur_tipi', v)} onKeyDown={key} options={KUR_TIPI_OPTS} ariaLabel="Kur tipi" />
+      <div className="st-c" data-l="Kur Tipi">
+        <Select innerRef={ref('kur_tipi')} className="is-cell" value={d.kur_tipi} onChange={v => set('kur_tipi', v)} onKeyDown={key} options={KUR_TIPI_OPTS} ariaLabel="Kur Tipi" />
       </div>
-      <div className="st-c" data-l="Kur türü">
-        <Select className="is-cell" value={d.kur_turu} onChange={v => set('kur_turu', v)} onKeyDown={key} options={KUR_TURU_OPTS} disabled={!api} ariaLabel="Kur türü" />
+      <div className="st-c" data-l="Kur Türü">
+        <Select className="is-cell" value={d.kur_turu} onChange={v => set('kur_turu', v)} onKeyDown={key} options={KUR_TURU_OPTS} disabled={!api} ariaLabel="Kur Türü" />
       </div>
       <label className="st-c" data-l="Kur (₺)">
         <input ref={ref('kur')} className={`st-input is-cell${errs.kur ? ' is-err' : ''}`} type="number" min="0" step="0.01" inputMode="decimal" disabled={api}
@@ -218,17 +218,17 @@ export default function ParaBirimiSection() {
 
   return (
     <>
-      <SectionHead id="para" icon="coins" title="Para birimleri ve kurlar" desc="Ürün fiyatlarını döviz cinsinden girin; kur ile otomatik çevrilsin."
+      <SectionHead id="para" icon="coins" title="Para Birimleri ve Kurlar" desc="Ürün fiyatlarını döviz cinsinden girin; kur ile otomatik çevrilsin."
         actions={(
           <button type="button" className="st-btn is-soft is-sm" onClick={tumunuGuncelle} disabled={allBusy || apiSayisi === 0} id="st-f-kurguncelle">
-            {allBusy ? <Spinner size={16} /> : <I.refresh size={16} />}Kurları güncelle
+            {allBusy ? <Spinner size={16} /> : <I.refresh size={16} />}Kurları Güncelle
           </button>
         )} />
 
-      <Card className="st-tblcard" info={cardInfo} title="Tanımlı para birimleri" sub={sonGuncelleme ? `Son kur güncellemesi: ${formatSonGuncelleme(sonGuncelleme)}` : 'Satıra tıklayarak düzenleyin; üstteki satırdan yenisini ekleyin (Enter ile ekle, Tab ile ilerle).'}>
+      <Card className="st-tblcard" info={cardInfo} title="Tanımlı Para Birimleri" sub={sonGuncelleme ? `Son kur güncellemesi: ${formatSonGuncelleme(sonGuncelleme)}` : 'Satıra tıklayarak düzenleyin; üstteki satırdan yenisini ekleyin (Enter ile ekle, Tab ile ilerle).'}>
         <div className="st-tbl" style={{ '--cols': COLS }}>
           <div className="st-tbl-head">
-            <span>Ad</span><span>Kısa ad</span><span>Sembol</span><span>Kur tipi</span><span>Kur türü</span><span>Kur (₺)</span><span />
+            <span>Ad</span><span>Kısa Ad</span><span>Sembol</span><span>Kur Tipi</span><span>Kur Türü</span><span>Kur (₺)</span><span />
           </div>
 
           <div className="st-tbl-row is-add" ref={addRef}>
@@ -259,10 +259,10 @@ export default function ParaBirimiSection() {
             return (
               <div key={pb.id} className="st-tbl-row">
                 {cell('ad', 'Ad', <><i className="st-pb-sym">{pb.sembol}</i><b>{pb.ad || pb.kisa_ad}</b></>, 'st-c-name')}
-                {cell('kisa_ad', 'Kısa ad', pb.kisa_ad)}
+                {cell('kisa_ad', 'Kısa Ad', pb.kisa_ad)}
                 {cell('sembol', 'Sembol', pb.sembol)}
-                {cell('kur_tipi', 'Kur tipi', base ? <span className="st-tag">Ana birim</span> : <em className={pb.kur_tipi === 'api' ? 'st-pill is-api' : 'st-pill'}>{pb.kur_tipi === 'api' ? 'TCMB otomatik' : 'Manuel'}</em>)}
-                {cell('kur_tipi', 'Kur türü', base || pb.kur_tipi !== 'api' ? '—' : (KUR_TURU_LABEL[pb.kur_turu] || 'Döviz Satış'))}
+                {cell('kur_tipi', 'Kur Tipi', base ? <span className="st-tag">Ana Birim</span> : <em className={pb.kur_tipi === 'api' ? 'st-pill is-api' : 'st-pill'}>{pb.kur_tipi === 'api' ? 'TCMB Otomatik' : 'Manuel'}</em>)}
+                {cell('kur_tipi', 'Kur Türü', base || pb.kur_tipi !== 'api' ? '—' : (KUR_TURU_LABEL[pb.kur_turu] || 'Döviz Satış'))}
                 {cell('kur', 'Kur (₺)', base ? '—' : <b className="st-num">{formatKur(pb.kur)} ₺</b>)}
                 <span className="st-c st-c-act">
                   {!base && pb.kur_tipi === 'api' && (
@@ -279,7 +279,7 @@ export default function ParaBirimiSection() {
       </Card>
 
       {delAsk && (
-        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, sil"
+        <Confirm danger title={`"${delAsk.ad}" silinsin mi?`} confirmLabel="Evet, Sil"
           text={delAsk.kullananSayi > 0
             ? `Bu para birimini kullanan ${delAsk.kullananSayi} ürün var. Silerseniz bu ürünler otomatik olarak Türk Lirası'na geçer; sonra kontrol etmeyi unutmayın.`
             : 'Bu para birimini kullanan ürün yok, güvenle silebilirsiniz.'}

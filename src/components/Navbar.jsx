@@ -90,7 +90,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
     <>
       <header className="adm-top">
         <nav className={`adm-island${compact ? ' is-compact' : ''}`} aria-label="Ana menü">
-          <button type="button" className="adm-brand" onClick={() => pages[0] && go(pages[0].id)} title="Başa dön">
+          <button type="button" className="adm-brand" onClick={() => pages[0] && go(pages[0].id)} title="Başa Dön">
             <span className="adm-logo">{logo ? <img src={logo} alt="" /> : (siteName.charAt(0) || 'B')}</span>
             <span className="adm-brand-name">{siteName}</span>
           </button>
@@ -112,7 +112,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
           <i className="adm-sep" />
 
           {hasPageHelp && (
-            <button type="button" className="adm-ico adm-help" onClick={() => window.dispatchEvent(new CustomEvent('openPageHelp'))} title="Nasıl kullanılır? (F1)" aria-label="Yardım">
+            <button type="button" className="adm-ico adm-help" onClick={() => window.dispatchEvent(new CustomEvent('openPageHelp'))} title="Nasıl Kullanılır? (F1)" aria-label="Yardım">
               <A.help size={20} />
             </button>
           )}
@@ -131,8 +131,8 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
                     <div><b>{name}</b><small>{isSysAdmin ? 'Yönetici' : 'Personel'}</small></div>
                   </div>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setProfile('info'); }}><A.user size={18} /> Profilim <A.chev size={16} className="adm-go" /></button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setProfile('pass'); }}><A.key size={18} /> Şifre değiştir <A.chev size={16} className="adm-go" /></button>
-                  <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuOpen(false); setConfirmOut(true); }}><A.out size={18} /> Çıkış yap</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setProfile('pass'); }}><A.key size={18} /> Şifre Değiştir <A.chev size={16} className="adm-go" /></button>
+                  <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuOpen(false); setConfirmOut(true); }}><A.out size={18} /> Çıkış Yap</button>
                 </div>
               </>
             )}
@@ -151,7 +151,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
             <p>Tekrar girmek için kullanıcı adı ve şifre gerekecek.</p>
             <div className="adm-row">
               <button type="button" className="adm-btn is-ghost" onClick={() => setConfirmOut(false)}>Vazgeç</button>
-              <button type="button" className="adm-btn is-danger" onClick={onLogout}>Çıkış yap</button>
+              <button type="button" className="adm-btn is-danger" onClick={onLogout}>Çıkış Yap</button>
             </div>
           </div>
         </div>

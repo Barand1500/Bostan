@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { I } from './icons';
 import HelpSheet from './helpContent';
-import { lower } from './helpers';
+import { foldTr } from './helpers';
 
 const MANAGE_ITEMS = [
   { type: 'categories', label: 'Kategoriler', hint: 'Grupla ve alt kategori ekle', icon: 'folder' },
-  { type: 'units', label: 'Birim tanımları', hint: 'Kg, adet, koli…', icon: 'ruler' },
+  { type: 'units', label: 'Birim Tanımları', hint: 'Kg, adet, koli…', icon: 'ruler' },
   { type: 'markalar', label: 'Markalar', hint: 'Marka ve görselleri', icon: 'tag' },
-  { type: 'kdv', label: 'KDV oranları', hint: 'Vergi oranları', icon: 'percent' },
+  { type: 'kdv', label: 'KDV Oranları', hint: 'Vergi oranları', icon: 'percent' },
 ];
 
 function EditMenu({ counts, onManage }) {
@@ -31,7 +31,7 @@ function EditMenu({ counts, onManage }) {
       </button>
       {open && (
         <div className="pr-menu-pop" role="menu">
-          <div className="pr-menu-cap">Tanımları yönet</div>
+          <div className="pr-menu-cap">Tanımları Yönet</div>
           {MANAGE_ITEMS.map((m) => {
             const Ico = I[m.icon];
             return (
@@ -63,15 +63,15 @@ function CategoryFilter({ total, catIndex, catCounts, catFilter, onCat }) {
 
   const list = useMemo(() => {
     const base = catIndex.flat.filter((c) => (catCounts.get(c.id) || 0) > 0);
-    const s = lower(q.trim());
+    const s = foldTr(q.trim());
     if (!s) return base;
-    return base.filter((c) => lower(c.path).includes(s));
+    return base.filter((c) => foldTr(c.path).includes(s));
   }, [catIndex, catCounts, q]);
 
   const rows = useMemo(() => {
     if (q.trim()) return list.map((c) => ({ id: c.id, label: c.path, count: catCounts.get(c.id) || 0, level: 0, title: c.path }));
     return [
-      { id: null, label: 'Tüm kategoriler', count: total, level: 0, title: 'Tüm kategoriler' },
+      { id: null, label: 'Tüm Kategoriler', count: total, level: 0, title: 'Tüm Kategoriler' },
       ...list.map((c) => ({ id: c.id, label: c.name, count: catCounts.get(c.id) || 0, level: c.level, title: c.path })),
     ];
   }, [list, q, catCounts, total]);
@@ -220,7 +220,7 @@ export default function Toolbar({
         <div className="pr-actions">
           <EditMenu counts={counts} onManage={onManage} />
           <button type="button" className="adm-btn is-ghost pr-btn" onClick={onImport}>
-            <I.upload size={18} /> <span>Excel&apos;den yükle</span>
+            <I.upload size={18} /> <span>Excel&apos;den Yükle</span>
           </button>
         </div>
       </div>
@@ -243,18 +243,18 @@ export default function Toolbar({
 
         <CategoryFilter total={total} catIndex={catIndex} catCounts={catCounts} catFilter={catFilter} onCat={onCat} />
 
-        <div className="pr-seg" role="group" aria-label="Stok durumu">
+        <div className="pr-seg" role="group" aria-label="Stok Durumu">
           <button type="button" className={status === 'all' ? 'is-on' : ''} onClick={() => onStatus('all')}>Tümü</button>
-          <button type="button" className={status === 'in' ? 'is-on' : ''} onClick={() => onStatus('in')}>Stokta var</button>
-          <button type="button" className={status === 'out' ? 'is-on' : ''} onClick={() => onStatus('out')}>Stokta yok</button>
+          <button type="button" className={status === 'in' ? 'is-on' : ''} onClick={() => onStatus('in')}>Stokta Var</button>
+          <button type="button" className={status === 'out' ? 'is-on' : ''} onClick={() => onStatus('out')}>Stokta Yok</button>
         </div>
 
-        <div className="pr-tabs" role="tablist" aria-label="Fiyat listeleri">
+        <div className="pr-tabs" role="tablist" aria-label="Fiyat Listeleri">
           <button type="button" role="tab" aria-selected={activeTab === 'standart'} className={activeTab === 'standart' ? 'is-on' : ''} onClick={() => onTab('standart')}>Varsayılan</button>
           {priceLists.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id} className={activeTab === t.id ? 'is-on' : ''} onClick={() => onTab(t.id)}>{t.ad}</button>
           ))}
-          <button type="button" className="pr-tabs-add" onClick={onNewList} title="Yeni fiyat listesi" aria-label="Yeni fiyat listesi"><I.plus size={17} stroke={2.2} /></button>
+          <button type="button" className="pr-tabs-add" onClick={onNewList} title="Yeni Fiyat Listesi" aria-label="Yeni Fiyat Listesi"><I.plus size={17} stroke={2.2} /></button>
         </div>
       </div>
     </header>
