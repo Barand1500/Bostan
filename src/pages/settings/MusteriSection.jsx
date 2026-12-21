@@ -59,30 +59,36 @@ export default function MusteriSection() {
     <>
       <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Ürün kartlarında müşterinin hangi bilgileri göreceğini seçin." />
       <div className="st-split">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="st-stack" style={{ minWidth: 0 }}>
           <Card title="Fiyat gösterim şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
-            <div className="st-seg" role="radiogroup" aria-label="Fiyat gösterim şekli" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="st-opts is-wide" role="radiogroup" aria-label="Fiyat gösterim şekli">
               <button
                 type="button"
                 role="radio"
                 aria-checked={priceMode === 'birim'}
-                className={priceMode === 'birim' ? 'st-btn is-sm' : 'st-btn is-ghost is-sm'}
-                style={{ height: 'auto', padding: '12px 14px', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 3 }}
+                className={`st-opt is-row${priceMode === 'birim' ? ' is-on' : ''}`}
                 onClick={() => setPriceMode('birim')}
               >
-                <b>Adet (Birim) fiyatı</b>
-                <small style={{ opacity: 0.78, fontWeight: 500, fontSize: 12 }}>Kartta tekli fiyat (ör. 7,60 ₺ / adet) görünür; sepette koli tutarı (152,00 ₺) hesaplanır.</small>
+                <span className="st-opt-ico"><I.tag size={22} /></span>
+                <span className="st-opt-txt">
+                  <b>Adet (Birim) fiyatı</b>
+                  <small>Kartta tekli fiyat (ör. 7,60 ₺ / adet) görünür; sepette koli tutarı hesaplanır.</small>
+                </span>
+                {priceMode === 'birim' && <i className="st-opt-check"><I.check size={14} /></i>}
               </button>
               <button
                 type="button"
                 role="radio"
                 aria-checked={priceMode === 'koli'}
-                className={priceMode === 'koli' ? 'st-btn is-sm' : 'st-btn is-ghost is-sm'}
-                style={{ height: 'auto', padding: '12px 14px', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 3 }}
+                className={`st-opt is-row${priceMode === 'koli' ? ' is-on' : ''}`}
                 onClick={() => setPriceMode('koli')}
               >
-                <b>Koli (Çarpanlı) fiyatı</b>
-                <small style={{ opacity: 0.78, fontWeight: 500, fontSize: 12 }}>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
+                <span className="st-opt-ico"><I.package size={22} /></span>
+                <span className="st-opt-txt">
+                  <b>Koli (Çarpanlı) fiyatı</b>
+                  <small>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
+                </span>
+                {priceMode === 'koli' && <i className="st-opt-check"><I.check size={14} /></i>}
               </button>
             </div>
           </Card>
