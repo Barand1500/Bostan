@@ -6,7 +6,7 @@ import { lower } from './helpers';
 
 const MANAGE_ITEMS = [
   { type: 'categories', label: 'Kategoriler', hint: 'Grupla ve alt kategori ekle', icon: 'folder' },
-  { type: 'units', label: 'Birimler', hint: 'Kg, adet, koli…', icon: 'ruler' },
+  { type: 'units', label: 'Birim tanımları', hint: 'Kg, adet, koli…', icon: 'ruler' },
   { type: 'markalar', label: 'Markalar', hint: 'Marka ve görselleri', icon: 'tag' },
   { type: 'kdv', label: 'KDV oranları', hint: 'Vergi oranları', icon: 'percent' },
 ];

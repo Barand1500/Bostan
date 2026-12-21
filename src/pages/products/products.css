@@ -389,12 +389,28 @@
 .pr-pl-none { margin: 2px 12px 8px; padding: 14px; border-radius: 14px; background: var(--bx-paper); color: var(--bx-mute); font-size: 13.5px; text-align: center; }
 .pr-plrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0 4px; padding: 10px 12px; border-radius: 14px; transition: background .2s; }
 .pr-plrow:hover { background: var(--bx-paper); }
-.pr-plprice { min-width: 100px; font-size: 16px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pr-plprice-grp { display: inline-flex; flex-direction: column; min-width: 112px; }
+.pr-plprice { font-size: 16px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pr-plunit { font-size: 11.5px; font-weight: 600; color: var(--bx-accent-deep); font-variant-numeric: tabular-nums; }
+.pr-plsub { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; color: var(--bx-mute); font-variant-numeric: tabular-nums; }
+.pr-plsub .is-net { color: var(--bx-accent-deep); font-weight: 600; }
 .pr-plrow-act { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity .2s; }
 .pr-plrow:hover .pr-plrow-act, .pr-plrow:focus-within .pr-plrow-act { opacity: 1; }
 .pr-plform { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 4px; padding: 16px; border-radius: 18px; background: var(--bx-paper); animation: pr-rise .35s var(--bx-ease) both; }
+.pr-plpreview { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line); font-size: 12.5px; color: var(--bx-mute); font-variant-numeric: tabular-nums; }
+.pr-plpreview b { color: var(--bx-ink); font-weight: 700; }
+.pr-plpreview .is-main b { color: var(--bx-accent-deep); font-size: 14px; }
+.pr-plpreview .is-net b { color: var(--bx-ok); }
 .pr-plform-act { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; }
 .pr-plform-act .adm-btn { height: 44px; border-radius: 13px; }
+.pr-unitmore { display: inline-flex; align-items: center; margin: 4px 0 0 6px; padding: 2px 8px; border-radius: 99px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-size: 11px; font-weight: 700; }
+.pr-unitmore:hover { background: var(--bx-accent-soft); }
+.pr-tr.is-expanded td { border-bottom: 0; }
+.pr-exprow td { padding: 4px 18px 16px 64px; background: var(--bx-paper); border-top: 0; }
+.pr-pre { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--bx-line); }
+.pr-pre-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 6px 8px; font-size: 12.5px; font-weight: 600; color: var(--bx-mute); }
+.pr-field-hint { font-size: 12px; color: var(--bx-accent-deep); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.pr-icobtn.is-active { background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
 
 /* ---------- Form alanları ---------- */
 .pr-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }

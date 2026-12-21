@@ -119,6 +119,21 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.text({ limit: '50mb', type: 'text/plain' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+// Şema geçişi tamamlanmadan ürün/fiyat/yedek API isteklerini beklet
+let pricingMigrationReady = Promise.resolve();
+let defaultFiyatTanimiId = null;
+const ensurePricingMigration = async (_req, res, next) => {
+  try {
+    await pricingMigrationReady;
+    next();
+  } catch (err) {
+    res.status(500).json({ error: 'Veritabanı fiyat şeması hazırlanırken hata oluştu: ' + err.message });
+  }
+};
+['/api/birimler', '/api/birim-tanimlari', '/api/urunler', '/api/fiyatlar', '/api/fiyatlar-temizle', '/api/fiyat-tanimlari', '/api/fiyat-gecmisi', '/api/backup', '/api/backup-sql', '/api/restore', '/api/restore-sql', '/api/para-birimleri'].forEach((prefix) => {
+  app.use(prefix, ensurePricingMigration);
+});
+
 // Uploads klasörleri
 const uploadsUrunDir = path.join(__dirname, 'uploads', 'urunler');
 const uploadsMarkaDir = path.join(__dirname, 'uploads', 'markalar');
@@ -738,27 +753,8 @@ db.query('ALTER TABLE urunler ADD COLUMN marka_id INT NULL DEFAULT NULL', (err) 
   }
 });
 
-// Startup migration: urunler.kdv_orani + kdv_dahil
-db.query('ALTER TABLE urunler ADD COLUMN kdv_orani DECIMAL(5,2) NULL DEFAULT NULL', (err) => {
-  if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (urunler.kdv_orani):', err.message);
-  else if (!err) console.log('✅ Migration: urunler.kdv_orani kolonu eklendi');
-});
-db.query('ALTER TABLE urunler ADD COLUMN kdv_dahil TINYINT(1) NULL DEFAULT NULL', (err) => {
-  if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (urunler.kdv_dahil):', err.message);
-  else if (!err) console.log('✅ Migration: urunler.kdv_dahil kolonu eklendi');
-});
-
-// Startup migration: urunler.stok_kodu kolonu
-db.query('ALTER TABLE urunler ADD COLUMN stok_kodu VARCHAR(100) NULL UNIQUE', (err) => {
-  if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (urunler.stok_kodu):', err.message);
-  else if (!err) console.log('✅ Migration: urunler.stok_kodu kolonu eklendi');
-});
-
-// Startup migrations: urunler Excel alanlari (barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama)
+// Startup migrations: urunler ortak alanlari (stok_miktari, aciklama)
 [
-  ['barkod', 'VARCHAR(100) NULL DEFAULT NULL'],
-  ['koli_ici_adet', 'DECIMAL(10,2) NULL DEFAULT NULL'],
-  ['adet_gr', 'DECIMAL(10,2) NULL DEFAULT NULL'],
   ['stok_miktari', 'DECIMAL(12,3) NULL DEFAULT NULL'],
   ['aciklama', 'VARCHAR(500) NULL DEFAULT NULL']
 ].forEach(([col, def]) => {
@@ -768,136 +764,433 @@ db.query('ALTER TABLE urunler ADD COLUMN stok_kodu VARCHAR(100) NULL UNIQUE', (e
   });
 });
 
-// Startup migration: fiyatlar tablosu
-db.query(`CREATE TABLE IF NOT EXISTS fiyatlar (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  fiyat_adi VARCHAR(100) NOT NULL,
-  urun_id INT NOT NULL,
-  birim_id INT NOT NULL,
-  carpan DECIMAL(10,4) NOT NULL DEFAULT 1,
-  fiyat DECIMAL(10,2) NOT NULL DEFAULT 0.00,
-  para_birimi_id INT NOT NULL DEFAULT 1,
-  kdv_oran_id INT DEFAULT NULL,
-  iskonto_tipi ENUM('oran','tutar') DEFAULT NULL,
-  iskonto_orani DECIMAL(10,2) DEFAULT NULL,
-  barkod VARCHAR(100) DEFAULT NULL,
-  olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  guncelleme_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (urun_id) REFERENCES urunler(id) ON DELETE CASCADE,
-  FOREIGN KEY (birim_id) REFERENCES birimler(id) ON DELETE RESTRICT,
-  FOREIGN KEY (para_birimi_id) REFERENCES para_birimleri(id) ON DELETE RESTRICT,
-  FOREIGN KEY (kdv_oran_id) REFERENCES kdv_oranlari(id) ON DELETE SET NULL
-)`, (err) => {
-  if (err) console.warn('fiyatlar tablo olusturma hatasi:', err.message);
-  else console.log('✅ Migration: fiyatlar tablosu hazir');
-});
+// Sıralı ve idempotent fiyat/ürün normalizasyon geçişi
+const LEGACY_URUNLER_PRICE_COLS = [
+  'fiyat', 'birim_id', 'para_birimi_id', 'kdv_orani', 'kdv_dahil',
+  'barkod', 'koli_ici_adet', 'adet_gr', 'iskonto_orani', 'iskonto_tipi'
+];
 
-// Startup migration: fiyatlar.kdv_dahil kolonu
-db.query('ALTER TABLE fiyatlar ADD COLUMN kdv_dahil TINYINT(1) NULL DEFAULT NULL', (err) => {
-  if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration (fiyatlar.kdv_dahil):', err.message);
-  else if (!err) console.log('✅ Migration: fiyatlar.kdv_dahil kolonu eklendi');
-});
+const getTableColumnSet = async (pdb, tableName) => {
+  const [cols] = await pdb.query(
+    'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+    [tableName]
+  );
+  return new Set(cols.map((c) => c.COLUMN_NAME));
+};
 
-// Migration: fiyatlar.fiyat_tanimi_id
-db.query('ALTER TABLE fiyatlar ADD COLUMN fiyat_tanimi_id INT NULL DEFAULT NULL', (err) => {
-  if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration (fiyatlar.fiyat_tanimi_id):', err.message);
-  else if (!err) console.log('✅ Migration: fiyatlar.fiyat_tanimi_id kolonu eklendi');
-  fiyatlarBackupDefCache = null;
-});
-
-// fiyat_adi artık opsiyonel (fiyat_tanimi_id ana bağ)
-db.query('ALTER TABLE fiyatlar MODIFY COLUMN fiyat_adi VARCHAR(100) NULL DEFAULT NULL', (err) => {
-  if (err) console.warn('Migration (fiyatlar.fiyat_adi NULL):', err.message);
-});
-
-// Startup migration: kdv_oranlari.dahil NULL yap
-db.query('ALTER TABLE kdv_oranlari MODIFY COLUMN dahil TINYINT(1) NULL DEFAULT NULL', (err) => {
-  if (err) console.warn('Migration uyarisi (kdv_oranlari.dahil NULL):', err.message);
-  else console.log('✅ Migration: kdv_oranlari.dahil NULL yapıldı');
-});
-
-// Startup migration: kdv_oranlari tablosu
-db.query(`CREATE TABLE IF NOT EXISTS kdv_oranlari (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  oran DECIMAL(5,2) NOT NULL,
-  dahil TINYINT(1) NULL DEFAULT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-)`, (err) => {
-  if (err) console.warn('kdv_oranlari tablo olusturma hatasi:', err.message);
-  else console.log('✅ Migration: kdv_oranlari tablosu hazir');
-});
-
-// Startup migration: fiyat_tanimlari tablosu, mükerrer temizliği ve idempotent backfill
-(async () => {
-  const pdb = db.promise();
-  try {
-    await pdb.query(`CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
-      id INT PRIMARY KEY AUTO_INCREMENT,
-      ad VARCHAR(100) NOT NULL,
-      baslangic_tarihi DATE NULL,
-      bitis_tarihi DATE NULL,
-      olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`);
-    console.log('✅ Migration: fiyat_tanimlari tablosu hazir');
-
-    // 1) Eski restart'lardan kalan mükerrer fiyat tanımlarını güvenle birleştir
-    const [existingRows] = await pdb.query('SELECT id, ad FROM fiyat_tanimlari ORDER BY id ASC');
-    const keepByName = new Map();
-    let mergedCount = 0;
-    for (const row of existingRows) {
-      const norm = String(row.ad || '').trim().toLocaleLowerCase('tr-TR');
-      if (!norm) continue;
-      if (!keepByName.has(norm)) {
-        keepByName.set(norm, row.id);
-        continue;
-      }
-      const keepId = keepByName.get(norm);
-      const dupId = row.id;
-      try { await pdb.query('UPDATE musteriler SET fiyat_tanimlari_id = ? WHERE fiyat_tanimlari_id = ?', [keepId, dupId]); } catch {}
-      try { await pdb.query('UPDATE fiyatlar SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
-      try { await pdb.query('UPDATE fiyat_gecmisi SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
-      await pdb.query('DELETE FROM fiyat_tanimlari WHERE id = ?', [dupId]);
-      mergedCount++;
-    }
-    if (mergedCount > 0) {
-      console.log(`✅ Migration: ${mergedCount} mükerrer fiyat tanımı birleştirildi`);
-    }
-
-    // 2) Sadece fiyat_tanimlari'nda henüz olmayan isimleri ekle (mükerrer oluşturmaz)
-    await pdb.query(`
-      INSERT INTO fiyat_tanimlari (ad)
-      SELECT DISTINCT TRIM(f.fiyat_adi)
-      FROM fiyatlar f
-      WHERE f.fiyat_adi IS NOT NULL AND TRIM(f.fiyat_adi) != ''
-        AND NOT EXISTS (
-          SELECT 1 FROM fiyat_tanimlari ft WHERE LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
-        )
-    `);
-
-    // 3) fiyat_tanimi_id boş olan kayıtları isim eşleşmesiyle bağla
-    await pdb.query(`
-      UPDATE fiyatlar f
-      JOIN fiyat_tanimlari ft ON LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
-      SET f.fiyat_tanimi_id = ft.id
-      WHERE f.fiyat_tanimi_id IS NULL
-    `);
-    console.log('✅ Migration: fiyatlar.fiyat_tanimi_id backfill tamamlandi');
-
-    // fiyat_tanimi_id boş ama tek tanım varsa bağla (eski kayıtlar)
-    const [cntRows] = await pdb.query('SELECT COUNT(*) AS c FROM fiyat_tanimlari');
-    if (cntRows?.[0]?.c && parseInt(cntRows[0].c, 10) === 1) {
-      await pdb.query(`
-        UPDATE fiyatlar f CROSS JOIN fiyat_tanimlari ft
-        SET f.fiyat_tanimi_id = ft.id,
-            f.fiyat_adi = COALESCE(NULLIF(TRIM(f.fiyat_adi), ''), ft.ad)
-        WHERE f.fiyat_tanimi_id IS NULL
-      `);
-      console.log('✅ Migration: fiyat_tanimi_id olmayan kayitlar tek tanima baglandi');
-    }
-  } catch (err) {
-    console.warn('fiyat_tanimlari migration uyarisi:', err.message);
+const getDefaultFiyatTanimiId = async (pdb = db.promise()) => {
+  if (defaultFiyatTanimiId) return defaultFiyatTanimiId;
+  const [rows] = await pdb.query('SELECT id FROM fiyat_tanimlari WHERE varsayilan = 1 ORDER BY id ASC LIMIT 1');
+  if (rows.length > 0) {
+    defaultFiyatTanimiId = rows[0].id;
+    return defaultFiyatTanimiId;
   }
-})();
+  const [byName] = await pdb.query(
+    "SELECT id FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) IN ('varsayılan', 'varsayilan') ORDER BY id ASC LIMIT 1"
+  );
+  if (byName.length > 0) {
+    await pdb.query('UPDATE fiyat_tanimlari SET varsayilan = 1 WHERE id = ?', [byName[0].id]);
+    defaultFiyatTanimiId = byName[0].id;
+    return defaultFiyatTanimiId;
+  }
+  const [ins] = await pdb.query("INSERT INTO fiyat_tanimlari (ad, varsayilan) VALUES ('Varsayılan', 1)");
+  defaultFiyatTanimiId = ins.insertId;
+  return defaultFiyatTanimiId;
+};
+
+const resolveFiyatTanimiId = async (pdb, raw) => {
+  if (raw === undefined || raw === null || raw === '' || String(raw).toLowerCase() === 'varsayilan' || String(raw).toLowerCase() === 'standart') {
+    return getDefaultFiyatTanimiId(pdb);
+  }
+  const parsed = parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : getDefaultFiyatTanimiId(pdb);
+};
+
+const resolveKdvOranId = async (pdb, kdvOrani, kdvOranId) => {
+  if (kdvOranId !== undefined && kdvOranId !== null && kdvOranId !== '') {
+    const id = parseInt(kdvOranId, 10);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  }
+  if (kdvOrani === undefined) return undefined;
+  if (kdvOrani === null || kdvOrani === '') return null;
+  const oranVal = parseFloat(kdvOrani);
+  if (!Number.isFinite(oranVal) || oranVal < 0) return null;
+  const [found] = await pdb.query('SELECT id FROM kdv_oranlari WHERE oran = ? ORDER BY id ASC LIMIT 1', [oranVal]);
+  if (found.length > 0) return found[0].id;
+  const [ins] = await pdb.query('INSERT INTO kdv_oranlari (oran, dahil) VALUES (?, NULL)', [oranVal]);
+  return ins.insertId;
+};
+
+const normIskontoStr = (v) => {
+  if (v === undefined) return undefined;
+  if (v === null || String(v).trim() === '') return null;
+  return String(v).trim().slice(0, 100);
+};
+
+const normCarpan = (v) => {
+  const n = parseFloat(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 1;
+};
+
+const PRICE_SELECT_COLS = `
+  f.id, f.fiyat_tanimi_id, f.fiyat_adi, f.urun_id, f.birim_id,
+  f.carpan, f.fiyat, f.para_birimi_id, f.kdv_oran_id, f.kdv_dahil,
+  f.iskonto_tipi, f.iskonto_orani, f.barkod, f.adet_gr,
+  f.olusturma_tarihi, f.guncelleme_tarihi,
+  b.birim_adi,
+  pb.ad AS para_birimi_adi, pb.sembol, pb.kisa_ad, pb.kur, pb.kur_turu,
+  k.oran AS kdv_oran,
+  ft.ad AS fiyat_tanimi_adi, ft.varsayilan
+`;
+
+const fetchJoinedPriceRow = async (pdb, fiyatId) => {
+  const [rows] = await pdb.query(
+    `SELECT ${PRICE_SELECT_COLS}
+     FROM fiyatlar f
+     LEFT JOIN birim_tanimlari b ON f.birim_id = b.id
+     LEFT JOIN para_birimleri pb ON f.para_birimi_id = pb.id
+     LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id
+     LEFT JOIN fiyat_tanimlari ft ON f.fiyat_tanimi_id = ft.id
+     WHERE f.id = ? LIMIT 1`,
+    [fiyatId]
+  );
+  return rows[0] || null;
+};
+
+const enrichProductRows = async (pdb, prodRows, defaultFtId) => {
+  if (!Array.isArray(prodRows) || prodRows.length === 0) return [];
+  const ftId = defaultFtId || await getDefaultFiyatTanimiId(pdb);
+  const ids = prodRows.map((p) => p.id);
+  const [priceRows] = await pdb.query(
+    `SELECT ${PRICE_SELECT_COLS}
+     FROM fiyatlar f
+     LEFT JOIN birim_tanimlari b ON f.birim_id = b.id
+     LEFT JOIN para_birimleri pb ON f.para_birimi_id = pb.id
+     LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id
+     LEFT JOIN fiyat_tanimlari ft ON f.fiyat_tanimi_id = ft.id
+     WHERE f.fiyat_tanimi_id = ? AND f.urun_id IN (?)
+     ORDER BY f.carpan ASC, f.id ASC`,
+    [ftId, ids]
+  );
+  const byProd = new Map();
+  for (const r of priceRows) {
+    if (!byProd.has(r.urun_id)) byProd.set(r.urun_id, []);
+    byProd.get(r.urun_id).push(r);
+  }
+  return prodRows.map((u) => {
+    const fiyatlar = byProd.get(u.id) || [];
+    const primary = fiyatlar[0] || null;
+    return {
+      ...u,
+      kategori_ids: u.kategori_ids ? String(u.kategori_ids).split(',').map(Number) : [],
+      fiyatlar,
+      primary_fiyat_id: primary ? primary.id : null,
+      fiyat: primary ? parseFloat(primary.fiyat) : 0,
+      carpan: primary ? parseFloat(primary.carpan) : 1,
+      birim_id: primary ? primary.birim_id : null,
+      birim_adi: primary ? primary.birim_adi : null,
+      para_birimi_id: primary ? (primary.para_birimi_id || 1) : 1,
+      pb_kisa_ad: primary ? (primary.kisa_ad || 'TRY') : 'TRY',
+      pb_sembol: primary ? (primary.sembol || '₺') : '₺',
+      pb_kur: primary ? (parseFloat(primary.kur) || 1) : 1,
+      pb_kur_turu: primary ? (primary.kur_turu || null) : null,
+      kdv_oran_id: primary ? (primary.kdv_oran_id || null) : null,
+      kdv_orani: primary && primary.kdv_oran != null ? parseFloat(primary.kdv_oran) : null,
+      kdv_dahil: primary ? primary.kdv_dahil : null,
+      barkod: primary ? (primary.barkod || null) : null,
+      adet_gr: primary && primary.adet_gr != null ? parseFloat(primary.adet_gr) : null,
+      iskonto_orani: primary ? (primary.iskonto_orani || null) : null,
+      iskonto_tipi: primary ? (primary.iskonto_tipi || null) : null,
+    };
+  });
+};
+
+async function runPricingSchemaMigration() {
+  const pdb = db.promise();
+  // 0) birimler -> birim_tanimlari tablo yeniden adlandırma
+  const [unitTables] = await pdb.query(
+    "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('birimler', 'birim_tanimlari')"
+  );
+  const unitTableSet = new Set(unitTables.map((t) => t.TABLE_NAME));
+  if (unitTableSet.has('birimler') && !unitTableSet.has('birim_tanimlari')) {
+    await pdb.query('RENAME TABLE `birimler` TO `birim_tanimlari`');
+    console.log('✅ Migration: birimler tablosu birim_tanimlari olarak yeniden adlandırıldı');
+  } else if (!unitTableSet.has('birim_tanimlari')) {
+    await pdb.query(`CREATE TABLE IF NOT EXISTS birim_tanimlari (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      birim_adi VARCHAR(50) NOT NULL UNIQUE
+    )`);
+    await pdb.query("INSERT IGNORE INTO birim_tanimlari (birim_adi) VALUES ('Adet'), ('Kg'), ('Koli'), ('Paket')");
+    console.log('✅ Migration: birim_tanimlari tablosu oluşturuldu');
+  }
+
+  // 1) Temel tablolar (sıralı)
+  await pdb.query(`CREATE TABLE IF NOT EXISTS para_birimleri (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    ad VARCHAR(100) NOT NULL,
+    kisa_ad VARCHAR(20) NOT NULL,
+    sembol VARCHAR(10) NOT NULL,
+    kur_tipi ENUM('manuel','api') NOT NULL DEFAULT 'manuel',
+    kur DECIMAL(15,6) NOT NULL DEFAULT 1.000000,
+    kur_turu ENUM('doviz_alis','doviz_satis','efektif_alis','efektif_satis') NOT NULL DEFAULT 'doviz_satis',
+    son_guncelleme TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  )`);
+  await pdb.query(`INSERT IGNORE INTO para_birimleri (id, ad, kisa_ad, sembol, kur_tipi, kur) VALUES (1, 'Türk Lirası', 'TRY', '₺', 'manuel', 1.000000)`);
+  try {
+    await pdb.query(`ALTER TABLE para_birimleri ADD COLUMN kur_turu ENUM('doviz_alis','doviz_satis','efektif_alis','efektif_satis') NOT NULL DEFAULT 'doviz_satis'`);
+  } catch (err) {
+    if (err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (para_birimleri.kur_turu):', err.message);
+  }
+
+  await pdb.query(`CREATE TABLE IF NOT EXISTS kdv_oranlari (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    oran DECIMAL(5,2) NOT NULL,
+    dahil TINYINT(1) NULL DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+  try {
+    await pdb.query('ALTER TABLE kdv_oranlari MODIFY COLUMN dahil TINYINT(1) NULL DEFAULT NULL');
+  } catch (err) {
+    console.warn('Migration uyarisi (kdv_oranlari.dahil NULL):', err.message);
+  }
+
+  await pdb.query(`CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    ad VARCHAR(100) NOT NULL,
+    varsayilan TINYINT(1) NOT NULL DEFAULT 0,
+    baslangic_tarihi DATE NULL,
+    bitis_tarihi DATE NULL,
+    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+  try {
+    await pdb.query('ALTER TABLE fiyat_tanimlari ADD COLUMN varsayilan TINYINT(1) NOT NULL DEFAULT 0');
+    console.log('✅ Migration: fiyat_tanimlari.varsayilan kolonu eklendi');
+  } catch (err) {
+    if (err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration (fiyat_tanimlari.varsayilan):', err.message);
+  }
+
+  await pdb.query(`CREATE TABLE IF NOT EXISTS fiyatlar (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    fiyat_tanimi_id INT NULL DEFAULT NULL,
+    fiyat_adi VARCHAR(100) NULL DEFAULT NULL,
+    urun_id INT NOT NULL,
+    birim_id INT NOT NULL,
+    carpan DECIMAL(10,4) NOT NULL DEFAULT 1,
+    fiyat DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    para_birimi_id INT NOT NULL DEFAULT 1,
+    kdv_oran_id INT DEFAULT NULL,
+    kdv_dahil TINYINT(1) NULL DEFAULT NULL,
+    iskonto_tipi ENUM('oran','tutar') DEFAULT NULL,
+    iskonto_orani VARCHAR(100) DEFAULT NULL,
+    barkod VARCHAR(100) DEFAULT NULL,
+    adet_gr DECIMAL(10,2) DEFAULT NULL,
+    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    guncelleme_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (urun_id) REFERENCES urunler(id) ON DELETE CASCADE,
+    FOREIGN KEY (birim_id) REFERENCES birim_tanimlari(id) ON DELETE RESTRICT,
+    FOREIGN KEY (para_birimi_id) REFERENCES para_birimleri(id) ON DELETE RESTRICT,
+    FOREIGN KEY (kdv_oran_id) REFERENCES kdv_oranlari(id) ON DELETE SET NULL
+  )`);
+
+  // fiyatlar kolon güncellemeleri
+  const fiyatlarAlters = [
+    ['kdv_dahil', 'ADD COLUMN kdv_dahil TINYINT(1) NULL DEFAULT NULL'],
+    ['fiyat_tanimi_id', 'ADD COLUMN fiyat_tanimi_id INT NULL DEFAULT NULL'],
+    ['adet_gr', 'ADD COLUMN adet_gr DECIMAL(10,2) NULL DEFAULT NULL'],
+  ];
+  for (const [col, sql] of fiyatlarAlters) {
+    try {
+      await pdb.query(`ALTER TABLE fiyatlar ${sql}`);
+      console.log(`✅ Migration: fiyatlar.${col} kolonu eklendi`);
+    } catch (err) {
+      if (err.code !== 'ER_DUP_FIELDNAME') console.warn(`Migration (fiyatlar.${col}):`, err.message);
+    }
+  }
+  try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN fiyat_adi VARCHAR(100) NULL DEFAULT NULL'); } catch {}
+  try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN iskonto_orani VARCHAR(100) NULL DEFAULT NULL'); } catch (err) {
+    console.warn('Migration (fiyatlar.iskonto_orani VARCHAR):', err.message);
+  }
+
+  // 2) Eski restart'lardan kalan mükerrer fiyat tanımlarını birleştir
+  const [existingFt] = await pdb.query('SELECT id, ad, varsayilan FROM fiyat_tanimlari ORDER BY varsayilan DESC, id ASC');
+  const keepByName = new Map();
+  let mergedCount = 0;
+  for (const row of existingFt) {
+    const norm = String(row.ad || '').trim().toLocaleLowerCase('tr-TR');
+    if (!norm) continue;
+    if (!keepByName.has(norm)) {
+      keepByName.set(norm, row.id);
+      continue;
+    }
+    const keepId = keepByName.get(norm);
+    const dupId = row.id;
+    try { await pdb.query('UPDATE musteriler SET fiyat_tanimlari_id = ? WHERE fiyat_tanimlari_id = ?', [keepId, dupId]); } catch {}
+    try { await pdb.query('UPDATE fiyatlar SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
+    try { await pdb.query('UPDATE fiyat_gecmisi SET fiyat_tanimi_id = ? WHERE fiyat_tanimi_id = ?', [keepId, dupId]); } catch {}
+    await pdb.query('DELETE FROM fiyat_tanimlari WHERE id = ?', [dupId]);
+    mergedCount++;
+  }
+  if (mergedCount > 0) console.log(`✅ Migration: ${mergedCount} mükerrer fiyat tanımı birleştirildi`);
+
+  // 3) fiyat_adi'ndan eksik fiyat_tanimlari oluştur ve backfill et
+  await pdb.query(`
+    INSERT INTO fiyat_tanimlari (ad)
+    SELECT DISTINCT TRIM(f.fiyat_adi)
+    FROM fiyatlar f
+    WHERE f.fiyat_adi IS NOT NULL AND TRIM(f.fiyat_adi) != ''
+      AND NOT EXISTS (
+        SELECT 1 FROM fiyat_tanimlari ft WHERE LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
+      )
+  `);
+  await pdb.query(`
+    UPDATE fiyatlar f
+    JOIN fiyat_tanimlari ft ON LOWER(TRIM(ft.ad)) = LOWER(TRIM(f.fiyat_adi))
+    SET f.fiyat_tanimi_id = ft.id
+    WHERE f.fiyat_tanimi_id IS NULL
+  `);
+
+  // 4) Tek bir Varsayılan fiyat tanımı garanti et
+  defaultFiyatTanimiId = null;
+  const defFtId = await getDefaultFiyatTanimiId(pdb);
+  await pdb.query('UPDATE fiyat_tanimlari SET varsayilan = CASE WHEN id = ? THEN 1 ELSE 0 END', [defFtId]);
+
+  // 5) urunler'deki eski fiyat/birim/ambalaj kolonlarını fiyatlar (Varsayılan) tablosuna taşı ve temizle
+  const urunCols = await getTableColumnSet(pdb, 'urunler');
+  if (urunCols.has('fiyat')) {
+    const [unitRows] = await pdb.query('SELECT id, birim_adi FROM birim_tanimlari ORDER BY id ASC');
+    let defaultUnitId = unitRows[0]?.id;
+    if (!defaultUnitId) {
+      const [uIns] = await pdb.query("INSERT INTO birim_tanimlari (birim_adi) VALUES ('Adet')");
+      defaultUnitId = uIns.insertId;
+    }
+    const unitNameById = new Map(unitRows.map((u) => [u.id, u.birim_adi]));
+    if (!unitNameById.has(defaultUnitId)) unitNameById.set(defaultUnitId, 'Adet');
+    let koliUnitId = null;
+    for (const [uid, uName] of unitNameById.entries()) {
+      if (String(uName || '').trim().toLocaleLowerCase('tr-TR') === 'koli') { koliUnitId = uid; break; }
+    }
+    if (!koliUnitId) {
+      try {
+        const [kIns] = await pdb.query("INSERT INTO birim_tanimlari (birim_adi) VALUES ('Koli')");
+        koliUnitId = kIns.insertId;
+      } catch {
+        const [kRows] = await pdb.query("SELECT id FROM birim_tanimlari WHERE LOWER(birim_adi) = 'koli' LIMIT 1");
+        koliUnitId = kRows[0]?.id || defaultUnitId;
+      }
+      unitNameById.set(koliUnitId, 'Koli');
+    }
+
+    const [kdvRows] = await pdb.query('SELECT id, oran FROM kdv_oranlari ORDER BY id ASC');
+    const kdvIdByOran = new Map(kdvRows.map((k) => [parseFloat(k.oran), k.id]));
+    if (urunCols.has('kdv_orani')) {
+      const [distinctKdv] = await pdb.query('SELECT DISTINCT kdv_orani FROM urunler WHERE kdv_orani IS NOT NULL');
+      for (const rk of distinctKdv) {
+        const oran = parseFloat(rk.kdv_orani);
+        if (Number.isFinite(oran) && !kdvIdByOran.has(oran)) {
+          const [ki] = await pdb.query('INSERT INTO kdv_oranlari (oran, dahil) VALUES (?, NULL)', [oran]);
+          kdvIdByOran.set(oran, ki.insertId);
+        }
+      }
+    }
+
+    const selectCols = ['u.id', ...LEGACY_URUNLER_PRICE_COLS.filter((c) => urunCols.has(c)).map((c) => `u.\`${c}\``)];
+    const [toMigrate] = await pdb.query(
+      `SELECT ${selectCols.join(', ')}
+       FROM urunler u
+       LEFT JOIN fiyatlar f ON f.urun_id = u.id AND f.fiyat_tanimi_id = ?
+       WHERE f.id IS NULL`,
+      [defFtId]
+    );
+
+    let migratedCount = 0;
+    for (const u of toMigrate) {
+      const rawBirimId = u.birim_id ? Number(u.birim_id) : null;
+      let birimId = rawBirimId && unitNameById.has(rawBirimId) ? rawBirimId : defaultUnitId;
+      const birimAdi = String(unitNameById.get(birimId) || '').trim().toLocaleLowerCase('tr-TR');
+      const koliIci = u.koli_ici_adet != null ? parseFloat(u.koli_ici_adet) : null;
+      let carpan = 1;
+      if ((birimAdi === 'koli' || birimAdi === 'adet') && Number.isFinite(koliIci) && koliIci > 1) {
+        birimId = koliUnitId;
+        carpan = koliIci;
+      }
+      const fiyat = Number.isFinite(parseFloat(u.fiyat)) ? parseFloat(u.fiyat) : 0;
+      const paraBirimiId = u.para_birimi_id ? (parseInt(u.para_birimi_id, 10) || 1) : 1;
+      const kdvOranId = (u.kdv_orani != null && Number.isFinite(parseFloat(u.kdv_orani)))
+        ? (kdvIdByOran.get(parseFloat(u.kdv_orani)) || null)
+        : null;
+      const kdvDahil = kdvOranId != null ? (u.kdv_dahil != null ? (Number(u.kdv_dahil) ? 1 : 0) : 1) : null;
+      const iskontoOrani = normIskontoStr(u.iskonto_orani);
+      const iskontoTipi = iskontoOrani ? (u.iskonto_tipi || 'oran') : null;
+      const barkod = u.barkod && String(u.barkod).trim() ? String(u.barkod).trim().slice(0, 100) : null;
+      const adetGr = (u.adet_gr != null && Number.isFinite(parseFloat(u.adet_gr))) ? parseFloat(u.adet_gr) : null;
+
+      await pdb.query(
+        `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+         VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [defFtId, u.id, birimId, carpan, fiyat, paraBirimiId, kdvOranId, kdvDahil, iskontoTipi, iskontoOrani, barkod, adetGr]
+      );
+      migratedCount++;
+    }
+    if (migratedCount > 0) console.log(`✅ Migration: ${migratedCount} ürün fiyatlar (Varsayılan) tablosuna taşındı`);
+
+    const [[checkRow]] = await pdb.query(
+      `SELECT COUNT(*) AS missing
+       FROM urunler u
+       LEFT JOIN fiyatlar f ON f.urun_id = u.id AND f.fiyat_tanimi_id = ?
+       WHERE f.id IS NULL`,
+      [defFtId]
+    );
+    if (Number(checkRow?.missing || 0) === 0) {
+      const existingLegacy = LEGACY_URUNLER_PRICE_COLS.filter((c) => urunCols.has(c));
+      if (existingLegacy.length > 0) {
+        const [fks] = await pdb.query(
+          `SELECT DISTINCT CONSTRAINT_NAME
+           FROM information_schema.KEY_COLUMN_USAGE
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'urunler'
+             AND REFERENCED_TABLE_NAME IS NOT NULL AND COLUMN_NAME IN (?)`,
+          [existingLegacy]
+        );
+        for (const fk of fks) {
+          await pdb.query(`ALTER TABLE urunler DROP FOREIGN KEY \`${fk.CONSTRAINT_NAME}\``);
+          console.log(`✅ Migration: urunler FK ${fk.CONSTRAINT_NAME} kaldırıldı`);
+        }
+        for (const col of existingLegacy) {
+          await pdb.query(`ALTER TABLE urunler DROP COLUMN \`${col}\``);
+          console.log(`✅ Migration: urunler.${col} kolonu kaldırıldı`);
+        }
+      }
+    } else {
+      console.warn(`⚠️ Migration: ${checkRow.missing} ürün fiyatlar tablosuna aktarılamadığı için eski kolonlar korundu.`);
+    }
+  } else {
+    // Varsayılan liste yoksa veya fiyatlar boş olan ürün varsa emniyet kontrolü
+    const urunColsNow = await getTableColumnSet(pdb, 'urunler');
+    const leftover = LEGACY_URUNLER_PRICE_COLS.filter((c) => urunColsNow.has(c));
+    if (leftover.length > 0) {
+      const [fks] = await pdb.query(
+        `SELECT DISTINCT CONSTRAINT_NAME
+         FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'urunler'
+           AND REFERENCED_TABLE_NAME IS NOT NULL AND COLUMN_NAME IN (?)`,
+        [leftover]
+      );
+      for (const fk of fks) {
+        try { await pdb.query(`ALTER TABLE urunler DROP FOREIGN KEY \`${fk.CONSTRAINT_NAME}\``); } catch {}
+      }
+      for (const col of leftover) {
+        try { await pdb.query(`ALTER TABLE urunler DROP COLUMN \`${col}\``); } catch {}
+      }
+    }
+  }
+
+  backupDefCache.clear();
+  console.log('✅ Migration: fiyatlar tek kaynak şeması hazır (Varsayılan ID:', defFtId, ')');
+}
+
+pricingMigrationReady = runPricingSchemaMigration().catch((err) => {
+  console.error('❌ Fiyat şema geçişi hatası:', err.message);
+  throw err;
+});
 
 // --- FİYAT TANIMLARI API ---
 app.get('/api/fiyat-tanimlari', (req, res) => {
@@ -905,7 +1198,7 @@ app.get('/api/fiyat-tanimlari', (req, res) => {
     `SELECT ft.*, COUNT(m.id) AS kullanan_sayi
      FROM fiyat_tanimlari ft
      LEFT JOIN musteriler m ON m.fiyat_tanimlari_id = ft.id
-     GROUP BY ft.id ORDER BY ft.ad`,
+     GROUP BY ft.id ORDER BY ft.varsayilan DESC, ft.ad ASC`,
     (err, results) => {
       if (err) return res.status(500).json({ error: err.message });
       res.json(results);
@@ -922,11 +1215,11 @@ app.post('/api/fiyat-tanimlari', (req, res) => {
     if (dupRows && dupRows.length > 0) {
       return res.status(409).json({ error: 'Bu isimde bir fiyat tanımı zaten mevcut.' });
     }
-    db.query('INSERT INTO fiyat_tanimlari (ad, baslangic_tarihi, bitis_tarihi) VALUES (?, ?, ?)',
+    db.query('INSERT INTO fiyat_tanimlari (ad, varsayilan, baslangic_tarihi, bitis_tarihi) VALUES (?, 0, ?, ?)',
       [trimmed, baslangic_tarihi || null, bitis_tarihi || null],
       (err, result) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json({ id: result.insertId, ad: trimmed, baslangic_tarihi: baslangic_tarihi || null, bitis_tarihi: bitis_tarihi || null });
+        res.json({ id: result.insertId, ad: trimmed, varsayilan: 0, baslangic_tarihi: baslangic_tarihi || null, bitis_tarihi: bitis_tarihi || null });
       }
     );
   });
@@ -936,18 +1229,25 @@ app.put('/api/fiyat-tanimlari/:id', (req, res) => {
   const { ad, baslangic_tarihi, bitis_tarihi } = req.body;
   const trimmed = String(ad || '').trim();
   if (!trimmed) return res.status(400).json({ error: 'Ad zorunludur.' });
-  db.query('SELECT id FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) = LOWER(TRIM(?)) AND id != ? LIMIT 1', [trimmed, req.params.id], (errChk, dupRows) => {
-    if (errChk) return res.status(500).json({ error: errChk.message });
-    if (dupRows && dupRows.length > 0) {
-      return res.status(409).json({ error: 'Bu isimde bir fiyat tanımı zaten mevcut.' });
+  db.query('SELECT id, ad, varsayilan FROM fiyat_tanimlari WHERE id = ? LIMIT 1', [req.params.id], (errCur, curRows) => {
+    if (errCur) return res.status(500).json({ error: errCur.message });
+    if (!curRows.length) return res.status(404).json({ error: 'Fiyat tanımı bulunamadı.' });
+    if (curRows[0].varsayilan === 1 && trimmed.toLocaleLowerCase('tr-TR') !== String(curRows[0].ad).trim().toLocaleLowerCase('tr-TR')) {
+      return res.status(400).json({ error: 'Varsayılan fiyat tanımının adı değiştirilemez.' });
     }
-    db.query('UPDATE fiyat_tanimlari SET ad=?, baslangic_tarihi=?, bitis_tarihi=? WHERE id=?',
-      [trimmed, baslangic_tarihi || null, bitis_tarihi || null, req.params.id],
-      (err2) => {
-        if (err2) return res.status(500).json({ error: err2.message });
-        res.json({ success: true });
+    db.query('SELECT id FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) = LOWER(TRIM(?)) AND id != ? LIMIT 1', [trimmed, req.params.id], (errChk, dupRows) => {
+      if (errChk) return res.status(500).json({ error: errChk.message });
+      if (dupRows && dupRows.length > 0) {
+        return res.status(409).json({ error: 'Bu isimde bir fiyat tanımı zaten mevcut.' });
       }
-    );
+      db.query('UPDATE fiyat_tanimlari SET ad=?, baslangic_tarihi=?, bitis_tarihi=? WHERE id=?',
+        [trimmed, baslangic_tarihi || null, bitis_tarihi || null, req.params.id],
+        (err2) => {
+          if (err2) return res.status(500).json({ error: err2.message });
+          res.json({ success: true });
+        }
+      );
+    });
   });
 });
 
@@ -955,9 +1255,10 @@ app.delete('/api/fiyat-tanimlari/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!id) return res.status(400).json({ error: 'Geçersiz fiyat tanımı.' });
 
-  db.query('SELECT id FROM fiyat_tanimlari WHERE id = ?', [id], (err, rows) => {
+  db.query('SELECT id, varsayilan FROM fiyat_tanimlari WHERE id = ?', [id], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!rows.length) return res.status(404).json({ error: 'Fiyat tanımı bulunamadı.' });
+    if (rows[0].varsayilan === 1) return res.status(400).json({ error: 'Varsayılan fiyat tanımı silinemez.' });
 
     db.query('DELETE FROM fiyat_gecmisi WHERE fiyat_tanimi_id = ?', [id], (errHist) => {
       if (errHist) return res.status(500).json({ error: errHist.message });
@@ -1067,167 +1368,188 @@ app.delete('/api/kdv-oranlari/:id', (req, res) => {
 });
 
 // --- FIYATLAR API ---
-app.get('/api/fiyatlar', (req, res) => {
-  const { urun_id } = req.query;
+app.get('/api/fiyatlar', async (req, res) => {
+  const { urun_id, fiyat_tanimi_id } = req.query;
   if (!urun_id) return res.status(400).json({ error: 'urun_id gerekli' });
-  const sql = `
-    SELECT f.*,
-      b.birim_adi,
-      pb.ad AS para_birimi_adi, pb.sembol, pb.kisa_ad,
-      k.oran AS kdv_oran,
-      ft.ad AS fiyat_tanimi_adi
-    FROM fiyatlar f
-    LEFT JOIN birimler b ON f.birim_id = b.id
-    LEFT JOIN para_birimleri pb ON f.para_birimi_id = pb.id
-    LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id
-    LEFT JOIN fiyat_tanimlari ft ON f.fiyat_tanimi_id = ft.id
-    WHERE f.urun_id = ?
-    ORDER BY f.fiyat_tanimi_id, f.carpan
-  `;
-  db.query(sql, [urun_id], (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
+  try {
+    const pdb = db.promise();
+    const conds = ['f.urun_id = ?'];
+    const params = [parseInt(urun_id, 10)];
+    if (fiyat_tanimi_id !== undefined && fiyat_tanimi_id !== '') {
+      conds.push('f.fiyat_tanimi_id = ?');
+      params.push(await resolveFiyatTanimiId(pdb, fiyat_tanimi_id));
+    }
+    const [results] = await pdb.query(
+      `SELECT ${PRICE_SELECT_COLS}
+       FROM fiyatlar f
+       LEFT JOIN birim_tanimlari b ON f.birim_id = b.id
+       LEFT JOIN para_birimleri pb ON f.para_birimi_id = pb.id
+       LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id
+       LEFT JOIN fiyat_tanimlari ft ON f.fiyat_tanimi_id = ft.id
+       WHERE ${conds.join(' AND ')}
+       ORDER BY ft.varsayilan DESC, f.fiyat_tanimi_id, f.carpan ASC, f.id ASC`,
+      params
+    );
     res.json(results);
-  });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
-app.get('/api/fiyatlar/liste', (req, res) => {
+app.get('/api/fiyatlar/liste', async (req, res) => {
   const { fiyat_adi, fiyat_tanimi_id } = req.query;
-  const runQuery = (useNewCol) => {
+  try {
+    const pdb = db.promise();
     let sql = `
-      SELECT f.*,
-        u.urun_adi,
-        b.birim_adi,
-        pb.sembol, pb.kisa_ad, pb.kur,
-        k.oran AS kdv_oran`;
-    if (useNewCol) sql += `, ft.ad AS fiyat_tanimi_adi`;
-    sql += `
+      SELECT ${PRICE_SELECT_COLS}, u.urun_adi
       FROM fiyatlar f
       LEFT JOIN urunler u ON f.urun_id = u.id
-      LEFT JOIN birimler b ON f.birim_id = b.id
+      LEFT JOIN birim_tanimlari b ON f.birim_id = b.id
       LEFT JOIN para_birimleri pb ON f.para_birimi_id = pb.id
-      LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id`;
-    if (useNewCol) sql += `
+      LEFT JOIN kdv_oranlari k ON f.kdv_oran_id = k.id
       LEFT JOIN fiyat_tanimlari ft ON f.fiyat_tanimi_id = ft.id`;
     const params = [];
-    if (fiyat_tanimi_id) {
-      if (useNewCol) {
-        sql += ' WHERE f.fiyat_tanimi_id = ?';
-        params.push(parseInt(fiyat_tanimi_id, 10));
-      } else {
-        sql += ' WHERE f.fiyat_adi = ?';
-        params.push(req._fiyatAdiForFallback || '');
-      }
+    if (fiyat_tanimi_id !== undefined && fiyat_tanimi_id !== '') {
+      sql += ' WHERE f.fiyat_tanimi_id = ?';
+      params.push(await resolveFiyatTanimiId(pdb, fiyat_tanimi_id));
     } else if (fiyat_adi) {
-      sql += ' WHERE f.fiyat_adi = ?';
-      params.push(fiyat_adi);
+      sql += ' WHERE LOWER(TRIM(ft.ad)) = LOWER(TRIM(?)) OR f.fiyat_adi = ?';
+      params.push(fiyat_adi, fiyat_adi);
     }
-    sql += useNewCol
-      ? ' ORDER BY u.urun_adi, f.fiyat_tanimi_id, f.carpan'
-      : ' ORDER BY u.urun_adi, f.fiyat_adi, f.carpan';
-    db.query(sql, params, (err, results) => {
-      if (err && err.code === 'ER_BAD_FIELD_ERROR' && useNewCol) {
-        if (fiyat_tanimi_id) {
-          db.query('SELECT ad FROM fiyat_tanimlari WHERE id = ?', [parseInt(fiyat_tanimi_id, 10)], (err2, rows) => {
-            if (err2) return res.status(500).json({ error: err2.message });
-            req._fiyatAdiForFallback = rows?.[0]?.ad || '';
-            runQuery(false);
-          });
-        } else {
-          runQuery(false);
-        }
-        return;
-      }
-      if (err) return res.status(500).json({ error: err.message });
-      res.json(results);
-    });
-  };
-  runQuery(true);
+    sql += ' ORDER BY u.urun_adi, f.fiyat_tanimi_id, f.carpan ASC, f.id ASC';
+    const [results] = await pdb.query(sql, params);
+    res.json(results);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/api/fiyatlar/adlar', (req, res) => {
-  db.query('SELECT ad FROM fiyat_tanimlari ORDER BY ad', (err, results) => {
+  db.query('SELECT ad FROM fiyat_tanimlari ORDER BY varsayilan DESC, ad ASC', (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results.map(r => r.ad));
   });
 });
 
-app.post('/api/fiyatlar', (req, res) => {
-  const { fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod } = req.body;
-  if (!urun_id || !birim_id) return res.status(400).json({ error: 'urun_id ve birim_id zorunlu' });
-  if (!fiyat_tanimi_id && !fiyat_adi) return res.status(400).json({ error: 'fiyat_tanimi_id veya fiyat_adi zorunlu' });
+app.post('/api/fiyatlar', async (req, res) => {
+  const { fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_orani, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr } = req.body || {};
+  const urunId = parseInt(urun_id, 10);
+  const birimId = parseInt(birim_id, 10);
+  if (!urunId || !birimId) return res.status(400).json({ error: 'urun_id ve birim_id zorunlu' });
+  const fiyatVal = parseFloat(String(fiyat ?? '').replace(',', '.'));
+  if (!Number.isFinite(fiyatVal) || fiyatVal < 0) return res.status(400).json({ error: 'Geçerli bir fiyat girin (0 veya daha büyük).' });
+  const rawCarpan = parseFloat(String(carpan ?? 1).replace(',', '.'));
+  if (!Number.isFinite(rawCarpan) || rawCarpan <= 0) return res.status(400).json({ error: 'Çarpan 0\'dan büyük olmalıdır.' });
 
-  const doInsert = (resolvedAdi, resolvedTanimiId) => {
-    const sqlFull = `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-    const valsFull = [
-      resolvedTanimiId || null, resolvedAdi || null, urun_id, birim_id, parseFloat(carpan) || 1, parseFloat(fiyat) || 0,
-      para_birimi_id || 1, kdv_oran_id || null, kdv_dahil != null ? parseInt(kdv_dahil) : null,
-      iskonto_tipi || null, iskonto_orani != null ? parseFloat(iskonto_orani) : null, barkod || null
-    ];
-    db.query(sqlFull, valsFull, (err, result) => {
-      if (err && err.code === 'ER_BAD_FIELD_ERROR') {
-        const sqlLegacy = `INSERT INTO fiyatlar (fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-        const valsLegacy = [
-          resolvedAdi || '', urun_id, birim_id, parseFloat(carpan) || 1, parseFloat(fiyat) || 0,
-          para_birimi_id || 1, kdv_oran_id || null, kdv_dahil != null ? parseInt(kdv_dahil) : null,
-          iskonto_tipi || null, iskonto_orani != null ? parseFloat(iskonto_orani) : null, barkod || null
-        ];
-        return db.query(sqlLegacy, valsLegacy, (err2, result2) => {
-          if (err2) return res.status(500).json({ error: err2.message });
-          res.json({ id: result2.insertId, ...req.body });
-        });
+  try {
+    const pdb = db.promise();
+    let resolvedTanimiId = null;
+    let resolvedAdi = fiyat_adi ? String(fiyat_adi).trim() : null;
+    if (fiyat_tanimi_id !== undefined && fiyat_tanimi_id !== null && fiyat_tanimi_id !== '') {
+      resolvedTanimiId = await resolveFiyatTanimiId(pdb, fiyat_tanimi_id);
+      const [ftRows] = await pdb.query('SELECT ad FROM fiyat_tanimlari WHERE id = ?', [resolvedTanimiId]);
+      if (!ftRows.length) return res.status(404).json({ error: 'Fiyat tanımı bulunamadı.' });
+      resolvedAdi = ftRows[0].ad;
+    } else if (resolvedAdi) {
+      const [ftRows] = await pdb.query('SELECT id, ad FROM fiyat_tanimlari WHERE LOWER(TRIM(ad)) = LOWER(TRIM(?)) LIMIT 1', [resolvedAdi]);
+      if (ftRows.length) {
+        resolvedTanimiId = ftRows[0].id;
+        resolvedAdi = ftRows[0].ad;
+      } else {
+        resolvedTanimiId = await getDefaultFiyatTanimiId(pdb);
       }
-      if (err) return res.status(500).json({ error: err.message });
-      res.json({ id: result.insertId, ...req.body });
-    });
-  };
+    } else {
+      resolvedTanimiId = await getDefaultFiyatTanimiId(pdb);
+      resolvedAdi = 'Varsayılan';
+    }
 
-  if (fiyat_tanimi_id) {
-    db.query('SELECT ad FROM fiyat_tanimlari WHERE id = ?', [parseInt(fiyat_tanimi_id)], (err, rows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      doInsert(rows?.[0]?.ad || fiyat_adi || '', parseInt(fiyat_tanimi_id));
-    });
-  } else {
-    doInsert(fiyat_adi, null);
+    const [dup] = await pdb.query(
+      'SELECT id FROM fiyatlar WHERE fiyat_tanimi_id = ? AND urun_id = ? AND birim_id = ? AND ABS(carpan - ?) < 0.0001 LIMIT 1',
+      [resolvedTanimiId, urunId, birimId, rawCarpan]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: 'Bu ürün için aynı birim ve çarpan zaten eklenmiş.' });
+    }
+
+    const resolvedKdvId = await resolveKdvOranId(pdb, kdv_orani, kdv_oran_id);
+    const kdvDahilVal = resolvedKdvId ? (kdv_dahil != null ? (Number(kdv_dahil) ? 1 : 0) : 1) : null;
+    const iskStr = normIskontoStr(iskonto_orani) ?? null;
+    const iskTip = iskStr ? (iskonto_tipi || 'oran') : null;
+    const barkodVal = barkod && String(barkod).trim() ? String(barkod).trim().slice(0, 100) : null;
+    const adetGrVal = parseOptNum(adet_gr);
+    const pbId = parseInt(para_birimi_id, 10) || 1;
+
+    const [result] = await pdb.query(
+      `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [resolvedTanimiId, resolvedAdi, urunId, birimId, rawCarpan, fiyatVal, pbId, resolvedKdvId || null, kdvDahilVal, iskTip, iskStr, barkodVal, adetGrVal]
+    );
+    const row = await fetchJoinedPriceRow(pdb, result.insertId);
+    res.json(row || { id: result.insertId, ...req.body });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/fiyatlar/:id', (req, res) => {
-  const { fiyat_tanimi_id, fiyat_adi, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod } = req.body;
-  db.query('SELECT fiyat, urun_id FROM fiyatlar WHERE id = ?', [req.params.id], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
-    const eskiFiyat = rows?.[0]?.fiyat;
-    const urunId = rows?.[0]?.urun_id;
+app.put('/api/fiyatlar/:id', async (req, res) => {
+  const fiyatId = parseInt(req.params.id, 10);
+  if (!fiyatId) return res.status(400).json({ error: 'Geçersiz fiyat satırı.' });
+  const { fiyat_tanimi_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_orani, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr } = req.body || {};
 
-    const doUpdate = (resolvedAdi, resolvedTanimiId) => {
-      const yeniFiyat = parseFloat(fiyat) || 0;
-      const sqlUpdFull = `UPDATE fiyatlar SET fiyat_tanimi_id=?, birim_id=?, carpan=?, fiyat=?, para_birimi_id=?, kdv_oran_id=?, kdv_dahil=?, iskonto_tipi=?, iskonto_orani=?, barkod=?
-               WHERE id=?`;
-      const valsUpdFull = [
-        resolvedTanimiId || null, birim_id, parseFloat(carpan) || 1, yeniFiyat,
-        para_birimi_id || 1, kdv_oran_id || null, kdv_dahil != null ? parseInt(kdv_dahil) : null,
-        iskonto_tipi || null, iskonto_orani != null ? parseFloat(iskonto_orani) : null, barkod || null, req.params.id
-      ];
-      db.query(sqlUpdFull, valsUpdFull, (err2) => {
-        if (err2) return res.status(500).json({ error: err2.message });
-        if (eskiFiyat !== undefined && parseFloat(eskiFiyat) !== yeniFiyat) {
-          db.query('INSERT INTO fiyat_gecmisi (urun_id, fiyat_id, fiyat_tanimi_id, eski_fiyat, yeni_fiyat, degisim_tipi) VALUES (?, ?, ?, ?, ?, ?)',
-            [urunId, parseInt(req.params.id), resolvedTanimiId || null, eskiFiyat, yeniFiyat, 'fiyat_satiri'], () => {});
-        }
-        res.json({ success: true });
-      });
-    };
+  try {
+    const pdb = db.promise();
+    const [rows] = await pdb.query('SELECT * FROM fiyatlar WHERE id = ?', [fiyatId]);
+    if (!rows.length) return res.status(404).json({ error: 'Fiyat satırı bulunamadı.' });
+    const current = rows[0];
 
-    if (fiyat_tanimi_id) {
-      db.query('SELECT ad FROM fiyat_tanimlari WHERE id = ?', [parseInt(fiyat_tanimi_id)], (err, rows2) => {
-        if (err) return res.status(500).json({ error: err.message });
-        doUpdate(rows2?.[0]?.ad || fiyat_adi || '', parseInt(fiyat_tanimi_id));
-      });
-    } else {
-      doUpdate(fiyat_adi || '', null);
+    const resolvedTanimiId = fiyat_tanimi_id !== undefined ? await resolveFiyatTanimiId(pdb, fiyat_tanimi_id) : current.fiyat_tanimi_id;
+    const newBirimId = birim_id !== undefined ? (parseInt(birim_id, 10) || current.birim_id) : current.birim_id;
+    const newCarpan = carpan !== undefined ? parseFloat(String(carpan).replace(',', '.')) : parseFloat(current.carpan);
+    if (!Number.isFinite(newCarpan) || newCarpan <= 0) return res.status(400).json({ error: 'Çarpan 0\'dan büyük olmalıdır.' });
+    const newFiyat = fiyat !== undefined ? parseFloat(String(fiyat).replace(',', '.')) : parseFloat(current.fiyat);
+    if (!Number.isFinite(newFiyat) || newFiyat < 0) return res.status(400).json({ error: 'Geçerli bir fiyat girin (0 veya daha büyük).' });
+
+    const [dup] = await pdb.query(
+      'SELECT id FROM fiyatlar WHERE fiyat_tanimi_id = ? AND urun_id = ? AND birim_id = ? AND ABS(carpan - ?) < 0.0001 AND id != ? LIMIT 1',
+      [resolvedTanimiId, current.urun_id, newBirimId, newCarpan, fiyatId]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: 'Bu ürün için aynı birim ve çarpan zaten eklenmiş.' });
     }
-  });
+
+    const pbId = para_birimi_id !== undefined ? (parseInt(para_birimi_id, 10) || 1) : (current.para_birimi_id || 1);
+    const resolvedKdvId = (kdv_oran_id !== undefined || kdv_orani !== undefined)
+      ? await resolveKdvOranId(pdb, kdv_orani, kdv_oran_id)
+      : current.kdv_oran_id;
+    const finalKdvId = resolvedKdvId === undefined ? current.kdv_oran_id : resolvedKdvId;
+    const kdvDahilVal = finalKdvId
+      ? (kdv_dahil !== undefined ? (kdv_dahil != null ? (Number(kdv_dahil) ? 1 : 0) : 1) : (current.kdv_dahil != null ? current.kdv_dahil : 1))
+      : null;
+    const iskStr = iskonto_orani !== undefined ? normIskontoStr(iskonto_orani) : current.iskonto_orani;
+    const iskTip = iskStr ? (iskonto_tipi !== undefined ? (iskonto_tipi || 'oran') : (current.iskonto_tipi || 'oran')) : null;
+    const barkodVal = barkod !== undefined ? (barkod && String(barkod).trim() ? String(barkod).trim().slice(0, 100) : null) : current.barkod;
+    const adetGrVal = adet_gr !== undefined ? parseOptNum(adet_gr) : current.adet_gr;
+
+    await pdb.query(
+      `UPDATE fiyatlar SET fiyat_tanimi_id=?, birim_id=?, carpan=?, fiyat=?, para_birimi_id=?, kdv_oran_id=?, kdv_dahil=?, iskonto_tipi=?, iskonto_orani=?, barkod=?, adet_gr=?
+       WHERE id=?`,
+      [resolvedTanimiId, newBirimId, newCarpan, newFiyat, pbId, finalKdvId || null, kdvDahilVal, iskTip, iskStr, barkodVal, adetGrVal, fiyatId]
+    );
+
+    const oldTotal = parseFloat(current.fiyat) * parseFloat(current.carpan);
+    const newTotal = newFiyat * newCarpan;
+    if (parseFloat(current.fiyat) !== newFiyat || Math.abs(oldTotal - newTotal) > 0.0001) {
+      await pdb.query(
+        'INSERT INTO fiyat_gecmisi (urun_id, fiyat_id, fiyat_tanimi_id, eski_fiyat, yeni_fiyat, degisim_tipi) VALUES (?, ?, ?, ?, ?, ?)',
+        [current.urun_id, fiyatId, resolvedTanimiId || null, parseFloat(current.fiyat), newFiyat, 'fiyat_satiri']
+      );
+    }
+
+    const row = await fetchJoinedPriceRow(pdb, fiyatId);
+    res.json({ success: true, row });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.delete('/api/fiyatlar/:id', (req, res) => {
@@ -1245,7 +1567,9 @@ app.delete('/api/fiyatlar-temizle/sifir', (req, res) => {
 });
 
 app.delete('/api/fiyatlar/urun/:urun_id', (req, res) => {
-  db.query('DELETE FROM fiyatlar WHERE urun_id = ?', [req.params.id], (err) => {
+  const urunId = parseInt(req.params.urun_id, 10);
+  if (!urunId) return res.status(400).json({ error: 'Geçersiz urun_id.' });
+  db.query('DELETE FROM fiyatlar WHERE urun_id = ?', [urunId], (err) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ success: true });
   });
@@ -1263,7 +1587,7 @@ app.get('/api/fiyat-gecmisi', (req, res) => {
     LEFT JOIN urunler u ON fg.urun_id = u.id
     LEFT JOIN fiyat_tanimlari ft ON fg.fiyat_tanimi_id = ft.id
     LEFT JOIN fiyatlar f ON fg.fiyat_id = f.id
-    LEFT JOIN birimler b ON f.birim_id = b.id
+    LEFT JOIN birim_tanimlari b ON f.birim_id = b.id
   `;
   const conds = [];
   const params = [];
@@ -1281,36 +1605,41 @@ app.get('/api/fiyat-gecmisi', (req, res) => {
   });
 });
 
-// --- BIRIMLER API ---
-app.get('/api/birimler', (req, res) => {
-  db.query('SELECT * FROM birimler', (err, results) => {
+// --- BIRIM TANIMLARI API (/api/birimler geriye dönük uyumlu) ---
+const getBirimlerHandler = (req, res) => {
+  db.query('SELECT * FROM birim_tanimlari', (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
   });
-});
-
-app.post('/api/birimler', (req, res) => {
+};
+const createBirimHandler = (req, res) => {
   const { birim_adi } = req.body;
-  db.query('INSERT INTO birimler (birim_adi) VALUES (?)', [birim_adi], (err, result) => {
+  db.query('INSERT INTO birim_tanimlari (birim_adi) VALUES (?)', [birim_adi], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ id: result.insertId, birim_adi });
   });
-});
-
-app.put('/api/birimler/:id', (req, res) => {
+};
+const updateBirimHandler = (req, res) => {
   const { birim_adi } = req.body;
-  db.query('UPDATE birimler SET birim_adi = ? WHERE id = ?', [birim_adi, req.params.id], (err) => {
+  db.query('UPDATE birim_tanimlari SET birim_adi = ? WHERE id = ?', [birim_adi, req.params.id], (err) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ success: true, birim_adi });
   });
-});
-
-app.delete('/api/birimler/:id', (req, res) => {
-  db.query('DELETE FROM birimler WHERE id = ?', [req.params.id], (err) => {
+};
+const deleteBirimHandler = (req, res) => {
+  db.query('DELETE FROM birim_tanimlari WHERE id = ?', [req.params.id], (err) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ success: true });
   });
-});
+};
+app.get('/api/birimler', getBirimlerHandler);
+app.get('/api/birim-tanimlari', getBirimlerHandler);
+app.post('/api/birimler', createBirimHandler);
+app.post('/api/birim-tanimlari', createBirimHandler);
+app.put('/api/birimler/:id', updateBirimHandler);
+app.put('/api/birim-tanimlari/:id', updateBirimHandler);
+app.delete('/api/birimler/:id', deleteBirimHandler);
+app.delete('/api/birim-tanimlari/:id', deleteBirimHandler);
 
 // --- KATEGORILER API ---
 app.get('/api/kategoriler', (req, res) => {
@@ -1357,25 +1686,23 @@ app.delete('/api/kategoriler/:id', (req, res) => {
 });
 
 // --- URUNLER API ---
-app.get('/api/urunler', (req, res) => {
-  const sql = `
-    SELECT u.*, b.birim_adi, 
-    (SELECT GROUP_CONCAT(kategori_id) FROM urun_kategori_iliskisi WHERE urun_id = u.id) as kategori_ids,
-    (SELECT degisim_tarihi FROM fiyat_gecmisi WHERE urun_id = u.id ORDER BY degisim_tarihi DESC LIMIT 1) as son_fiyat_degisimi,
-    pb.kisa_ad as pb_kisa_ad, pb.sembol as pb_sembol, pb.kur as pb_kur, pb.kur_turu as pb_kur_turu,
-    m.ad as marka_ad, m.gorsel as marka_gorsel
-    FROM urunler u
-    LEFT JOIN birimler b ON u.birim_id = b.id
-    LEFT JOIN para_birimleri pb ON u.para_birimi_id = pb.id
-    LEFT JOIN markalar m ON u.marka_id = m.id
-  `;
-  db.query(sql, (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(results.map(r => ({
-      ...r,
-      kategori_ids: r.kategori_ids ? r.kategori_ids.split(',').map(Number) : []
-    })));
-  });
+app.get('/api/urunler', async (req, res) => {
+  try {
+    const pdb = db.promise();
+    const defFtId = await getDefaultFiyatTanimiId(pdb);
+    const [results] = await pdb.query(`
+      SELECT u.*,
+        (SELECT GROUP_CONCAT(kategori_id) FROM urun_kategori_iliskisi WHERE urun_id = u.id) as kategori_ids,
+        (SELECT degisim_tarihi FROM fiyat_gecmisi WHERE urun_id = u.id ORDER BY degisim_tarihi DESC LIMIT 1) as son_fiyat_degisimi,
+        m.ad as marka_ad, m.gorsel as marka_gorsel
+      FROM urunler u
+      LEFT JOIN markalar m ON u.marka_id = m.id
+    `);
+    const enriched = await enrichProductRows(pdb, results, defFtId);
+    res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 const parseOptNum = (v) => {
@@ -1384,147 +1711,227 @@ const parseOptNum = (v) => {
   return isNaN(n) ? null : n;
 };
 
-app.post('/api/urunler', (req, res) => {
-  const { urun_adi, fiyat, birim_id, birim_adi, gorsel_yolu, kategori_ids, stok_durumu, para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi } = req.body;
+app.post('/api/urunler', async (req, res) => {
+  const {
+    urun_adi, fiyat, birim_id, birim_adi, carpan, koli_ici_adet, gorsel_yolu, kategori_ids,
+    stok_durumu, para_birimi_id, marka_id, kdv_oran_id, kdv_orani, kdv_dahil, stok_kodu,
+    barkod, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi
+  } = req.body || {};
 
   if (!urun_adi || !urun_adi.trim()) return res.status(400).json({ error: 'Ürün adı zorunludur.' });
-  const price = parseFloat(fiyat);
-  if (isNaN(price) || price < 0) return res.status(400).json({ error: 'Fiyat geçerli ve sıfır veya pozitif bir sayı olmalıdır.' });
-  const stok = stok_durumu !== undefined ? stok_durumu : true;
-  const pbId = para_birimi_id || 1;
+  const price = parseFloat(String(fiyat ?? 0).replace(',', '.'));
+  if (!Number.isFinite(price) || price < 0) return res.status(400).json({ error: 'Fiyat geçerli ve sıfır veya pozitif bir sayı olmalıdır.' });
+
+  const stok = stok_durumu !== undefined ? (stok_durumu ? 1 : 0) : 1;
+  const pbId = parseInt(para_birimi_id, 10) || 1;
   const markaId = marka_id || null;
-  const kdvOrani = (kdv_orani !== undefined && kdv_orani !== null && kdv_orani !== '') ? parseFloat(kdv_orani) : null;
-  const kdvDahil = (kdv_dahil !== undefined && kdv_dahil !== null) ? (kdv_dahil ? 1 : 0) : null;
   const stokKodu = (stok_kodu && String(stok_kodu).trim()) ? String(stok_kodu).trim() : null;
-  const barkodVal = (barkod && String(barkod).trim()) ? String(barkod).trim() : null;
-  const koliIciAdet = parseOptNum(koli_ici_adet);
+  const barkodVal = (barkod && String(barkod).trim()) ? String(barkod).trim().slice(0, 100) : null;
   const adetGr = parseOptNum(adet_gr);
   const stokMiktari = parseOptNum(stok_miktari);
   const aciklamaVal = (aciklama && String(aciklama).trim()) ? String(aciklama).trim() : null;
-  const iskontoOrani = (iskonto_orani !== undefined && iskonto_orani !== null && iskonto_orani !== '') ? String(iskonto_orani).trim() : null;
-  const iskontoTipi = iskonto_tipi || null;
+  const iskStr = normIskontoStr(iskonto_orani) ?? null;
+  const iskTip = iskStr ? (iskonto_tipi || 'oran') : null;
+  const carpanVal = normCarpan(carpan !== undefined && carpan !== null && carpan !== '' ? carpan : (koli_ici_adet && parseFloat(koli_ici_adet) > 1 ? 1 : 1));
 
-  const insertProduct = (bId) => {
-    db.query('INSERT INTO urunler (urun_adi, fiyat, birim_id, gorsel_yolu, stok_durumu, para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [urun_adi, price, bId, gorsel_yolu, stok, pbId, markaId, kdvOrani, kdvDahil, stokKodu, barkodVal, koliIciAdet, adetGr, stokMiktari, aciklamaVal, iskontoOrani, iskontoTipi], (err, result) => {
-      if (err) {
-        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Bu stok kodu zaten kullanılıyor.' });
-        return res.status(500).json({ error: err.message });
-      }
-      const urunId = result.insertId;
-      if (Array.isArray(kategori_ids) && kategori_ids.length > 0) {
-        const values = kategori_ids.map(kid => [urunId, kid]);
-        db.query('INSERT INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES ?', [values]);
-      }
-      res.json({ id: urunId, urun_adi, fiyat: price, birim_id: bId, gorsel_yolu, kategori_ids, stok_durumu: stok, para_birimi_id: pbId, stok_kodu: stokKodu, barkod: barkodVal, koli_ici_adet: koliIciAdet, adet_gr: adetGr, stok_miktari: stokMiktari, aciklama: aciklamaVal });
-    });
-  };
+  try {
+    const pdb = db.promise();
+    const defFtId = await getDefaultFiyatTanimiId(pdb);
 
-  if (birim_adi) {
-    db.query('SELECT id FROM birimler WHERE birim_adi = ?', [birim_adi], (err, bres) => {
-      insertProduct(bres.length > 0 ? bres[0].id : 1);
-    });
-  } else {
-    insertProduct(birim_id || 1);
+    let resolvedBirimId = parseInt(birim_id, 10) || null;
+    if (birim_adi) {
+      const [bres] = await pdb.query('SELECT id FROM birim_tanimlari WHERE LOWER(birim_adi) = LOWER(?) LIMIT 1', [String(birim_adi).trim()]);
+      resolvedBirimId = bres.length > 0 ? bres[0].id : null;
+    }
+    if (!resolvedBirimId) {
+      const [firstUnit] = await pdb.query('SELECT id FROM birim_tanimlari ORDER BY id ASC LIMIT 1');
+      if (firstUnit.length > 0) resolvedBirimId = firstUnit[0].id;
+      else {
+        const [uIns] = await pdb.query("INSERT INTO birim_tanimlari (birim_adi) VALUES ('Adet')");
+        resolvedBirimId = uIns.insertId;
+      }
+    }
+
+    const resolvedKdvId = await resolveKdvOranId(pdb, kdv_orani, kdv_oran_id);
+    const kdvDahilVal = resolvedKdvId ? (kdv_dahil != null ? (Number(kdv_dahil) ? 1 : 0) : 1) : null;
+
+    const [ins] = await pdb.query(
+      'INSERT INTO urunler (urun_adi, gorsel_yolu, stok_durumu, marka_id, stok_kodu, stok_miktari, aciklama) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [urun_adi.trim(), gorsel_yolu || null, stok, markaId, stokKodu, stokMiktari, aciklamaVal]
+    );
+    const urunId = ins.insertId;
+
+    await pdb.query(
+      `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+       VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [defFtId, urunId, resolvedBirimId, carpanVal, price, pbId, resolvedKdvId || null, kdvDahilVal, iskTip, iskStr, barkodVal, adetGr]
+    );
+
+    if (Array.isArray(kategori_ids) && kategori_ids.length > 0) {
+      const values = kategori_ids.map((kid) => [urunId, kid]);
+      await pdb.query('INSERT IGNORE INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES ?', [values]);
+    }
+
+    const [createdRows] = await pdb.query(`
+      SELECT u.*,
+        (SELECT GROUP_CONCAT(kategori_id) FROM urun_kategori_iliskisi WHERE urun_id = u.id) as kategori_ids,
+        NULL as son_fiyat_degisimi,
+        m.ad as marka_ad, m.gorsel as marka_gorsel
+      FROM urunler u
+      LEFT JOIN markalar m ON u.marka_id = m.id
+      WHERE u.id = ? LIMIT 1`, [urunId]);
+    const [enriched] = await enrichProductRows(pdb, createdRows, defFtId);
+    res.json(enriched || { id: urunId, urun_adi: urun_adi.trim(), fiyat: price, birim_id: resolvedBirimId, carpan: carpanVal, gorsel_yolu, kategori_ids: kategori_ids || [], stok_durumu: stok, para_birimi_id: pbId, stok_kodu: stokKodu, barkod: barkodVal, adet_gr: adetGr, stok_miktari: stokMiktari, aciklama: aciklamaVal });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Bu stok kodu zaten kullanılıyor.' });
+    res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/urunler/:id', (req, res) => {
-  const { urun_adi, fiyat, birim_id, birim_adi, gorsel_yolu, stok_durumu, kategori_ids, para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama } = req.body;
-  if (!urun_adi || !urun_adi.trim()) return res.status(400).json({ error: 'Ürün adı zorunludur.' });
-  const price = parseFloat(fiyat);
-  if (isNaN(price) || price < 0) return res.status(400).json({ error: 'Fiyat geçerli ve sıfır veya pozitif bir sayı olmalıdır.' });
-  const pbId = para_birimi_id || 1;
-  const markaId = marka_id !== undefined ? (marka_id || null) : undefined;
-  const kdvOrani = kdv_orani !== undefined ? ((kdv_orani !== null && kdv_orani !== '') ? parseFloat(kdv_orani) : null) : undefined;
-  const kdvDahil = kdv_dahil !== undefined ? (kdv_dahil !== null ? (kdv_dahil ? 1 : 0) : null) : undefined;
-  const stokKodu = stok_kodu !== undefined ? ((stok_kodu && String(stok_kodu).trim()) ? String(stok_kodu).trim() : null) : undefined;
-  const barkodVal = barkod !== undefined ? ((barkod && String(barkod).trim()) ? String(barkod).trim() : null) : undefined;
-  const koliIciAdet = koli_ici_adet !== undefined ? parseOptNum(koli_ici_adet) : undefined;
-  const adetGr = adet_gr !== undefined ? parseOptNum(adet_gr) : undefined;
-  const stokMiktari = stok_miktari !== undefined ? parseOptNum(stok_miktari) : undefined;
-  const aciklamaVal = aciklama !== undefined ? ((aciklama && String(aciklama).trim()) ? String(aciklama).trim() : null) : undefined;
+app.put('/api/urunler/:id', async (req, res) => {
+  const urunId = parseInt(req.params.id, 10);
+  if (!urunId) return res.status(400).json({ error: 'Geçersiz ürün ID.' });
+  const {
+    urun_adi, fiyat, birim_id, birim_adi, carpan, primary_fiyat_id, gorsel_yolu, stok_durumu, kategori_ids,
+    para_birimi_id, marka_id, kdv_oran_id, kdv_orani, kdv_dahil, stok_kodu, barkod, adet_gr,
+    stok_miktari, aciklama, iskonto_orani, iskonto_tipi
+  } = req.body || {};
 
-  const updateProd = (bId) => {
-    db.query('SELECT fiyat, urun_adi, birim_id, gorsel_yolu, stok_durumu, para_birimi_id, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama FROM urunler WHERE id = ?', [req.params.id], (err, rows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      const current = rows[0];
-      const eskiFiyat = current ? parseFloat(current.fiyat) : null;
+  if (urun_adi !== undefined && !String(urun_adi || '').trim()) {
+    return res.status(400).json({ error: 'Ürün adı zorunludur.' });
+  }
+  if (fiyat !== undefined && fiyat !== null && fiyat !== '') {
+    const pv = parseFloat(String(fiyat).replace(',', '.'));
+    if (!Number.isFinite(pv) || pv < 0) return res.status(400).json({ error: 'Fiyat geçerli ve sıfır veya pozitif bir sayı olmalıdır.' });
+  }
 
-      const fiyatDegisti = eskiFiyat !== null && eskiFiyat !== price;
-      const numDiff = (a, b) => (a == null ? null : Number(a)) !== (b == null ? null : Number(b));
-      const bilgiDegisti = current && (
-        current.urun_adi !== urun_adi ||
-        current.birim_id !== bId ||
-        String(current.gorsel_yolu || '') !== String(gorsel_yolu || '') ||
-        Number(current.stok_durumu) !== Number(stok_durumu ? 1 : 0) ||
-        (current.para_birimi_id || 1) !== pbId ||
-        (barkodVal !== undefined && String(current.barkod || '') !== String(barkodVal || '')) ||
-        (koliIciAdet !== undefined && numDiff(current.koli_ici_adet, koliIciAdet)) ||
-        (adetGr !== undefined && numDiff(current.adet_gr, adetGr)) ||
-        (stokMiktari !== undefined && numDiff(current.stok_miktari, stokMiktari)) ||
-        (aciklamaVal !== undefined && String(current.aciklama || '') !== String(aciklamaVal || ''))
-      );
+  try {
+    const pdb = db.promise();
+    const [curRows] = await pdb.query('SELECT * FROM urunler WHERE id = ? LIMIT 1', [urunId]);
+    if (!curRows.length) return res.status(404).json({ error: 'Ürün bulunamadı.' });
+    const current = curRows[0];
 
-      let updateSql = 'UPDATE urunler SET urun_adi = ?, fiyat = ?, birim_id = ?, gorsel_yolu = ?, stok_durumu = ?, para_birimi_id = ?';
-      const updateParams = [urun_adi, price, bId, gorsel_yolu, stok_durumu, pbId];
+    const numDiff = (a, b) => (a == null ? null : Number(a)) !== (b == null ? null : Number(b));
+    const newName = urun_adi !== undefined ? String(urun_adi).trim() : current.urun_adi;
+    const newImg = gorsel_yolu !== undefined ? (gorsel_yolu || null) : current.gorsel_yolu;
+    const newStok = stok_durumu !== undefined ? (stok_durumu ? 1 : 0) : current.stok_durumu;
+    const newMarka = marka_id !== undefined ? (marka_id || null) : current.marka_id;
+    const newKod = stok_kodu !== undefined ? (String(stok_kodu || '').trim() || null) : current.stok_kodu;
+    const newMiktar = stok_miktari !== undefined ? parseOptNum(stok_miktari) : current.stok_miktari;
+    const newAciklama = aciklama !== undefined ? (String(aciklama || '').trim() || null) : current.aciklama;
 
-      if (markaId !== undefined) { updateSql += ', marka_id = ?'; updateParams.push(markaId); }
-      if (kdvOrani !== undefined) { updateSql += ', kdv_orani = ?'; updateParams.push(kdvOrani); }
-      if (kdvDahil !== undefined) { updateSql += ', kdv_dahil = ?'; updateParams.push(kdvDahil); }
-      if (stokKodu !== undefined) { updateSql += ', stok_kodu = ?'; updateParams.push(stokKodu); }
-      if (barkodVal !== undefined) { updateSql += ', barkod = ?'; updateParams.push(barkodVal); }
-      if (koliIciAdet !== undefined) { updateSql += ', koli_ici_adet = ?'; updateParams.push(koliIciAdet); }
-      if (adetGr !== undefined) { updateSql += ', adet_gr = ?'; updateParams.push(adetGr); }
-      if (stokMiktari !== undefined) { updateSql += ', stok_miktari = ?'; updateParams.push(stokMiktari); }
-      if (aciklamaVal !== undefined) { updateSql += ', aciklama = ?'; updateParams.push(aciklamaVal); }
-      const iskontoOrani = req.body.iskonto_orani !== undefined ? (req.body.iskonto_orani !== null && req.body.iskonto_orani !== '' ? String(req.body.iskonto_orani).trim() : null) : undefined;
-      const iskontoTipi = req.body.iskonto_tipi !== undefined ? (req.body.iskonto_tipi || null) : undefined;
-      if (iskontoOrani !== undefined) { updateSql += ', iskonto_orani = ?'; updateParams.push(iskontoOrani); }
-      if (iskontoTipi !== undefined) { updateSql += ', iskonto_tipi = ?'; updateParams.push(iskontoTipi); }
-      if (bilgiDegisti) updateSql += ', bilgi_guncelleme_tarihi = NOW()';
-      updateSql += ' WHERE id = ?';
-      updateParams.push(req.params.id);
+    const metaChanged =
+      current.urun_adi !== newName ||
+      String(current.gorsel_yolu || '') !== String(newImg || '') ||
+      Number(current.stok_durumu) !== Number(newStok) ||
+      numDiff(current.marka_id, newMarka) ||
+      String(current.stok_kodu || '') !== String(newKod || '') ||
+      numDiff(current.stok_miktari, newMiktar) ||
+      String(current.aciklama || '') !== String(newAciklama || '');
 
-      db.query(updateSql, updateParams, (err) => {
-        if (err) {
-          if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Bu stok kodu zaten kullanılıyor.' });
-          return res.status(500).json({ error: err.message });
+    await pdb.query(
+      `UPDATE urunler SET urun_adi = ?, gorsel_yolu = ?, stok_durumu = ?, marka_id = ?, stok_kodu = ?, stok_miktari = ?, aciklama = ?${metaChanged ? ', bilgi_guncelleme_tarihi = NOW()' : ''} WHERE id = ?`,
+      [newName, newImg, newStok, newMarka, newKod, newMiktar, newAciklama, urunId]
+    );
+
+    if (Array.isArray(kategori_ids)) {
+      const [catRows] = await pdb.query('SELECT kategori_id FROM urun_kategori_iliskisi WHERE urun_id = ? ORDER BY kategori_id', [urunId]);
+      const mevcutCatIds = catRows.map((r) => r.kategori_id).sort((a, b) => a - b);
+      const yeniCatIds = [...kategori_ids].map(Number).sort((a, b) => a - b);
+      if (!metaChanged && JSON.stringify(mevcutCatIds) !== JSON.stringify(yeniCatIds)) {
+        await pdb.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id = ?', [urunId]);
+      }
+      await pdb.query('DELETE FROM urun_kategori_iliskisi WHERE urun_id = ?', [urunId]);
+      if (kategori_ids.length > 0) {
+        const values = kategori_ids.map((kid) => [urunId, kid]);
+        await pdb.query('INSERT IGNORE INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES ?', [values]);
+      }
+    }
+
+    // Birincil Varsayılan fiyat satırı alanlarından biri geldiyse güncelle / oluştur
+    const hasPriceUpdate = [
+      fiyat, birim_id, birim_adi, carpan, para_birimi_id, kdv_oran_id, kdv_orani, kdv_dahil, barkod, adet_gr, iskonto_orani, iskonto_tipi
+    ].some((v) => v !== undefined);
+
+    if (hasPriceUpdate) {
+      const defFtId = await getDefaultFiyatTanimiId(pdb);
+      let targetRow = null;
+      if (primary_fiyat_id) {
+        const [tRows] = await pdb.query('SELECT * FROM fiyatlar WHERE id = ? AND urun_id = ? LIMIT 1', [parseInt(primary_fiyat_id, 10), urunId]);
+        targetRow = tRows[0] || null;
+      }
+      if (!targetRow) {
+        const [tRows] = await pdb.query(
+          'SELECT * FROM fiyatlar WHERE urun_id = ? AND fiyat_tanimi_id = ? ORDER BY carpan ASC, id ASC LIMIT 1',
+          [urunId, defFtId]
+        );
+        targetRow = tRows[0] || null;
+      }
+
+      let resolvedBirimId = targetRow ? targetRow.birim_id : null;
+      if (birim_adi) {
+        const [bres] = await pdb.query('SELECT id FROM birim_tanimlari WHERE LOWER(birim_adi) = LOWER(?) LIMIT 1', [String(birim_adi).trim()]);
+        if (bres.length > 0) resolvedBirimId = bres[0].id;
+      } else if (birim_id !== undefined && birim_id !== null && birim_id !== '') {
+        resolvedBirimId = parseInt(birim_id, 10) || resolvedBirimId;
+      }
+      if (!resolvedBirimId) {
+        const [firstUnit] = await pdb.query('SELECT id FROM birim_tanimlari ORDER BY id ASC LIMIT 1');
+        resolvedBirimId = firstUnit[0]?.id || 1;
+      }
+
+      const newCarpan = carpan !== undefined ? normCarpan(carpan) : (targetRow ? parseFloat(targetRow.carpan) : 1);
+      const newFiyat = fiyat !== undefined && fiyat !== null && fiyat !== ''
+        ? parseFloat(String(fiyat).replace(',', '.'))
+        : (targetRow ? parseFloat(targetRow.fiyat) : 0);
+      const newPbId = para_birimi_id !== undefined ? (parseInt(para_birimi_id, 10) || 1) : (targetRow?.para_birimi_id || 1);
+      const resolvedKdvId = (kdv_oran_id !== undefined || kdv_orani !== undefined)
+        ? await resolveKdvOranId(pdb, kdv_orani, kdv_oran_id)
+        : (targetRow ? targetRow.kdv_oran_id : null);
+      const finalKdvId = resolvedKdvId === undefined ? (targetRow ? targetRow.kdv_oran_id : null) : resolvedKdvId;
+      const newKdvDahil = finalKdvId
+        ? (kdv_dahil !== undefined ? (kdv_dahil != null ? (Number(kdv_dahil) ? 1 : 0) : 1) : (targetRow?.kdv_dahil != null ? targetRow.kdv_dahil : 1))
+        : null;
+      const newBarkod = barkod !== undefined ? (String(barkod || '').trim().slice(0, 100) || null) : (targetRow?.barkod || null);
+      const newAdetGr = adet_gr !== undefined ? parseOptNum(adet_gr) : (targetRow ? targetRow.adet_gr : null);
+      const newIskStr = iskonto_orani !== undefined ? normIskontoStr(iskonto_orani) : (targetRow?.iskonto_orani || null);
+      const newIskTip = newIskStr ? (iskonto_tipi !== undefined ? (iskonto_tipi || 'oran') : (targetRow?.iskonto_tipi || 'oran')) : null;
+
+      if (targetRow) {
+        await pdb.query(
+          `UPDATE fiyatlar SET birim_id=?, carpan=?, fiyat=?, para_birimi_id=?, kdv_oran_id=?, kdv_dahil=?, iskonto_tipi=?, iskonto_orani=?, barkod=?, adet_gr=?
+           WHERE id=?`,
+          [resolvedBirimId, newCarpan, newFiyat, newPbId, finalKdvId || null, newKdvDahil, newIskTip, newIskStr, newBarkod, newAdetGr, targetRow.id]
+        );
+        const oldTotal = parseFloat(targetRow.fiyat) * parseFloat(targetRow.carpan);
+        const newTotal = newFiyat * newCarpan;
+        if (parseFloat(targetRow.fiyat) !== newFiyat || Math.abs(oldTotal - newTotal) > 0.0001) {
+          await pdb.query(
+            'INSERT INTO fiyat_gecmisi (urun_id, fiyat_id, fiyat_tanimi_id, eski_fiyat, yeni_fiyat, degisim_tipi) VALUES (?, ?, ?, ?, ?, ?)',
+            [urunId, targetRow.id, defFtId, parseFloat(targetRow.fiyat), newFiyat, 'urun_fiyati']
+          );
         }
-        
-        if (fiyatDegisti) {
-          db.query('INSERT INTO fiyat_gecmisi (urun_id, eski_fiyat, yeni_fiyat) VALUES (?, ?, ?)',
-            [req.params.id, eskiFiyat, price]);
+        const priceInfoDiff =
+          targetRow.birim_id !== resolvedBirimId ||
+          numDiff(targetRow.carpan, newCarpan) ||
+          String(targetRow.barkod || '') !== String(newBarkod || '') ||
+          numDiff(targetRow.adet_gr, newAdetGr);
+        if (!metaChanged && priceInfoDiff) {
+          await pdb.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id = ?', [urunId]);
         }
-        
-        if (Array.isArray(kategori_ids)) {
-          db.query('SELECT kategori_id FROM urun_kategori_iliskisi WHERE urun_id = ? ORDER BY kategori_id', [req.params.id], (err2, catRows) => {
-            const mevcutCatIds = catRows ? catRows.map(r => r.kategori_id).sort((a, b) => a - b) : [];
-            const yeniCatIds = [...kategori_ids].map(Number).sort((a, b) => a - b);
-            if (!bilgiDegisti && JSON.stringify(mevcutCatIds) !== JSON.stringify(yeniCatIds)) {
-              db.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id = ?', [req.params.id]);
-            }
-            db.query('DELETE FROM urun_kategori_iliskisi WHERE urun_id = ?', [req.params.id], () => {
-              if (kategori_ids.length > 0) {
-                const values = kategori_ids.map(kid => [req.params.id, kid]);
-                db.query('INSERT INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES ?', [values]);
-              }
-            });
-            res.json({ success: true });
-          });
-        } else {
-          res.json({ success: true });
-        }
-      });
-    });
-  };
+      } else {
+        await pdb.query(
+          `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+           VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [defFtId, urunId, resolvedBirimId, newCarpan, newFiyat, newPbId, finalKdvId || null, newKdvDahil, newIskTip, newIskStr, newBarkod, newAdetGr]
+        );
+      }
+    }
 
-  if (birim_adi) {
-    db.query('SELECT id FROM birimler WHERE birim_adi = ?', [birim_adi], (err, bres) => {
-      updateProd(bres.length > 0 ? bres[0].id : 1);
-    });
-  } else {
-    updateProd(birim_id || 1);
+    res.json({ success: true });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Bu stok kodu zaten kullanılıyor.' });
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -1547,17 +1954,28 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
   const normUpper = (s) => String(s || '').trim().toLocaleUpperCase('tr-TR');
 
   try {
-    const [unitRows] = await pdb.query('SELECT id, birim_adi FROM birimler');
+    const defFtId = await getDefaultFiyatTanimiId(pdb);
+    const [unitRows] = await pdb.query('SELECT id, birim_adi FROM birim_tanimlari');
     const [brandRows] = await pdb.query('SELECT id, ad FROM markalar');
     const [catRows] = await pdb.query('SELECT id, kategori_adi, ust_kategori_id FROM kategoriler');
     const [kdvRows] = await pdb.query('SELECT id, oran FROM kdv_oranlari');
-    const [prodRows] = await pdb.query('SELECT id, urun_adi, stok_kodu, fiyat FROM urunler');
+    const [prodRows] = await pdb.query('SELECT id, urun_adi, stok_kodu FROM urunler');
+    const [defaultPriceRows] = await pdb.query(
+      'SELECT id, urun_id, birim_id, carpan, fiyat FROM fiyatlar WHERE fiyat_tanimi_id = ? ORDER BY carpan ASC, id ASC',
+      [defFtId]
+    );
 
     const unitMap = new Map(unitRows.map(u => [norm(u.birim_adi), u.id]));
     const defaultUnitId = unitRows[0]?.id || 1;
     const brandMap = new Map(brandRows.map(m => [norm(m.ad), m.id]));
     const catMap = new Map(catRows.map(c => [`${c.ust_kategori_id || 0}|${norm(c.kategori_adi)}`, c.id]));
-    const kdvSet = new Set(kdvRows.map(k => parseFloat(k.oran)));
+    const kdvMap = new Map(kdvRows.map(k => [parseFloat(k.oran), k.id]));
+
+    const priceByProd = new Map();
+    for (const pr of defaultPriceRows) {
+      if (!priceByProd.has(pr.urun_id)) priceByProd.set(pr.urun_id, []);
+      priceByProd.get(pr.urun_id).push(pr);
+    }
 
     const existingByCode = new Map();
     const existingByName = new Map();
@@ -1579,12 +1997,12 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       const key = norm(clean);
       if (unitMap.has(key)) return unitMap.get(key);
       try {
-        const [r] = await pdb.query('INSERT INTO birimler (birim_adi) VALUES (?)', [clean]);
+        const [r] = await pdb.query('INSERT INTO birim_tanimlari (birim_adi) VALUES (?)', [clean]);
         unitMap.set(key, r.insertId);
         createdUnits++;
         return r.insertId;
       } catch {
-        const [rows] = await pdb.query('SELECT id FROM birimler WHERE LOWER(birim_adi) = LOWER(?) LIMIT 1', [clean]);
+        const [rows] = await pdb.query('SELECT id FROM birim_tanimlari WHERE LOWER(birim_adi) = LOWER(?) LIMIT 1', [clean]);
         const id = rows[0]?.id || defaultUnitId;
         unitMap.set(key, id);
         return id;
@@ -1613,12 +2031,13 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       return r.insertId;
     };
 
-    const ensureKdv = async (oranVal) => {
-      if (oranVal === null || oranVal === undefined || isNaN(oranVal)) return;
-      if (kdvSet.has(oranVal)) return;
-      await pdb.query('INSERT INTO kdv_oranlari (oran, dahil) VALUES (?, NULL)', [oranVal]);
-      kdvSet.add(oranVal);
+    const ensureKdvId = async (oranVal) => {
+      if (oranVal === null || oranVal === undefined || isNaN(oranVal)) return null;
+      if (kdvMap.has(oranVal)) return kdvMap.get(oranVal);
+      const [r] = await pdb.query('INSERT INTO kdv_oranlari (oran, dahil) VALUES (?, NULL)', [oranVal]);
+      kdvMap.set(oranVal, r.insertId);
       createdKdv++;
+      return r.insertId;
     };
 
     const clip = (v, n) => {
@@ -1647,20 +2066,33 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       const aciklamaVal = clip(item.aciklama, 500);
       const rawKoli = parseOptNum(item.koli_ici_adet);
       const koliIciAdet = (rawKoli !== null && Number.isFinite(rawKoli) && rawKoli > 0 && rawKoli <= 99999999.99) ? rawKoli : null;
+      const rawCarpan = parseOptNum(item.carpan);
       const rawAdetGr = parseOptNum(item.adet_gr);
       const adetGr = (rawAdetGr !== null && Number.isFinite(rawAdetGr) && rawAdetGr > 0 && rawAdetGr <= 99999999.99) ? rawAdetGr : null;
       const rawKdv = parseOptNum(item.kdv_orani);
       const kdvOrani = (rawKdv !== null && Number.isFinite(rawKdv) && rawKdv >= 0 && rawKdv <= 100) ? rawKdv : null;
-      const kdvDahil = kdvOrani !== null
+      const kdvOranId = kdvOrani !== null ? await ensureKdvId(kdvOrani) : null;
+      const kdvDahil = kdvOranId !== null
         ? (item.kdv_dahil !== undefined && item.kdv_dahil !== null ? (item.kdv_dahil ? 1 : 0) : 1)
         : null;
       const iskontoOrani = clip(item.iskonto_orani, 100);
       const iskontoTipi = iskontoOrani ? (item.iskonto_tipi || 'oran') : null;
       const pbId = parseInt(item.para_birimi_id) || 1;
 
-      const birimId = await ensureUnit(clip(item.birim_adi, 50));
+      let targetBirimName = clip(item.birim_adi, 50);
+      const targetBirimNorm = norm(targetBirimName);
+      let carpanVal = 1;
+      if (rawCarpan !== null && Number.isFinite(rawCarpan) && rawCarpan > 0) {
+        carpanVal = rawCarpan;
+      } else if (options.useKoliAsCarpan !== false && (targetBirimNorm === 'adet' || targetBirimNorm === 'koli') && koliIciAdet && koliIciAdet > 1) {
+        targetBirimName = 'Koli';
+        carpanVal = koliIciAdet;
+      } else if (targetBirimNorm === 'koli' && koliIciAdet && koliIciAdet > 1) {
+        carpanVal = koliIciAdet;
+      }
+
+      const birimId = await ensureUnit(targetBirimName);
       const markaId = await ensureBrand(clip(item.marka_adi, 100));
-      if (kdvOrani !== null) await ensureKdv(kdvOrani);
 
       let anaCatId = null;
       let leafCatId = null;
@@ -1686,16 +2118,36 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
 
       if (existing) {
         await pdb.query(
-          `UPDATE urunler SET urun_adi=?, fiyat=?, birim_id=?, stok_durumu=?, para_birimi_id=?,
-           marka_id=COALESCE(?, marka_id), kdv_orani=?, kdv_dahil=?, stok_kodu=COALESCE(?, stok_kodu),
-           barkod=?, koli_ici_adet=?, adet_gr=?, stok_miktari=?, aciklama=?,
-           iskonto_orani=?, iskonto_tipi=?, bilgi_guncelleme_tarihi=NOW() WHERE id=?`,
-          [urunAdi, fiyat, birimId, stokDurumu, pbId, markaId, kdvOrani, kdvDahil, stokKodu,
-           barkodVal, koliIciAdet, adetGr, stokMiktari, aciklamaVal, iskontoOrani, iskontoTipi, existing.id]
+          `UPDATE urunler SET urun_adi=?, stok_durumu=?, marka_id=COALESCE(?, marka_id),
+           stok_kodu=COALESCE(?, stok_kodu), stok_miktari=?, aciklama=?, bilgi_guncelleme_tarihi=NOW()
+           WHERE id=?`,
+          [urunAdi, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal, existing.id]
         );
-        if (parseFloat(existing.fiyat) !== fiyat) {
-          await pdb.query('INSERT INTO fiyat_gecmisi (urun_id, eski_fiyat, yeni_fiyat) VALUES (?, ?, ?)', [existing.id, existing.fiyat, fiyat]);
-          existing.fiyat = fiyat;
+        const rowsForProd = priceByProd.get(existing.id) || [];
+        const matchRow = rowsForProd.find((r) => Number(r.birim_id) === Number(birimId)) || rowsForProd[0] || null;
+        if (matchRow) {
+          const oldFiyat = parseFloat(matchRow.fiyat);
+          await pdb.query(
+            `UPDATE fiyatlar SET birim_id=?, carpan=?, fiyat=?, para_birimi_id=?, kdv_oran_id=?, kdv_dahil=?,
+             iskonto_tipi=?, iskonto_orani=?, barkod=?, adet_gr=? WHERE id=?`,
+            [birimId, carpanVal, fiyat, pbId, kdvOranId, kdvDahil, iskontoTipi, iskontoOrani, barkodVal, adetGr, matchRow.id]
+          );
+          if (oldFiyat !== fiyat) {
+            await pdb.query(
+              'INSERT INTO fiyat_gecmisi (urun_id, fiyat_id, fiyat_tanimi_id, eski_fiyat, yeni_fiyat, degisim_tipi) VALUES (?, ?, ?, ?, ?, ?)',
+              [existing.id, matchRow.id, defFtId, oldFiyat, fiyat, 'urun_fiyati']
+            );
+            matchRow.fiyat = fiyat;
+          }
+          matchRow.birim_id = birimId;
+          matchRow.carpan = carpanVal;
+        } else {
+          const [fIns] = await pdb.query(
+            `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+             VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [defFtId, existing.id, birimId, carpanVal, fiyat, pbId, kdvOranId, kdvDahil, iskontoTipi, iskontoOrani, barkodVal, adetGr]
+          );
+          priceByProd.set(existing.id, [{ id: fIns.insertId, urun_id: existing.id, birim_id: birimId, carpan: carpanVal, fiyat }]);
         }
         if (stokKodu && !existing.stok_kodu) {
           existing.stok_kodu = stokKodu;
@@ -1707,13 +2159,19 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
         updated++;
       } else {
         const [ins] = await pdb.query(
-          `INSERT INTO urunler (urun_adi, fiyat, birim_id, gorsel_yolu, stok_durumu, para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi)
-           VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [urunAdi, fiyat, birimId, stokDurumu, pbId, markaId, kdvOrani, kdvDahil, stokKodu, barkodVal, koliIciAdet, adetGr, stokMiktari, aciklamaVal, iskontoOrani, iskontoTipi]
+          `INSERT INTO urunler (urun_adi, gorsel_yolu, stok_durumu, marka_id, stok_kodu, stok_miktari, aciklama)
+           VALUES (?, NULL, ?, ?, ?, ?, ?)`,
+          [urunAdi, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal]
         );
-        const newProd = { id: ins.insertId, urun_adi: urunAdi, stok_kodu: stokKodu, fiyat };
+        const [fIns] = await pdb.query(
+          `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
+           VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [defFtId, ins.insertId, birimId, carpanVal, fiyat, pbId, kdvOranId, kdvDahil, iskontoTipi, iskontoOrani, barkodVal, adetGr]
+        );
+        const newProd = { id: ins.insertId, urun_adi: urunAdi, stok_kodu: stokKodu };
         if (codeKey) existingByCode.set(codeKey, newProd);
         existingByName.set(nameKey, newProd);
+        priceByProd.set(ins.insertId, [{ id: fIns.insertId, urun_id: ins.insertId, birim_id: birimId, carpan: carpanVal, fiyat }]);
         if (leafCatId) {
           await pdb.query('INSERT IGNORE INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES (?, ?)', [ins.insertId, leafCatId]);
         }
@@ -1728,8 +2186,8 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
   }
 });
 
-// Startup migrations: iskonto_orani + iskonto_tipi
-['urunler', 'kategoriler', 'markalar'].forEach(tbl => {
+// Startup migrations: iskonto_orani + iskonto_tipi (urunler artık fiyatlar tablosunda tutuyor)
+['kategoriler', 'markalar'].forEach(tbl => {
   db.query(`ALTER TABLE ${tbl} ADD COLUMN iskonto_orani DECIMAL(10,2) NULL DEFAULT NULL`, (e1) => {
     if (e1 && e1.code !== 'ER_DUP_FIELDNAME') console.warn(`Migration uyarisi (${tbl}.iskonto_orani):`, e1.message);
   });
@@ -1738,7 +2196,7 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
   });
 });
 
-['urunler', 'kategoriler', 'markalar'].forEach(tbl => {
+['kategoriler', 'markalar'].forEach(tbl => {
   db.query(`ALTER TABLE ${tbl} MODIFY COLUMN iskonto_orani VARCHAR(100) DEFAULT NULL`, (e) => {
     if (e && e.code !== 'ER_BAD_FIELD_ERROR') {}
   });
@@ -2179,30 +2637,21 @@ app.post('/api/reset-password', (req, res) => {
 
 // ==================== VERİ YEDEKLEMe & GERİ YÜKLEME ====================
 
-app.get('/api/backup', (req, res) => {
-  const queries = {
-    para_birimleri: 'SELECT id, ad, kisa_ad, sembol, kur_tipi, kur, kur_turu FROM para_birimleri WHERE id != 1',
-    urunler: 'SELECT id, urun_adi, fiyat, birim_id, gorsel_yolu, stok_durumu, bilgi_guncelleme_tarihi, para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi FROM urunler',
-    kategoriler: 'SELECT * FROM kategoriler',
-    birimler: 'SELECT * FROM birimler',
-    musteriler: 'SELECT id, ad_soyad, vkn_tc, telefon, eposta, sifre, iskonto_orani, adres FROM musteriler',
-    personeller: 'SELECT id, ad_soyad, kullanici_adi, sifre FROM personeller',
-    personel_yetkileri: 'SELECT personel_id, sayfa_adi FROM personel_yetkileri',
-    urun_kategori_iliskisi: 'SELECT urun_id, kategori_id FROM urun_kategori_iliskisi',
-  };
+app.get('/api/backup', async (req, res) => {
+  const pdb = db.promise();
+  const keys = ['para_birimleri', 'kategoriler', 'birim_tanimlari', 'markalar', 'kdv_oranlari', 'fiyat_tanimlari', 'urunler', 'fiyatlar', 'fiyat_gecmisi', 'musteriler', 'personeller', 'personel_yetkileri', 'urun_kategori_iliskisi'];
   const result = {};
-  const keys = Object.keys(queries);
-  let done = 0;
-  keys.forEach(key => {
-    db.query(queries[key], (err, rows) => {
-      if (err) { result[key] = []; } else { result[key] = rows; }
-      done++;
-      if (done === keys.length) {
-        res.setHeader('Content-Disposition', `attachment; filename="bostan_yedek_\${new Date().toISOString().slice(0,10)}.json"`);
-        res.json({ version: 2, createdAt: new Date().toISOString(), data: result });
-      }
-    });
-  });
+  for (const key of keys) {
+    try {
+      const def = await getBackupTableDef(key);
+      const [rows] = await pdb.query(def.sql);
+      result[key] = rows;
+    } catch {
+      result[key] = [];
+    }
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="bostan_yedek_${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json({ version: 3, createdAt: new Date().toISOString(), data: result });
 });
 
 const escapeSqlValue = (v) => {
@@ -2230,8 +2679,8 @@ const SQL_BACKUP_TABLES = {
     sql: 'SELECT id, kategori_adi, ust_kategori_id, sira, iskonto_orani, iskonto_tipi FROM kategoriler',
     fields: ['id', 'kategori_adi', 'ust_kategori_id', 'sira', 'iskonto_orani', 'iskonto_tipi']
   },
-  birimler: {
-    sql: 'SELECT id, birim_adi FROM birimler',
+  birim_tanimlari: {
+    sql: 'SELECT id, birim_adi FROM birim_tanimlari',
     fields: ['id', 'birim_adi']
   },
   markalar: {
@@ -2243,17 +2692,15 @@ const SQL_BACKUP_TABLES = {
     fields: ['id', 'oran', 'dahil']
   },
   fiyat_tanimlari: {
-    sql: 'SELECT id, ad, baslangic_tarihi, bitis_tarihi FROM fiyat_tanimlari',
-    fields: ['id', 'ad', 'baslangic_tarihi', 'bitis_tarihi']
+    sql: null,
+    fields: null
   },
   urunler: {
-    sql: `SELECT id, urun_adi, fiyat, birim_id, gorsel_yolu, stok_durumu, bilgi_guncelleme_tarihi,
-      para_birimi_id, marka_id, kdv_orani, kdv_dahil, stok_kodu, barkod, koli_ici_adet, adet_gr, stok_miktari, aciklama, iskonto_orani, iskonto_tipi FROM urunler`,
-    fields: ['id', 'urun_adi', 'fiyat', 'birim_id', 'gorsel_yolu', 'stok_durumu', 'bilgi_guncelleme_tarihi',
-      'para_birimi_id', 'marka_id', 'kdv_orani', 'kdv_dahil', 'stok_kodu', 'barkod', 'koli_ici_adet', 'adet_gr', 'stok_miktari', 'aciklama', 'iskonto_orani', 'iskonto_tipi']
+    sql: null,
+    fields: null
   },
   fiyatlar: {
-    // sql/fields: getFiyatlarBackupDef() ile şemaya göre çözülür (fiyat_tanimi_id eski DB'de olmayabilir)
+    // sql/fields: getBackupTableDef() ile şemaya göre dinamik çözülür
     sql: null,
     fields: null
   },
@@ -2286,7 +2733,7 @@ const SQL_BACKUP_TABLES = {
 const SQL_BACKUP_TABLE_LABELS = {
   para_birimleri: 'Para Birimleri',
   kategoriler: 'Kategoriler',
-  birimler: 'Birimler',
+  birim_tanimlari: 'Birim Tanımları',
   markalar: 'Markalar',
   kdv_oranlari: 'KDV Oranları',
   fiyat_tanimlari: 'Fiyat Tanımları',
@@ -2300,30 +2747,33 @@ const SQL_BACKUP_TABLE_LABELS = {
   site_settings: 'Site Ayarları',
 };
 
-const FIYATLAR_BACKUP_WANT = [
-  'id', 'fiyat_tanimi_id', 'fiyat_adi', 'urun_id', 'birim_id', 'carpan', 'fiyat', 'para_birimi_id',
-  'kdv_oran_id', 'kdv_dahil', 'iskonto_tipi', 'iskonto_orani', 'barkod'
-];
+const DYNAMIC_BACKUP_WANT = {
+  fiyat_tanimlari: ['id', 'ad', 'varsayilan', 'baslangic_tarihi', 'bitis_tarihi'],
+  urunler: ['id', 'urun_adi', 'gorsel_yolu', 'stok_durumu', 'bilgi_guncelleme_tarihi', 'marka_id', 'stok_kodu', 'stok_miktari', 'aciklama'],
+  fiyatlar: [
+    'id', 'fiyat_tanimi_id', 'fiyat_adi', 'urun_id', 'birim_id', 'carpan', 'fiyat', 'para_birimi_id',
+    'kdv_oran_id', 'kdv_dahil', 'iskonto_tipi', 'iskonto_orani', 'barkod', 'adet_gr'
+  ],
+};
 
-let fiyatlarBackupDefCache = null;
+const backupDefCache = new Map();
 
-const getFiyatlarBackupDef = async () => {
-  if (fiyatlarBackupDefCache) return fiyatlarBackupDefCache;
-  const [cols] = await db.promise().query(
-    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fiyatlar'`
-  );
-  const colSet = new Set(cols.map(c => c.COLUMN_NAME));
-  const fields = FIYATLAR_BACKUP_WANT.filter(f => colSet.has(f));
-  if (!fields.length) throw new Error('fiyatlar tablosunda yedeklenecek kolon bulunamadı');
-  fiyatlarBackupDefCache = {
-    sql: `SELECT ${fields.join(', ')} FROM fiyatlar`,
-    fields
+const getDynamicBackupDef = async (tableName) => {
+  if (backupDefCache.has(tableName)) return backupDefCache.get(tableName);
+  const colSet = await getTableColumnSet(db.promise(), tableName);
+  const wanted = DYNAMIC_BACKUP_WANT[tableName] || [];
+  const fields = wanted.filter((f) => colSet.has(f));
+  if (!fields.length) throw new Error(`${tableName} tablosunda yedeklenecek kolon bulunamadı`);
+  const def = {
+    sql: `SELECT ${fields.map((f) => `\`${f}\``).join(', ')} FROM \`${tableName}\``,
+    fields,
   };
-  return fiyatlarBackupDefCache;
+  backupDefCache.set(tableName, def);
+  return def;
 };
 
 const getBackupTableDef = async (key) => {
-  if (key === 'fiyatlar') return getFiyatlarBackupDef();
+  if (DYNAMIC_BACKUP_WANT[key]) return getDynamicBackupDef(key);
   return SQL_BACKUP_TABLES[key];
 };
 
@@ -2335,7 +2785,7 @@ const SQL_BACKUP_CLEAR = [
   'TRUNCATE TABLE `urunler`',
   'TRUNCATE TABLE `markalar`',
   'TRUNCATE TABLE `kategoriler`',
-  'TRUNCATE TABLE `birimler`',
+  'TRUNCATE TABLE `birim_tanimlari`',
   'TRUNCATE TABLE `fiyat_tanimlari`',
   'TRUNCATE TABLE `kdv_oranlari`',
   'TRUNCATE TABLE `site_settings`',
@@ -2345,7 +2795,7 @@ const SQL_BACKUP_CLEAR = [
 ];
 
 const SQL_BACKUP_INSERT_ORDER = [
-  'para_birimleri', 'kategoriler', 'birimler', 'markalar', 'kdv_oranlari', 'fiyat_tanimlari',
+  'para_birimleri', 'kategoriler', 'birim_tanimlari', 'markalar', 'kdv_oranlari', 'fiyat_tanimlari',
   'urunler', 'fiyatlar', 'fiyat_gecmisi', 'musteriler', 'personeller',
   'personel_yetkileri', 'urun_kategori_iliskisi', 'site_settings'
 ];
@@ -2533,7 +2983,7 @@ app.get('/api/backup-sql', async (req, res) => {
         const def = await getBackupTableDef(key);
         const [rows] = await db.promise().query(def.sql);
         results[key] = rows;
-        if (key === 'fiyatlar') fieldOverrides.fiyatlar = def.fields;
+        if (DYNAMIC_BACKUP_WANT[key]) fieldOverrides[key] = def.fields;
       } catch (err) {
         console.error(`[SQL Backup] ${key} okunamadı:`, err.message);
         results[key] = [];
@@ -2596,122 +3046,94 @@ app.post('/api/restore-sql', (req, res) => {
   runNext();
 });
 
-app.post('/api/restore', (req, res) => {
+app.post('/api/restore', async (req, res) => {
   const backup = req.body;
   if (!backup || !backup.data) {
     return res.status(400).json({ error: 'Geçersiz yedek dosyası.' });
   }
-  const { urunler, kategoriler, birimler, musteriler, personeller, personel_yetkileri } = backup.data;
+  const {
+    urunler = [], kategoriler = [], musteriler = [], personeller = [],
+    personel_yetkileri = [], markalar = [], kdv_oranlari = [], fiyat_tanimlari = [], fiyatlar = []
+  } = backup.data;
+  const birim_tanimlari = backup.data.birim_tanimlari || backup.data.birimler || [];
   const para_birimleri = backup.data.para_birimleri || [];
   const urun_kategori_iliskisi = backup.data.urun_kategori_iliskisi || backup.data.urun_kategoriler || [];
-
-  const safePersoneller = (personeller || []).filter(p => p.kullanici_adi !== 'admin');
+  const safePersoneller = (personeller || []).filter((p) => p.kullanici_adi !== 'admin');
 
   const toMysqlDate = (v) => {
     if (!v) return null;
     if (typeof v === 'string' && v.includes('T')) {
-      return v.replace('T', ' ').replace(/\\.\\d+Z$/, '').replace('Z', '');
+      return v.replace('T', ' ').replace(/\.\d+Z$/, '').replace('Z', '');
     }
     return v;
   };
 
-  const insertRows = (table, rows, fields, cb) => {
-    if (!rows || rows.length === 0) return cb(null);
-    const placeholders = rows.map(() => `(\${fields.map(() => '?').join(',')})`).join(',');
-    const values = rows.flatMap(r => fields.map(f => {
+  const pdb = db.promise();
+  const insertRows = async (table, rows, fields) => {
+    if (!rows || rows.length === 0) return;
+    const placeholders = rows.map(() => `(${fields.map(() => '?').join(',')})`).join(',');
+    const values = rows.flatMap((r) => fields.map((f) => {
       const v = r[f] !== undefined ? r[f] : null;
       if (f === 'sifre' && (v === null || v === undefined)) return '';
       return toMysqlDate(v);
     }));
-    db.query(`INSERT INTO \${table} (\${fields.join(',')}) VALUES \${placeholders}`, values, cb);
+    await pdb.query(`INSERT INTO \`${table}\` (${fields.map((f) => `\`${f}\``).join(',')}) VALUES ${placeholders}`, values);
   };
 
-  db.query('SELECT id, gorsel_yolu FROM urunler', (imgErr, imgRows) => {
+  try {
+    const [imgRows] = await pdb.query('SELECT id, gorsel_yolu FROM urunler');
     const existingImages = {};
-    if (!imgErr && imgRows) {
-      imgRows.forEach(r => { if (r.gorsel_yolu) existingImages[r.id] = r.gorsel_yolu; });
-    }
-    const urunlerMerged = (urunler || []).map(u => (
-      (!u.gorsel_yolu && existingImages[u.id]) ? { ...u, gorsel_yolu: existingImages[u.id] } : u
-    ));
+    imgRows.forEach((r) => { if (r.gorsel_yolu) existingImages[r.id] = r.gorsel_yolu; });
+    const urunlerMerged = urunler.map((u) => ((!u.gorsel_yolu && existingImages[u.id]) ? { ...u, gorsel_yolu: existingImages[u.id] } : u));
 
-    db.query('SET FOREIGN_KEY_CHECKS=0', (err) => {
-      if (err) return res.status(500).json({ error: err.message });
+    await pdb.query('SET FOREIGN_KEY_CHECKS=0');
+    try {
       const deletes = [
         'DELETE FROM urun_kategori_iliskisi',
         'DELETE FROM fiyat_gecmisi',
+        'DELETE FROM fiyatlar',
         'DELETE FROM personel_yetkileri',
         'DELETE FROM urunler',
+        'DELETE FROM markalar',
         'DELETE FROM kategoriler',
-        'DELETE FROM birimler',
+        'DELETE FROM birim_tanimlari',
+        'DELETE FROM kdv_oranlari',
+        'DELETE FROM fiyat_tanimlari',
         'DELETE FROM musteriler',
         'DELETE FROM para_birimleri WHERE id != 1',
-        'DELETE FROM personeller WHERE kullanici_adi != "admin"',
+        "DELETE FROM personeller WHERE kullanici_adi != 'admin'",
       ];
-      let di = 0;
-      const runDeletes = () => {
-        if (di >= deletes.length) return runInserts();
-        db.query(deletes[di++], (e) => { if (e) console.warn('Delete uyarı:', e.message); runDeletes(); });
-      };
-      const runInserts = () => {
-        insertRows('para_birimleri', para_birimleri, ['id','ad','kisa_ad','sembol','kur_tipi','kur','kur_turu'], err => {
-          if (err) return finish(err);
-          insertRows('kategoriler', kategoriler, ['id','kategori_adi','ust_kategori_id'], err => {
-            if (err) return finish(err);
-            insertRows('birimler', birimler, ['id','birim_adi'], err => {
-              if (err) return finish(err);
-              insertRows('urunler', urunlerMerged, ['id','urun_adi','fiyat','birim_id','gorsel_yolu','stok_durumu','bilgi_guncelleme_tarihi','para_birimi_id'], err => {
-                if (err) return finish(err);
-                insertRows('musteriler', musteriler, ['id','ad_soyad','vkn_tc','telefon','eposta','sifre','iskonto_orani','adres'], err => {
-                  if (err) return finish(err);
-                  insertRows('personeller', safePersoneller, ['id','ad_soyad','kullanici_adi','sifre'], err => {
-                    if (err) return finish(err);
-                    insertRows('personel_yetkileri', personel_yetkileri || [], ['personel_id','sayfa_adi'], err => {
-                      if (err) return finish(err);
-                      insertRows('urun_kategori_iliskisi', urun_kategori_iliskisi || [], ['urun_id','kategori_id'], err => {
-                        finish(err);
-                      });
-                    });
-                  });
-                });
-              });
-            });
-          });
-        });
-      };
-      const finish = (err) => {
-        db.query('SET FOREIGN_KEY_CHECKS=1', () => {
-          if (err) return res.status(500).json({ error: err.message });
-          res.json({ success: true, message: 'Veriler başarıyla geri yüklendi.' });
-        });
-      };
-      runDeletes();
-    });
-  });
+      for (const sql of deletes) {
+        try { await pdb.query(sql); } catch (e) { console.warn('Delete uyarı:', e.message); }
+      }
+
+      await insertRows('para_birimleri', para_birimleri, ['id', 'ad', 'kisa_ad', 'sembol', 'kur_tipi', 'kur', 'kur_turu']);
+      await insertRows('kategoriler', kategoriler, ['id', 'kategori_adi', 'ust_kategori_id']);
+      await insertRows('birim_tanimlari', birim_tanimlari, ['id', 'birim_adi']);
+      await insertRows('markalar', markalar, ['id', 'ad', 'gorsel', 'sira', 'iskonto_orani', 'iskonto_tipi']);
+      await insertRows('kdv_oranlari', kdv_oranlari, ['id', 'oran', 'dahil']);
+      await insertRows('fiyat_tanimlari', fiyat_tanimlari, ['id', 'ad', 'varsayilan', 'baslangic_tarihi', 'bitis_tarihi']);
+      await insertRows('urunler', urunlerMerged, ['id', 'urun_adi', 'gorsel_yolu', 'stok_durumu', 'bilgi_guncelleme_tarihi', 'marka_id', 'stok_kodu', 'stok_miktari', 'aciklama']);
+      if (fiyatlar.length > 0) {
+        await insertRows('fiyatlar', fiyatlar, ['id', 'fiyat_tanimi_id', 'fiyat_adi', 'urun_id', 'birim_id', 'carpan', 'fiyat', 'para_birimi_id', 'kdv_oran_id', 'kdv_dahil', 'iskonto_tipi', 'iskonto_orani', 'barkod', 'adet_gr']);
+      }
+      await insertRows('musteriler', musteriler, ['id', 'ad_soyad', 'vkn_tc', 'telefon', 'eposta', 'sifre', 'iskonto_orani', 'adres']);
+      await insertRows('personeller', safePersoneller, ['id', 'ad_soyad', 'kullanici_adi', 'sifre']);
+      await insertRows('personel_yetkileri', personel_yetkileri, ['personel_id', 'sayfa_adi']);
+      await insertRows('urun_kategori_iliskisi', urun_kategori_iliskisi, ['urun_id', 'kategori_id']);
+      await getDefaultFiyatTanimiId(pdb);
+      res.json({ success: true, message: 'Veriler başarıyla geri yüklendi.' });
+    } finally {
+      await pdb.query('SET FOREIGN_KEY_CHECKS=1');
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ==================== PARA BİRİMİ ====================
 
-db.query(`CREATE TABLE IF NOT EXISTS para_birimleri (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  ad VARCHAR(100) NOT NULL,
-  kisa_ad VARCHAR(20) NOT NULL,
-  sembol VARCHAR(10) NOT NULL,
-  kur_tipi ENUM('manuel','api') NOT NULL DEFAULT 'manuel',
-  kur DECIMAL(15,6) NOT NULL DEFAULT 1.000000,
-  son_guncelleme TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-)`, (err) => {
-  if (err) { console.warn('para_birimleri tablo olusturma hatasi:', err.message); return; }
-  db.query(`INSERT IGNORE INTO para_birimleri (id, ad, kisa_ad, sembol, kur_tipi, kur) VALUES (1, 'Türk Lirası', 'TRY', '₺', 'manuel', 1.000000)`, (e) => {
-    if (!e) console.log('✅ Migration: para_birimleri tablosu ve varsayılan TRY hazır');
-    db.query(`ALTER TABLE urunler ADD COLUMN para_birimi_id INT NULL DEFAULT 1`, (e2) => {
-      if (e2 && e2.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (urunler.para_birimi_id):', e2.message);
-    });
-    db.query(`ALTER TABLE para_birimleri ADD COLUMN kur_turu ENUM('doviz_alis','doviz_satis','efektif_alis','efektif_satis') NOT NULL DEFAULT 'doviz_satis'`, (e3) => {
-      if (e3 && e3.code !== 'ER_DUP_FIELDNAME') console.warn('Migration uyarisi (para_birimleri.kur_turu):', e3.message);
-    });
-  });
-});
+// para_birimleri tablosu runPricingSchemaMigration() içinde sıralı oluşturulur.
 
 const https = require('https');
 const http = require('http');
@@ -2808,7 +3230,7 @@ app.delete('/api/para-birimleri/:id', (req, res) => {
     if (err || !rows.length) return res.status(404).json({ error: 'Para birimi bulunamadı.' });
     const kur = parseFloat(rows[0].kur) || 1;
     db.query(
-      'UPDATE urunler SET fiyat = ROUND(fiyat * ?, 2), para_birimi_id = 1 WHERE para_birimi_id = ?',
+      'UPDATE fiyatlar SET fiyat = ROUND(fiyat * ?, 2), para_birimi_id = 1 WHERE para_birimi_id = ?',
       [kur, req.params.id],
       (err2) => {
         if (err2) return res.status(500).json({ error: err2.message });

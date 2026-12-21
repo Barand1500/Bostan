@@ -367,6 +367,7 @@ function findHeaderCols(hdrRow) {
     aciklama: findIdx(h => h === 'açıklama' || h.includes('ürün açıklaması')),
     barkod: findIdx(h => h.includes('barkod')),
     koliIci: findIdx(h => h.includes('koli içi') || h.includes('koli ici')),
+    carpan: findIdx(h => h === 'çarpan' || h === 'carpan' || h.includes('çarpan')),
     adetGr: findIdx(h => h.includes('adet gr') || h.includes('adet / gr') || h.includes('gramaj')),
     kdv: findIdx(h => h === 'kdv' || h.startsWith('kdv ')),
     kdvDahil: findIdx(h => h === 'kdv dahil'),
@@ -502,6 +503,7 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
       const aciklamaClip = cols.aciklama >= 0 ? clipStr(r[cols.aciklama], 500) : { value: null, clipped: false };
       const aciklama = aciklamaClip.value;
       const koliIciAdet = cols.koliIci >= 0 ? cleanPosDec(r[cols.koliIci]) : null;
+      const carpanVal = cols.carpan >= 0 ? cleanPosDec(r[cols.carpan]) : null;
       const adetGr = cols.adetGr >= 0 ? cleanPosDec(r[cols.adetGr]) : null;
 
       let kdvOrani = null;
@@ -572,6 +574,7 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
         ana_kategori: safeBrandName,
         alt_kategori: safeSubcat,
         koli_ici_adet: koliIciAdet,
+        carpan: carpanVal,
         adet_gr: adetGr,
         kdv_orani: kdvOrani,
         kdv_dahil: kdvDahil,
@@ -726,6 +729,7 @@ function parseSingleSheet(wb) {
     }
 
     const koliIciAdet = cols.koliIci >= 0 ? cleanPosDec(r[cols.koliIci]) : null;
+    const carpanVal = cols.carpan >= 0 ? cleanPosDec(r[cols.carpan]) : null;
     const adetGr = cols.adetGr >= 0 ? cleanPosDec(r[cols.adetGr]) : null;
 
     let kdvOrani = null;
@@ -779,6 +783,7 @@ function parseSingleSheet(wb) {
       ana_kategori: anaKat,
       alt_kategori: altKat,
       koli_ici_adet: koliIciAdet,
+      carpan: carpanVal,
       adet_gr: adetGr,
       kdv_orani: kdvOrani,
       kdv_dahil: kdvDahil,

@@ -23,6 +23,7 @@ export function PageHelp() {
       <Tip icon="check" title="Stok durumu">Satırın sağındaki anahtara tıklayarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapabilirsiniz. Stokta olmayan ürünler müşteri ekranında gizlenir veya soluk görünür.</Tip>
       <Tip icon="sliders" title="Kategori, birim, marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden bu tanımları ekleyin, değiştirin ya da silin.</Tip>
       <Tip icon="upload" title="Excel&apos;den yükleme">Hazır bir fiyat listeniz varsa <strong>Excel&apos;den yükle</strong> ile topluca aktarın. Aynı stok kodlu ürünler güncellenir, yeniler eklenir.</Tip>
+      <Tip icon="layers" title="Çarpan ve çoklu birim">Her satırda <strong>Birim fiyatı</strong> girilir; <strong>Çarpan</strong> (ör. Koli için 20) girildiğinde sistem müşteriye <strong>birim × çarpan</strong> tutarını gösterir. Satırın sağındaki katman simgesiyle bir ürüne birden fazla birim (Adet + Koli) ekleyebilirsiniz; tek satır varsa müşteride seçici çıkmaz.</Tip>
       <Tip icon="layers" title="Fiyat listeleri">Üstteki sekmelerle <strong>Varsayılan</strong> fiyatlar ile ek fiyat listeleri arasında geçiş yapın; <strong>+</strong> ile yeni liste oluşturun.</Tip>
       <Tip icon="search" title="Klavye kısayolları"><strong>/</strong> tuşu aramaya, <strong>N</strong> tuşu yeni ürün satırına odaklanır; <strong>F1</strong> bu rehberi açar. Ok tuşlarıyla hücreler ve açılır listeler arasında gezinebilirsiniz.</Tip>
     </div>

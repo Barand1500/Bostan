@@ -40,7 +40,7 @@ export default function Customers() {
   const mobile = useMedia('(max-width: 860px)');
 
   useEffect(() => {
-    fetch('/api/fiyat-tanimlari').then(r => r.ok ? r.json() : []).then(d => setFiyatTanimlari(Array.isArray(d) ? d : [])).catch(() => {});
+    fetch('/api/fiyat-tanimlari').then(r => r.ok ? r.json() : []).then(d => setFiyatTanimlari(Array.isArray(d) ? d.filter(ft => Number(ft.varsayilan) !== 1) : [])).catch(() => {});
   }, []);
 
   const priceNameOf = useCallback((c) => fiyatTanimlari.find(ft => ft.id === c.fiyatTanimlariId)?.ad || null, [fiyatTanimlari]);

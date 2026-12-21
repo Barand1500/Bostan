@@ -39,44 +39,60 @@ export const resolveIskontoOrder = (iskontoSirasi) => {
 };
 
 /**
- * Bir ürünün müşteriye gösterilecek fiyatı.
- * ozelFiyat: müşterinin fiyat listesindeki (seçili birim) satır ya da null.
+ * Ürünün fiyat listesini seçer: özel liste (ör. BAYİ) varsa onu, yoksa Varsayılan satırlarını döner.
  */
-export function computePricing({ p, ozelFiyat, discount, categories, markalar, order }) {
-  // Para birimi her zaman ürünün para birimi
-  const sembol = p.pbSembol;
-  const kisaAd = p.pbKisaAd;
-  const kur = p.pbKur;
+export function resolveActivePriceList(p, ozelFiyatlar, hasFiyatTanimi) {
+  const custom = hasFiyatTanimi && Array.isArray(ozelFiyatlar?.[p.id]) && ozelFiyatlar[p.id].length > 0
+    ? ozelFiyatlar[p.id]
+    : null;
+  if (custom) return { list: custom, isCustomList: true };
+  const def = Array.isArray(p?.fiyatlar) && p.fiyatlar.length > 0 ? p.fiyatlar : null;
+  return { list: def, isCustomList: false };
+}
+
+function findMatchingDefaultRow(defaultList, target) {
+  if (!Array.isArray(defaultList) || defaultList.length === 0 || !target) return null;
+  const tCarpan = parseFloat(target.carpan) > 0 ? parseFloat(target.carpan) : 1;
+  const exact = defaultList.find((r) => Number(r.birim_id) === Number(target.birim_id) && Math.abs((parseFloat(r.carpan) || 1) - tCarpan) < 0.0001);
+  if (exact) return exact;
+  const sameUnit = defaultList.find((r) => Number(r.birim_id) === Number(target.birim_id));
+  return sameUnit || defaultList[0];
+}
+
+/**
+ * Bir ürünün müşteriye gösterilecek fiyatı (birim × çarpan esaslı).
+ * ozelFiyat: seçili birim/fiyat satırı (Varsayılan veya özel liste) ya da null.
+ * isCustomList: satır özel fiyat listesinden mi (BAYİ vb.) geliyor?
+ */
+export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList = null, discount = 0, categories, markalar, order }) {
+  const row = ozelFiyat || null;
+  const sembol = row?.sembol || p.pbSembol || '₺';
+  const kisaAd = row?.kisa_ad || p.pbKisaAd || 'TRY';
+  const kur = parseFloat(row?.kur || p.pbKur) || 1;
   const isTRY = !kisaAd || kisaAd === 'TRY';
+  const pbId = row?.para_birimi_id || p.para_birimi_id || 1;
 
-  // Özel fiyat farklı para birimindeyse ürünün para birimine çevrilir
-  const effectivePrice = ozelFiyat
-    ? (() => {
-        const tutar = ozelFiyat.fiyat * ozelFiyat.carpan;
-        const ozelKur = parseFloat(ozelFiyat.kur) || 1;
-        const urunKur = p.pbKur || 1;
-        if (ozelFiyat.para_birimi_id === p.para_birimi_id) return Math.max(0, tutar);
-        const tl = ozelFiyat.para_birimi_id === 1 ? tutar : tutar * ozelKur;
-        return Math.max(0, p.para_birimi_id === 1 ? tl : tl / urunKur);
-      })()
-    : p.price;
+  const carpan = Math.max(0.0001, parseFloat(row ? row.carpan : p.carpan) || 1);
+  const unitPrice = Math.max(0, parseFloat(row ? row.fiyat : p.price) || 0);
+  const effectivePrice = Math.max(0, unitPrice * carpan);
 
-  const unit = ozelFiyat ? (ozelFiyat.birim_adi || p.unit) : p.unit;
-  const kdvOrani = ozelFiyat ? (ozelFiyat.kdv_oran != null ? ozelFiyat.kdv_oran : p.kdvOrani) : p.kdvOrani;
-  const kdvDahil = ozelFiyat ? (ozelFiyat.kdv_dahil != null ? !!ozelFiyat.kdv_dahil : p.kdvDahil) : p.kdvDahil;
+  const unit = (row ? row.birim_adi : p.unit) || p.unit || 'Adet';
+  const kdvOrani = row ? (row.kdv_oran != null ? row.kdv_oran : null) : (p.kdvOrani ?? null);
+  const kdvDahil = row ? (row.kdv_dahil != null ? !!row.kdv_dahil : (kdvOrani != null)) : !!p.kdvDahil;
 
-  // Fiyat listesi iskontosu (ürüne özel)
-  const fiyatIskontoOrani = ozelFiyat && ozelFiyat.iskonto_orani ? parseFloat(ozelFiyat.iskonto_orani) : 0;
-  const fiyatIskontoTipi = ozelFiyat ? (ozelFiyat.iskonto_tipi || 'oran') : 'oran';
+  // Satır iskontosu (bileşik "20+10" destekli)
+  const rowIskExpr = row ? row.iskonto_orani : p.iskontoOrani;
+  const rowIskTipi = row ? (row.iskonto_tipi || 'oran') : (p.iskontoTipi || 'oran');
+  const rowIskEff = calcIskontoEfektif(rowIskExpr, rowIskTipi);
 
-  // Kademeli iskonto (özel fiyat yoksa): ürün → kategori → marka → müşteri (sıra ayarlanabilir)
+  // Kademeli iskonto (Varsayılan listede): ürün → kategori → marka → müşteri (sıra ayarlanabilir)
   let cascade = 0;
   let cascadeTipi = 'oran';
-  if (!ozelFiyat) {
+  if (!isCustomList) {
     for (const level of order || DEFAULT_ORDER) {
-      if (level === 'urun' && calcIskontoEfektif(p.iskontoOrani, p.iskontoTipi || 'oran') > 0) {
-        cascade = calcIskontoEfektif(p.iskontoOrani, p.iskontoTipi || 'oran');
-        cascadeTipi = p.iskontoTipi || 'oran';
+      if (level === 'urun' && rowIskEff > 0) {
+        cascade = rowIskEff;
+        cascadeTipi = rowIskTipi;
         break;
       } else if (level === 'kategori') {
         const catId = p.categoryIds?.[0];
@@ -101,60 +117,54 @@ export function computePricing({ p, ozelFiyat, discount, categories, markalar, o
     }
   }
 
-  const effDiscount = ozelFiyat ? fiyatIskontoOrani : cascade;
-  const effTipi = ozelFiyat ? fiyatIskontoTipi : cascadeTipi;
+  const effDiscount = isCustomList ? rowIskEff : cascade;
+  const effTipi = isCustomList ? rowIskTipi : cascadeTipi;
   const finalPrice = effTipi === 'tutar'
     ? Math.max(0, effectivePrice - effDiscount)
     : Math.max(0, effectivePrice * (1 - effDiscount / 100));
 
-  // Özel fiyatta rozet her zaman orijinal ürün fiyatına göre %
-  const totalPct = (ozelFiyat && p.price > 0 && finalPrice < p.price) ? Math.round((p.price - finalPrice) / p.price * 100) : 0;
-  const badge = ozelFiyat ? totalPct : effDiscount;
-  const isOzel = !!ozelFiyat;
-  const crossed = isOzel ? p.price : effectivePrice; // üstü çizili fiyat
+  // Karşılaştırma (üstü çizili) fiyatı
+  let refPrice = effectivePrice;
+  if (isCustomList) {
+    const defRow = findMatchingDefaultRow(defaultList || p.fiyatlar, row);
+    if (defRow) {
+      const defTotal = (parseFloat(defRow.fiyat) || 0) * (parseFloat(defRow.carpan) > 0 ? parseFloat(defRow.carpan) : 1);
+      const defPbId = defRow.para_birimi_id || 1;
+      const defKur = parseFloat(defRow.kur) || 1;
+      if (defPbId === pbId) refPrice = defTotal;
+      else {
+        const tl = defPbId === 1 ? defTotal : defTotal * defKur;
+        refPrice = pbId === 1 ? tl : tl / kur;
+      }
+    } else {
+      refPrice = (parseFloat(p.price) || 0) * (parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1);
+    }
+  }
+
+  const totalPct = (isCustomList && refPrice > 0 && finalPrice < refPrice)
+    ? Math.round((refPrice - finalPrice) / refPrice * 100)
+    : 0;
+  const badge = isCustomList ? totalPct : effDiscount;
+  const crossed = isCustomList ? refPrice : effectivePrice;
   const badgeLabel = badge > 0
-    ? ((isOzel || effTipi !== 'tutar') ? `%${badge}` : `${badge} ${sembol || '₺'}`)
+    ? ((isCustomList || effTipi !== 'tutar') ? `%${badge}` : `${badge} ${sembol}`)
     : '';
 
   return {
-    sembol: sembol || '₺', kisaAd, kur: kur || 1, isTRY, unit, kdvOrani, kdvDahil,
-    finalPrice, crossed, showCrossed: (isOzel || effDiscount > 0) && crossed > finalPrice + 0.0049,
-    isOzel, hasDeal: isOzel || effDiscount > 0, badge, badgeLabel,
+    sembol, kisaAd, kur, isTRY, unit, kdvOrani, kdvDahil,
+    carpan, unitPrice, finalUnitPrice: carpan > 0 ? finalPrice / carpan : finalPrice,
+    finalPrice, crossed, showCrossed: (isCustomList || effDiscount > 0) && crossed > finalPrice + 0.0049,
+    isOzel: isCustomList, hasDeal: isCustomList || effDiscount > 0, badge, badgeLabel,
   };
 }
 
-/** Sıralama için TL karşılığı (eski applySorting içindeki tlPrice ile aynı) */
-export function sortPriceTL({ p, ozelList, discount, categories, markalar, hasFiyatTanimi }) {
-  const ozelFiyat = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList[0] : null;
-  const basePrice = ozelFiyat ? Math.max(0, ozelFiyat.fiyat * ozelFiyat.carpan) : p.price;
-  let effDiscount;
-  let effTipi;
-  if (ozelFiyat) {
-    effDiscount = ozelFiyat.iskonto_orani ? parseFloat(ozelFiyat.iskonto_orani) : 0;
-    effTipi = ozelFiyat.iskonto_tipi || 'oran';
-  } else if (p.iskontoOrani != null && p.iskontoOrani > 0) {
-    effDiscount = p.iskontoOrani;
-    effTipi = p.iskontoTipi || 'oran';
-  } else {
-    const catId = p.categoryIds?.[0];
-    const cat = catId ? categories.find(c => c.id === catId) : null;
-    if (cat?.iskontoOrani > 0) {
-      effDiscount = cat.iskontoOrani;
-      effTipi = cat.iskontoTipi || 'oran';
-    } else {
-      const marka = markalar.find(m => m.id === p.markaId);
-      if (marka?.iskontoOrani > 0) {
-        effDiscount = marka.iskontoOrani;
-        effTipi = marka.iskontoTipi || 'oran';
-      } else {
-        effDiscount = hasFiyatTanimi ? 0 : discount;
-        effTipi = 'oran';
-      }
-    }
-  }
-  const discounted = effTipi === 'tutar' ? Math.max(0, basePrice - effDiscount) : Math.max(0, basePrice * (1 - effDiscount / 100));
-  const kur = ozelFiyat ? (parseFloat(ozelFiyat.kur) || 1) : (p.pbKur || 1);
-  return discounted * kur;
+/** Sıralama için TL karşılığı (gösterilen fiyatla birebir aynı) */
+export function sortPriceTL({ p, ozelList, isCustomList = false, defaultList = null, discount = 0, categories, markalar, order, hasFiyatTanimi }) {
+  const activeList = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : (Array.isArray(p?.fiyatlar) && p.fiyatlar.length > 0 ? p.fiyatlar : null);
+  const ozelFiyat = activeList ? activeList[0] : null;
+  const customFlag = isCustomList || (!!hasFiyatTanimi && Array.isArray(ozelList) && ozelList.length > 0 && ozelList !== p?.fiyatlar);
+  const pr = computePricing({ p, ozelFiyat, isCustomList: customFlag, defaultList: defaultList || p?.fiyatlar, discount, categories, markalar, order });
+  return pr.finalPrice * (pr.kur || 1);
 }
 
 /* ---------- Biçimlendirme ---------- */

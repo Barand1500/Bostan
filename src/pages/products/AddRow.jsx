@@ -4,14 +4,14 @@ import CategoryPicker from './CategoryPicker';
 import Switch from './Switch';
 import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { COLS, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { COLS, fmtMoney, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 // Tab sırası: ad → fiyat → ... → stok miktarı → (isteğe bağlı kodlar) → ekle düğmesi
 const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
 
 const blank = (units) => ({
   name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1,
-  marka_id: null, kdv: '', kdv_dahil: 1, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '', stok_miktari: '', aciklama: '',
+  marka_id: null, kdv: '', kdv_dahil: 1, stok_kodu: '', barkod: '', carpan: '1', adet_gr: '', stok_miktari: '', aciklama: '',
   iskonto_tipi: 'oran', iskonto_orani: '',
 });
 
@@ -73,7 +73,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         kdv_dahil: d.kdv === '' ? null : (d.kdv_dahil ? 1 : 0),
         stok_kodu: d.stok_kodu.trim() || null,
         barkod: d.barkod.trim() || null,
-        koli_ici_adet: numOrNull(d.koli_ici_adet),
+        carpan: numOrNull(d.carpan) > 0 ? numOrNull(d.carpan) : 1,
         adet_gr: numOrNull(d.adet_gr),
         stok_miktari: numOrNull(d.stok_miktari),
         aciklama: d.aciklama.trim() || null,
@@ -161,7 +161,16 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
 
       <td>
         <div className="pr-add-price">
-          <input data-add="price" className={`pr-in${bad.price ? ' is-bad' : ''}`} inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Fiyat" />
+          <input data-add="price" className={`pr-in${bad.price ? ' is-bad' : ''}`} inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="Birim 0,00" aria-label="Birim fiyatı" />
+          {(() => {
+            const pr = parseFloat(d.price);
+            const cp = parseFloat(d.carpan);
+            const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
+            if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
+              return <div className="pr-price-sub"><span className="is-net">×{cp} = {fmtMoney(pr * cp, pb?.sembol)}</span></div>;
+            }
+            return null;
+          })()}
           {paraBirimleri.length > 1 && (
             <SelectDropdown
               data-t="cur"
@@ -205,8 +214,8 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       </td>
 
       <td className="pr-td-pack">
-        <input data-t="koli" className="pr-in is-mini" type="number" min="0" step="1" value={d.koli_ici_adet} onChange={(e) => set('koli_ici_adet', e.target.value)} placeholder="Koli içi" aria-label="Koli içi adet" />
-        <input data-t="gr" className="pr-in is-mini" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="Adet gr" aria-label="Adet gramajı" />
+        <input data-t="koli" className="pr-in is-mini" type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="Çarpan (1)" aria-label="Çarpan" />
+        <input data-t="gr" className="pr-in is-mini" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="Gramaj (gr)" aria-label="Gramaj" />
       </td>
 
       <td>

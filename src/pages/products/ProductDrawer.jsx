@@ -4,14 +4,15 @@ import Layer from './Layer';
 import Switch from './Switch';
 import CategoryPicker from './CategoryPicker';
 import { SelectDropdown } from './cells';
+import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
-import { fmtDateTime, isDahil, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { fmtDateTime, fmtMoney, isDahil, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 function initialDraft(p, units, kdvOranlari) {
   if (!p) {
     return {
-      name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true,
-      para_birimi_id: 1, marka_id: null, kdv: '', kdv_dahil: 1, stok_kodu: '', barkod: '', koli_ici_adet: '', adet_gr: '',
+      name: '', price: '', birim_id: units[0]?.id ?? null, carpan: '1', categoryIds: [], image: '', imageFile: null, inStock: true,
+      para_birimi_id: 1, marka_id: null, kdv: '', kdv_dahil: 1, stok_kodu: '', barkod: '', adet_gr: '',
       stok_miktari: '', aciklama: '', iskonto_tipi: 'oran', iskonto_orani: '',
     };
   }
@@ -21,6 +22,7 @@ function initialDraft(p, units, kdvOranlari) {
     name: p.name || '',
     price: String(p.price ?? ''),
     birim_id: p.birimId ?? units.find((u) => u.name === p.unit)?.id ?? units[0]?.id ?? null,
+    carpan: String(parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1),
     categoryIds: [...(p.categoryIds || [])],
     image: p.image || '',
     imageFile: null,
@@ -31,7 +33,6 @@ function initialDraft(p, units, kdvOranlari) {
     kdv_dahil: hasKdv ? (isDahil(p.kdvDahil) ? 1 : 0) : 1,
     stok_kodu: p.stokKodu || '',
     barkod: p.barkod || '',
-    koli_ici_adet: p.koliIciAdet ?? '',
     adet_gr: p.adetGr ?? '',
     stok_miktari: p.stokMiktari ?? '',
     aciklama: p.aciklama || '',
@@ -40,12 +41,12 @@ function initialDraft(p, units, kdvOranlari) {
   };
 }
 
-export default function ProductDrawer({ product, paraBirimleri, catIndex, onClose, onDelete, onSaved }) {
+export default function ProductDrawer({ product, defaultListId, paraBirimleri, catIndex, onClose, onDelete, onPriceRowsChanged, onAskDelete, notify, onSaved }) {
   const { units, markalar, kdvOranlari, addProduct, addMarka, updateProduct, refetchProducts } = useData();
   const isNew = !product;
   const [d, setD] = useState(() => initialDraft(product, units, kdvOranlari));
   const [imgChanged, setImgChanged] = useState(false);
-  const [more, setMore] = useState(() => !isNew && !!(product.stokKodu || product.barkod || product.koliIciAdet != null || product.adetGr != null || product.kdvOrani != null || product.iskontoOrani != null));
+  const [more, setMore] = useState(() => !isNew && !!(product.stokKodu || product.barkod || (product.carpan && product.carpan !== 1) || product.adetGr != null || product.kdvOrani != null || product.iskontoOrani != null));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
@@ -103,7 +104,7 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
         kdv_dahil: d.kdv === '' ? null : (d.kdv_dahil ? 1 : 0),
         stok_kodu: d.stok_kodu.trim() || null,
         barkod: d.barkod.trim() || null,
-        koli_ici_adet: numOrNull(d.koli_ici_adet),
+        carpan: numOrNull(d.carpan) > 0 ? numOrNull(d.carpan) : 1,
         adet_gr: numOrNull(d.adet_gr),
         stok_miktari: numOrNull(d.stok_miktari),
         aciklama: d.aciklama.trim() || null,
@@ -170,8 +171,17 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
               </label>
               <div className="pr-price-row">
                 <label className="pr-field">
-                  <span>Fiyat</span>
+                  <span>Birim Fiyatı</span>
                   <input inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" />
+                  {(() => {
+                    const pr = parseFloat(d.price);
+                    const cp = parseFloat(d.carpan);
+                    const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
+                    if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
+                      return <small className="pr-field-hint">Çarpanlı (×{cp}): <b>{fmtMoney(pr * cp, pb?.sembol)}</b></small>;
+                    }
+                    return null;
+                  })()}
                 </label>
                 {paraBirimleri.length > 1 && (
                   <div className="pr-field is-short">
@@ -250,8 +260,8 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
                 <label className="pr-field"><span>Barkod</span><input value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="869…" /></label>
               </div>
               <div className="pr-grid-2">
-                <label className="pr-field"><span>Koli içi adet</span><input type="number" min="0" step="1" value={d.koli_ici_adet} onChange={(e) => set('koli_ici_adet', e.target.value)} placeholder="12" /></label>
-                <label className="pr-field"><span>Adet gramajı (gr)</span><input type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="250" /></label>
+                <label className="pr-field"><span>Çarpan</span><input type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="1" /></label>
+                <label className="pr-field"><span>Gramaj (gr)</span><input type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="250" /></label>
               </div>
               <div className="pr-grid-2">
                 <div className="pr-field">
@@ -284,6 +294,20 @@ export default function ProductDrawer({ product, paraBirimleri, catIndex, onClos
                 </div>
               </div>
             </div>
+          )}
+
+          {!isNew && (
+            <PriceRowEditor
+              urunId={product.id}
+              listId={defaultListId || 'varsayilan'}
+              rows={product.fiyatlar || []}
+              paraBirimleri={paraBirimleri}
+              onChanged={onPriceRowsChanged || refetchProducts}
+              onAskDelete={onAskDelete}
+              notify={notify}
+              protectLastRow
+              title="Varsayılan birim / fiyat satırları"
+            />
           )}
 
           {!isNew && (

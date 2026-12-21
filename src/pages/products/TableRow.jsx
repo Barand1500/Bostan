@@ -6,6 +6,7 @@ import { useData } from '../../context/DataContext';
 import { TextCell, PopCell, OptionList } from './cells';
 import CatCreateRow from './CatCreateRow';
 import { useCatCreate } from './hooks';
+import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
 import { COLS, calcPriceBreakdown, fmtDateTime, fmtMoney, isDahil, iskontoLabel, leafCategories, lower, sanitizeIskonto } from './helpers';
 
@@ -62,12 +63,16 @@ function IskPanel({ product, onSave, close }) {
   );
 }
 
-function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, notify }) {
+function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
+  const [expanded, setExpanded] = useState(false);
   const cats = leafCategories(p.categoryIds || [], catIndex.byId);
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const hasImg = !!p.image && !/^\s*$/.test(p.image);
-  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
+  const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
+  const totalPrice = (parseFloat(p.price) || 0) * carpan;
+  const extraUnitsCount = Math.max(0, (p.fiyatlar?.length || 1) - 1);
+  const pb = calcPriceBreakdown(totalPrice, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
@@ -76,7 +81,8 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
   const kdvCurrent = hasKdv ? String(parseFloat(p.kdvOrani)) : '';
 
   return (
-    <tr className={`pr-tr${p.inStock ? '' : ' is-out'}${flash ? ' is-flash' : ''}`}>
+    <>
+    <tr className={`pr-tr${p.inStock ? '' : ' is-out'}${flash ? ' is-flash' : ''}${expanded ? ' is-expanded' : ''}`}>
       <td className="pr-td-img">
         <div className="pr-imgcell">
           <Thumb src={p.image} settings={settings} onClick={() => onZoom(p.image)} />
@@ -98,9 +104,20 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
       </td>
 
       <td>
-        <TextCell r={r} c={COLS.price} value={p.price} kind="decimal" clearable={false} className="pr-c-price" title="Fiyat" display={<><b>{Number(p.price).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>} onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }} />
-        {(pb.hasDiscount || pb.altPrice != null) && (
+        <TextCell
+          r={r}
+          c={COLS.price}
+          value={p.price}
+          kind="decimal"
+          clearable={false}
+          className="pr-c-price"
+          title="Birim fiyatı düzenle"
+          display={<><b>{Number(totalPrice).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>}
+          onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }}
+        />
+        {(carpan !== 1 || pb.hasDiscount || pb.altPrice != null) && (
           <div className="pr-price-sub">
+            {carpan !== 1 && <span title="Birim fiyat × Çarpan">Birim {fmtMoney(p.price, p.pbSembol)} × {carpan}</span>}
             {pb.hasDiscount && <span className="is-net" title="İskontolu net fiyat">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
             {pb.altPrice != null && <span title={pb.altLabel === 'Hariç' ? 'KDV hariç fiyat' : 'KDV dahil fiyat'}>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
           </div>
@@ -135,11 +152,16 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
             <OptionList options={units.map((u) => ({ value: u.id, label: u.name }))} value={p.birimId} onPick={(v) => { up({ birim_id: v }); close(); }} />
           )}
         </PopCell>
+        {extraUnitsCount > 0 && (
+          <button type="button" className="pr-unitmore" onClick={() => setExpanded((e) => !e)} title="Diğer birim ve fiyatları göster">
+            +{extraUnitsCount} birim
+          </button>
+        )}
       </td>
 
       <td className="pr-td-pack">
-        <TextCell r={r} c={COLS.koli} value={p.koliIciAdet} kind="qty" className="pr-c-pack" title="Koli içi adet" display={`Koli ${p.koliIciAdet}`} empty="Koli —" onCommit={(v) => up({ koli_ici_adet: v === '' ? null : parseFloat(v) })} />
-        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Adet gramajı" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
+        <TextCell r={r} c={COLS.koli} value={carpan} kind="qty" className="pr-c-pack" title="Çarpan" display={`× ${carpan}`} empty="× 1" onCommit={(v) => { const n = parseFloat(v); up({ carpan: Number.isFinite(n) && n > 0 ? n : 1 }); }} />
+        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
       </td>
 
       <td>
@@ -183,7 +205,8 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
       </td>
 
       <td className="pr-td-act">
-        <div className="pr-rowact">
+        <div className={`pr-rowact${expanded ? ' is-open' : ''}`}>
+          <button type="button" className={`pr-icobtn${expanded ? ' is-active' : ''}`} title="Birim ve fiyat satırları (Adet / Koli)" aria-label="Birim ve fiyat satırları" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}><I.layers size={17} /></button>
           <PopCell r={r} c={99} title="Bilgi" width={270} asButton display={<I.info size={17} />} className="pr-infobtn">
             {() => (
               <dl className="pr-dates is-pop">
@@ -197,6 +220,24 @@ function TableRow({ p, r, flash, catIndex, kdvOranlari, units, markalar, setting
         </div>
       </td>
     </tr>
+    {expanded && (
+      <tr className="pr-exprow">
+        <td colSpan={11}>
+          <PriceRowEditor
+            urunId={p.id}
+            listId={defaultListId}
+            rows={p.fiyatlar || []}
+            paraBirimleri={paraBirimleri}
+            onChanged={onPriceRowsChanged}
+            onAskDelete={onAskDelete}
+            notify={notify}
+            protectLastRow
+            title="Varsayılan birim ve fiyat satırları (tek satırda seçici çıkmaz, 2+ satırda müşteride seçici açılır)"
+          />
+        </td>
+      </tr>
+    )}
+    </>
   );
 }
 

@@ -80,7 +80,10 @@ export default function FiyatSection() {
     setAddBusy(false);
   };
 
-  const duzenleBaslat = (ft, focus) => setEdit({ focus, draft: { id: ft.id, ad: ft.ad, bas: gun(ft.baslangic_tarihi), bit: gun(ft.bitis_tarihi) } });
+  const duzenleBaslat = (ft, focus) => {
+    if (Number(ft.varsayilan) === 1 && focus === 'ad') return;
+    setEdit({ focus, draft: { id: ft.id, ad: ft.ad, varsayilan: Number(ft.varsayilan) === 1, bas: gun(ft.baslangic_tarihi), bit: gun(ft.bitis_tarihi) } });
+  };
   const duzenleKaydet = async () => {
     const e = hatalar(edit.draft);
     if (Object.keys(e).length) { notify({ ok: false, text: Object.values(e)[0] }); return; }
@@ -145,14 +148,15 @@ export default function FiyatSection() {
               );
             }
             const d = durumu(ft);
+            const isDef = Number(ft.varsayilan) === 1;
             return (
               <div key={ft.id} className="st-tbl-row">
-                <span className="st-c is-click st-c-name" data-l="Tanım adı" onClick={() => duzenleBaslat(ft, 'ad')}><i className="st-pb-sym"><I.tag size={16} /></i><b>{ft.ad}</b></span>
+                <span className={`st-c st-c-name${isDef ? '' : ' is-click'}`} data-l="Tanım adı" onClick={() => !isDef && duzenleBaslat(ft, 'ad')}><i className="st-pb-sym"><I.tag size={16} /></i><b>{ft.ad}</b></span>
                 <span className="st-c is-click" data-l="Başlangıç" onClick={() => duzenleBaslat(ft, 'bas')}>{formatTarih(ft.baslangic_tarihi) || <em className="st-dim">—</em>}</span>
                 <span className="st-c is-click" data-l="Bitiş" onClick={() => duzenleBaslat(ft, 'bit')}>{formatTarih(ft.bitis_tarihi) || <em className="st-dim">—</em>}</span>
-                <span className="st-c" data-l="Durum"><span className={`st-badge is-${d.tone}`}>{d.text}</span></span>
-                <span className="st-c" data-l="Müşteri"><b className="st-num">{ft.kullanan_sayi ?? 0}</b></span>
-                <span className="st-c st-c-act"><button type="button" className="st-iconbtn is-sm is-bad" onClick={() => setDelAsk(ft)} title="Sil" aria-label={`${ft.ad} sil`}><I.trash size={17} /></button></span>
+                <span className="st-c" data-l="Durum"><span className={`st-badge is-${isDef ? 'ok' : d.tone}`}>{isDef ? 'Varsayılan' : d.text}</span></span>
+                <span className="st-c" data-l="Müşteri"><b className="st-num">{isDef ? 'Tümü' : (ft.kullanan_sayi ?? 0)}</b></span>
+                <span className="st-c st-c-act">{!isDef && <button type="button" className="st-iconbtn is-sm is-bad" onClick={() => setDelAsk(ft)} title="Sil" aria-label={`${ft.ad} sil`}><I.trash size={17} /></button>}</span>
               </div>
             );
           })}

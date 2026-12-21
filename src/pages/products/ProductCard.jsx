@@ -9,7 +9,10 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
   const meta = [p.stokKodu, p.markaAd].filter(Boolean);
-  const pb = calcPriceBreakdown(p.price, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
+  const carpan = parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1;
+  const totalPrice = (parseFloat(p.price) || 0) * carpan;
+  const extraUnits = Math.max(0, (p.fiyatlar?.length || 1) - 1);
+  const pb = calcPriceBreakdown(totalPrice, p.iskontoOrani, p.iskontoTipi, p.kdvOrani, p.kdvDahil);
 
   return (
     <div className={`pr-card-row${p.inStock ? '' : ' is-out'}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
@@ -17,9 +20,10 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
       <div className="pr-m-main">
         <button type="button" className="pr-m-name" onClick={() => onOpen(p)}>{p.name}</button>
         {meta.length > 0 && <div className="pr-meta">{meta.map((m, i) => <span key={i}>{m}</span>)}</div>}
-        <div className="pr-m-price"><b>{fmtMoney(p.price, p.pbSembol)}</b><span>/ {p.unit || '—'}</span></div>
-        {(pb.hasDiscount || pb.altPrice != null) && (
+        <div className="pr-m-price"><b>{fmtMoney(totalPrice, p.pbSembol)}</b><span>/ {p.unit || '—'}</span></div>
+        {(carpan !== 1 || pb.hasDiscount || pb.altPrice != null) && (
           <div className="pr-m-subprice">
+            {carpan !== 1 && <span>Birim {fmtMoney(p.price, p.pbSembol)} × {carpan}</span>}
             {pb.hasDiscount && <span className="is-net">Net {fmtMoney(pb.net, p.pbSembol)}</span>}
             {pb.altPrice != null && <span>{pb.altLabel} {fmtMoney(pb.altPrice, p.pbSembol)}</span>}
           </div>
@@ -29,10 +33,11 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
         <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />
         {p.stokMiktari != null && <span className={`pr-qty${p.stokMiktari <= 0 ? ' is-zero' : ''}`}>{p.stokMiktari}</span>}
       </div>
-      {(cats.length > 0 || hasKdv || isk) && (
+      {(cats.length > 0 || hasKdv || isk || extraUnits > 0) && (
         <div className="pr-m-tags">
           {cats.slice(0, 2).map((c) => <span key={c.id} className="pr-chip">{c.name}</span>)}
           {cats.length > 2 && <span className="pr-chip is-more">+{cats.length - 2}</span>}
+          {extraUnits > 0 && <span className="pr-pill is-unit">+{extraUnits} birim</span>}
           {hasKdv && <span className="pr-pill">KDV %{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'dahil' : 'hariç'}</span>}
           {isk && <span className="pr-pill is-accent">İskonto {isk.text}</span>}
         </div>

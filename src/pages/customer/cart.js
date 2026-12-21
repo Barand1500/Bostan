@@ -1,4 +1,4 @@
-import { computePricing, fmtNum } from './pricing';
+import { computePricing, fmtNum, resolveActivePriceList } from './pricing.js';
 
 /*
  * Sepet: { [ürünId]: { [birimAnahtarı]: miktar } }
@@ -35,15 +35,15 @@ export function setQty(cart, pid, unitKey, qty) {
 export const countItems = (cart) => Object.values(cart).reduce((s, u) => s + Object.keys(u).length, 0);
 
 // Sepetteki her satırın güncel fiyatı ve kazancı
-export function buildLines({ cart, productById, ozelFiyatlar, discount, categories, markalar, order }) {
+export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = false, discount, categories, markalar, order }) {
   const lines = [];
   Object.entries(cart).forEach(([pid, units]) => {
     const p = productById.get(Number(pid));
     Object.entries(units).forEach(([unitKey, qty]) => {
       if (!p) { lines.push({ key: `${pid}|${unitKey}`, pid: Number(pid), unitKey, qty, missing: true }); return; }
-      const list = Array.isArray(ozelFiyatlar[p.id]) && ozelFiyatlar[p.id].length ? ozelFiyatlar[p.id] : null;
+      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, hasFiyatTanimi);
       const ozelFiyat = list ? (list.find(f => String(f.id) === unitKey) || list[0]) : null;
-      const pr = computePricing({ p, ozelFiyat, discount, categories, markalar, order });
+      const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
       const unit = (ozelFiyat?.birim_adi || pr.unit || 'Kg');
       const listPrice = pr.showCrossed ? pr.crossed : pr.finalPrice;
       lines.push({

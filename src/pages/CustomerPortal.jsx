@@ -7,7 +7,7 @@ import ProfilePanel from './customer/ProfilePanel';
 import CartPanel from './customer/CartPanel';
 import { buildLines, countItems, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
 import { Ico } from './customer/icons';
-import { computePricing, fmtNum, parseDiscount, resolveIskontoOrder, sortPriceTL, timeAgo } from './customer/pricing';
+import { computePricing, fmtNum, parseDiscount, resolveActivePriceList, resolveIskontoOrder, sortPriceTL, timeAgo } from './customer/pricing';
 import '../styles/CustomerPortal.css';
 import '../styles/CustomerPortalVitrin.css';
 import '../styles/CustomerPortalCart.css';
@@ -243,8 +243,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   /* ---------- Sepet hesapları ---------- */
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const cartLines = useMemo(
-    () => buildLines({ cart, productById, ozelFiyatlar, discount, categories, markalar, order }),
-    [cart, productById, ozelFiyatlar, discount, categories, markalar, order]
+    () => buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi: !!fiyatId, discount, categories, markalar, order }),
+    [cart, productById, ozelFiyatlar, fiyatId, discount, categories, markalar, order]
   );
   const cartSum = useMemo(() => summarize(cartLines), [cartLines]);
   const cartCount = countItems(cart);
@@ -254,15 +254,15 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     const out = [];
     for (const p of base) {
       if (cart[p.id]) continue;
-      const list = Array.isArray(ozelFiyatlar[p.id]) && ozelFiyatlar[p.id].length ? ozelFiyatlar[p.id] : null;
+      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
       const oz = list ? list[0] : null;
-      const pr = computePricing({ p, ozelFiyat: oz, discount, categories, markalar, order });
+      const pr = computePricing({ p, ozelFiyat: oz, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
       if (!pr.hasDeal) continue;
       out.push({ p, pr, unitKey: unitKeyOf(oz), unit: oz?.birim_adi || pr.unit || 'Kg' });
       if (out.length >= 10) break;
     }
     return out;
-  }, [showCart, base, cart, ozelFiyatlar, discount, categories, markalar, order]);
+  }, [showCart, base, cart, ozelFiyatlar, fiyatId, discount, categories, markalar, order]);
 
   // Her kategori için (alt kategoriler dahil) ürün sayısı
   const catCount = useMemo(() => {
@@ -286,13 +286,13 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const dealIds = useMemo(() => {
     const out = new Set();
     for (const p of base) {
-      const list = ozelFiyatlar[p.id];
+      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
       const ozelFiyat = Array.isArray(list) && list.length > 0 ? list[0] : null;
-      const pr = computePricing({ p, ozelFiyat, discount, categories, markalar, order });
+      const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
       if (pr.hasDeal && pr.showCrossed) out.add(p.id);
     }
     return out;
-  }, [base, ozelFiyatlar, discount, categories, markalar, order]);
+  }, [base, ozelFiyatlar, fiyatId, discount, categories, markalar, order]);
   // Hesabın tamamına indirim varsa (neredeyse her ürün indirimli) rozetler ve süzgeç anlamsızlaşır: sessiz kal
   const dealsEverywhere = base.length > 0 && dealIds.size >= base.length * 0.8;
   const dealsOn = onlyDeals && dealIds.size > 0 && !dealsEverywhere;
@@ -300,9 +300,14 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const filtered = useMemo(() => {
     const ids = activeCatId != null ? descendantsOf(kids, activeCatId) : null;
     return base.filter(p => {
+      const { list: activePriceList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+      const matchBarcode = !q
+        || (p.barkod && p.barkod.toLocaleLowerCase('tr-TR').includes(q))
+        || (Array.isArray(p.allBarcodes) && p.allBarcodes.some(b => b.toLocaleLowerCase('tr-TR').includes(q)))
+        || (Array.isArray(activePriceList) && activePriceList.some(f => f.barkod && f.barkod.toLocaleLowerCase('tr-TR').includes(q)));
       const matchSearch = !q || p.name.toLocaleLowerCase('tr-TR').includes(q)
         || (p.stokKodu && p.stokKodu.toLocaleLowerCase('tr-TR').includes(q))
-        || (p.barkod && p.barkod.toLocaleLowerCase('tr-TR').includes(q));
+        || matchBarcode;
       const matchCat = !ids || (p.categoryIds || []).some(id => ids.has(id));
       const matchBrand = brands.length === 0 || brands.includes(p.markaId);
       return matchSearch && matchCat && matchBrand && (!dealsOn || dealIds.has(p.id));
@@ -312,7 +317,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const sorted = useMemo(() => {
     if (sortBy === 'default') return filtered;
     const arr = [...filtered];
-    const tl = (p) => sortPriceTL({ p, ozelList: ozelFiyatlar[p.id], discount, categories, markalar, hasFiyatTanimi: !!fiyatId });
+    const tl = (p) => {
+      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+      return sortPriceTL({ p, ozelList: list, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, hasFiyatTanimi: !!fiyatId });
+    };
     if (sortBy === 'a-z') arr.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     else if (sortBy === 'z-a') arr.sort((a, b) => b.name.localeCompare(a.name, 'tr'));
     else if (sortBy === 'price-asc') arr.sort((a, b) => tl(a) - tl(b));
@@ -744,11 +752,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     <div className="cp-row cp-row-head" aria-hidden="true">
                       <span /><span>Ürün</span><span className="cp-r">Fiyat</span><span className="cp-r">Sepet</span>{gorunum.son_guncelleme && <span>Güncelleme</span>}
                     </div>
-                    {s.items.map((p, i) => <ProductCard key={p.id} p={p} view="list" index={(s.offset + i) % PAGE} ozelList={ozelFiyatlar[p.id] || null} cartQ={cart[p.id]} {...cardProps} />)}
+                    {s.items.map((p, i) => {
+                      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+                      return <ProductCard key={p.id} p={p} view="list" index={(s.offset + i) % PAGE} ozelList={list} isCustomList={isCustomList} defaultList={p.fiyatlar} cartQ={cart[p.id]} {...cardProps} />;
+                    })}
                   </div>
                 ) : (
                   <div className="cp-grid">
-                    {s.items.map((p, i) => <ProductCard key={p.id} p={p} view="grid" index={(s.offset + i) % PAGE} ozelList={ozelFiyatlar[p.id] || null} cartQ={cart[p.id]} {...cardProps} />)}
+                    {s.items.map((p, i) => {
+                      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+                      return <ProductCard key={p.id} p={p} view="grid" index={(s.offset + i) % PAGE} ozelList={list} isCustomList={isCustomList} defaultList={p.fiyatlar} cartQ={cart[p.id]} {...cardProps} />;
+                    })}
                   </div>
                 )}
               </section>

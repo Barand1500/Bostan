@@ -16,38 +16,74 @@ const mapCustomerRow = (c) => ({
   fiyatTanimlariId: c.fiyat_tanimlari_id ? parseInt(c.fiyat_tanimlari_id) : null
 });
 
-const mapProductRow = (p) => ({
-  id: p.id,
-  name: p.urun_adi,
-  price: parseFloat(p.fiyat),
-  birimId: p.birim_id || null,
-  unit: p.birim_adi,
-  categoryIds: p.kategori_ids || [],
-  image: resolveGorselUrl(p.gorsel_yolu),
-  inStock: p.stok_durumu === 1 || p.stok_durumu === true,
-  updatedAt: p.guncelleme_tarihi,
-  lastInfoChange: p.bilgi_guncelleme_tarihi || null,
-  lastPriceChange: p.son_fiyat_degisimi || p.fiyat_guncelleme_tarihi || null,
-  createdAt: p.created_at || p.olusturma_tarihi || null,
-  para_birimi_id: p.para_birimi_id || 1,
-  pbKisaAd: p.pb_kisa_ad || 'TRY',
-  pbSembol: p.pb_sembol || '₺',
-  pbKur: parseFloat(p.pb_kur) || 1,
-  pbKurTuru: p.pb_kur_turu || null,
-  markaId: p.marka_id || null,
-  markaAd: p.marka_ad || null,
-  markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
-  kdvOrani: p.kdv_orani !== undefined ? p.kdv_orani : null,
-  kdvDahil: p.kdv_dahil !== undefined ? p.kdv_dahil : null,
-  stokKodu: p.stok_kodu || null,
-  barkod: p.barkod || null,
-  koliIciAdet: p.koli_ici_adet != null ? parseFloat(p.koli_ici_adet) : null,
-  adetGr: p.adet_gr != null ? parseFloat(p.adet_gr) : null,
-  stokMiktari: p.stok_miktari != null ? parseFloat(p.stok_miktari) : null,
-  aciklama: p.aciklama || null,
-  iskontoOrani: p.iskonto_orani != null ? String(p.iskonto_orani) : null,
-  iskontoTipi: p.iskonto_tipi || null
+const mapPriceRow = (f) => ({
+  id: f.id,
+  fiyat_tanimi_id: f.fiyat_tanimi_id,
+  fiyat_tanimi_adi: f.fiyat_tanimi_adi || null,
+  varsayilan: Number(f.varsayilan) === 1,
+  urun_id: f.urun_id,
+  birim_id: f.birim_id,
+  birim_adi: f.birim_adi || '',
+  carpan: parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1,
+  fiyat: parseFloat(f.fiyat) || 0,
+  para_birimi_id: f.para_birimi_id || 1,
+  sembol: f.sembol || '₺',
+  kisa_ad: f.kisa_ad || 'TRY',
+  kur: parseFloat(f.kur) || 1,
+  kur_turu: f.kur_turu || null,
+  kdv_oran_id: f.kdv_oran_id || null,
+  kdv_oran: f.kdv_oran != null ? parseFloat(f.kdv_oran) : null,
+  kdv_dahil: f.kdv_dahil != null ? Number(f.kdv_dahil) : null,
+  iskonto_tipi: f.iskonto_tipi || null,
+  iskonto_orani: f.iskonto_orani != null && String(f.iskonto_orani).trim() !== '' ? String(f.iskonto_orani).trim() : null,
+  barkod: f.barkod || null,
+  adet_gr: f.adet_gr != null ? parseFloat(f.adet_gr) : null,
 });
+
+const mapProductRow = (p) => {
+  const fiyatlar = Array.isArray(p.fiyatlar) ? p.fiyatlar.map(mapPriceRow) : [];
+  const primary = fiyatlar[0] || null;
+  const allBarcodes = [...new Set([
+    p.barkod,
+    ...fiyatlar.map((f) => f.barkod),
+  ].filter(Boolean))];
+  return {
+    id: p.id,
+    name: p.urun_adi,
+    price: primary ? primary.fiyat : (parseFloat(p.fiyat) || 0),
+    carpan: primary ? primary.carpan : (parseFloat(p.carpan) > 0 ? parseFloat(p.carpan) : 1),
+    primaryFiyatId: primary ? primary.id : (p.primary_fiyat_id || null),
+    fiyatlar,
+    birimId: primary ? primary.birim_id : (p.birim_id || null),
+    unit: primary ? primary.birim_adi : p.birim_adi,
+    categoryIds: p.kategori_ids || [],
+    image: resolveGorselUrl(p.gorsel_yolu),
+    inStock: p.stok_durumu === 1 || p.stok_durumu === true,
+    updatedAt: p.guncelleme_tarihi,
+    lastInfoChange: p.bilgi_guncelleme_tarihi || null,
+    lastPriceChange: p.son_fiyat_degisimi || p.fiyat_guncelleme_tarihi || null,
+    createdAt: p.created_at || p.olusturma_tarihi || null,
+    para_birimi_id: primary ? primary.para_birimi_id : (p.para_birimi_id || 1),
+    pbKisaAd: primary ? primary.kisa_ad : (p.pb_kisa_ad || 'TRY'),
+    pbSembol: primary ? primary.sembol : (p.pb_sembol || '₺'),
+    pbKur: primary ? primary.kur : (parseFloat(p.pb_kur) || 1),
+    pbKurTuru: primary ? primary.kur_turu : (p.pb_kur_turu || null),
+    markaId: p.marka_id || null,
+    markaAd: p.marka_ad || null,
+    markaGorsel: resolveGorselUrl(p.marka_gorsel) || null,
+    kdvOranId: primary ? primary.kdv_oran_id : (p.kdv_oran_id || null),
+    kdvOrani: primary ? primary.kdv_oran : (p.kdv_orani !== undefined ? p.kdv_orani : null),
+    kdvDahil: primary ? primary.kdv_dahil : (p.kdv_dahil !== undefined ? p.kdv_dahil : null),
+    stokKodu: p.stok_kodu || null,
+    barkod: primary ? primary.barkod : (p.barkod || null),
+    allBarcodes,
+    adetGr: primary ? primary.adet_gr : (p.adet_gr != null ? parseFloat(p.adet_gr) : null),
+    stokMiktari: p.stok_miktari != null ? parseFloat(p.stok_miktari) : null,
+    aciklama: p.aciklama || null,
+    iskontoOrani: primary ? primary.iskonto_orani : (p.iskonto_orani != null ? String(p.iskonto_orani) : null),
+    iskontoTipi: primary ? primary.iskonto_tipi : (p.iskonto_tipi || null),
+  };
+};
 
 const DataContext = createContext(null);
 
@@ -468,6 +504,7 @@ export function DataProvider({ children }) {
         urun_adi: product.name,
         fiyat: product.price,
         birim_id: product.birim_id,
+        carpan: product.carpan !== undefined && product.carpan !== '' && product.carpan !== null ? product.carpan : 1,
         gorsel_yolu: gorselYolu,
         kategori_ids: product.categoryIds,
         stok_durumu: product.inStock,
@@ -477,7 +514,6 @@ export function DataProvider({ children }) {
         kdv_dahil: product.kdv_dahil !== undefined ? product.kdv_dahil : null,
         stok_kodu: product.stok_kodu || null,
         barkod: product.barkod || null,
-        koli_ici_adet: product.koli_ici_adet !== undefined && product.koli_ici_adet !== '' ? product.koli_ici_adet : null,
         adet_gr: product.adet_gr !== undefined && product.adet_gr !== '' ? product.adet_gr : null,
         stok_miktari: product.stok_miktari !== undefined && product.stok_miktari !== '' ? product.stok_miktari : null,
         aciklama: product.aciklama || null,
@@ -492,35 +528,13 @@ export function DataProvider({ children }) {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const marka = markalar.find(m => m.id === (product.marka_id || null));
-      const unitObj = units.find(u => u.id === data.birim_id);
-      setProducts(prev => [...prev, { 
-        id: data.id, 
-        name: data.urun_adi, 
-        price: parseFloat(data.fiyat), 
-        birimId: data.birim_id || null,
-        unit: product.unit || unitObj?.name || 'Kg', 
-        categoryIds: data.kategori_ids || [], 
-        image: resolveGorselUrl(data.gorsel_yolu), 
-        inStock: data.stok_durumu === 1 || data.stok_durumu === true || data.stok_durumu === 'true',
-        para_birimi_id: data.para_birimi_id || 1,
-        pbKisaAd: product.pbKisaAd || 'TRY',
-        pbSembol: product.pbSembol || '₺',
-        pbKur: product.pbKur || 1,
-        markaId: product.marka_id || null,
-        markaAd: marka?.ad || null,
-        markaGorsel: resolveGorselUrl(marka?.gorsel) || null,
-        kdvOrani: product.kdv_orani ?? null,
-        kdvDahil: product.kdv_dahil ?? null,
-        stokKodu: data.stok_kodu || null,
-        barkod: data.barkod || null,
-        koliIciAdet: data.koli_ici_adet != null ? parseFloat(data.koli_ici_adet) : null,
-        adetGr: data.adet_gr != null ? parseFloat(data.adet_gr) : null,
-        stokMiktari: data.stok_miktari != null ? parseFloat(data.stok_miktari) : null,
-        aciklama: data.aciklama || null,
-        iskontoOrani: product.iskonto_orani ?? null,
-        iskontoTipi: product.iskonto_tipi || null,
-      }]);
+      setProducts(prev => [...prev, mapProductRow({
+        ...data,
+        pb_kisa_ad: data.pb_kisa_ad || product.pbKisaAd || 'TRY',
+        pb_sembol: data.pb_sembol || product.pbSembol || '₺',
+        pb_kur: data.pb_kur || product.pbKur || 1,
+        birim_adi: data.birim_adi || product.unit || units.find(u => u.id === data.birim_id)?.name || 'Adet',
+      })]);
     } catch { setApiError('Ürün eklenemedi. Sunucu bağlantısını kontrol edin.'); }
   };
   const updateProduct = async (id, updates) => {
@@ -546,7 +560,9 @@ export function DataProvider({ children }) {
     }
     const fullData = {
       urun_adi: updates.name || current.name,
+      primary_fiyat_id: current.primaryFiyatId || undefined,
       fiyat: updates.price !== undefined ? updates.price : current.price,
+      carpan: updates.carpan !== undefined ? updates.carpan : (current.carpan || 1),
       birim_id: updates.birim_id || current.birimId,
       ...(updates.unit !== undefined && !updates.birim_id ? { birim_adi: updates.unit } : {}),
       gorsel_yolu: gorselYolu,
@@ -558,7 +574,6 @@ export function DataProvider({ children }) {
       kdv_dahil: updates.kdv_dahil !== undefined ? updates.kdv_dahil : current.kdvDahil,
       stok_kodu: updates.stok_kodu !== undefined ? updates.stok_kodu : current.stokKodu,
       barkod: updates.barkod !== undefined ? updates.barkod : current.barkod,
-      koli_ici_adet: updates.koli_ici_adet !== undefined ? updates.koli_ici_adet : current.koliIciAdet,
       adet_gr: updates.adet_gr !== undefined ? updates.adet_gr : current.adetGr,
       stok_miktari: updates.stok_miktari !== undefined ? updates.stok_miktari : current.stokMiktari,
       aciklama: updates.aciklama !== undefined ? updates.aciklama : current.aciklama,
@@ -567,9 +582,9 @@ export function DataProvider({ children }) {
     };
     // Yerel durumu aninda guncelle (Sayfa yenilemeden tarihlerin degismesi icin)
     const now = new Date().toISOString();
-    const infoFields = ['name', 'unit', 'birim_id', 'image', 'inStock', 'categoryIds', 'barkod', 'koli_ici_adet', 'adet_gr', 'stok_miktari', 'aciklama'];
+    const infoFields = ['name', 'unit', 'birim_id', 'carpan', 'image', 'inStock', 'categoryIds', 'barkod', 'adet_gr', 'stok_miktari', 'aciklama'];
     const isInfoUpdate = infoFields.some(f => updates[f] !== undefined);
-    const isPriceUpdate = updates.price !== undefined;
+    const isPriceUpdate = updates.price !== undefined || updates.carpan !== undefined;
     // snake_case → camelCase mapping (local state uses camelCase)
     const localMapped = {};
     if (updates.birim_id !== undefined) {
@@ -577,6 +592,7 @@ export function DataProvider({ children }) {
       const u = units.find(x => x.id === updates.birim_id);
       if (u) localMapped.unit = u.name;
     }
+    if (updates.carpan !== undefined) localMapped.carpan = parseFloat(updates.carpan) > 0 ? parseFloat(updates.carpan) : 1;
     if (updates.marka_id !== undefined) {
       localMapped.markaId = updates.marka_id;
       const marka = markalar.find(m => m.id === updates.marka_id);
@@ -587,7 +603,6 @@ export function DataProvider({ children }) {
     if (updates.kdv_dahil !== undefined) localMapped.kdvDahil = updates.kdv_dahil;
     if (updates.stok_kodu !== undefined) localMapped.stokKodu = updates.stok_kodu;
     if (updates.barkod !== undefined) localMapped.barkod = updates.barkod || null;
-    if (updates.koli_ici_adet !== undefined) localMapped.koliIciAdet = updates.koli_ici_adet != null && updates.koli_ici_adet !== '' ? parseFloat(updates.koli_ici_adet) : null;
     if (updates.adet_gr !== undefined) localMapped.adetGr = updates.adet_gr != null && updates.adet_gr !== '' ? parseFloat(updates.adet_gr) : null;
     if (updates.stok_miktari !== undefined) localMapped.stokMiktari = updates.stok_miktari != null && updates.stok_miktari !== '' ? parseFloat(updates.stok_miktari) : null;
     if (updates.aciklama !== undefined) localMapped.aciklama = updates.aciklama || null;
@@ -596,16 +611,37 @@ export function DataProvider({ children }) {
     const resolvedImage = updates.imageFile instanceof File
       ? (uploadFailed ? (current.image || null) : resolveGorselUrl(gorselYolu))
       : (updates.image !== undefined ? (typeof updates.image === 'string' && updates.image.startsWith('blob:') ? (current.image || null) : resolveGorselUrl(updates.image)) : undefined);
-    setProducts(prev => prev.map(p => p.id === id ? {
-      ...p,
-      ...updates,
-      ...(resolvedImage !== undefined ? { image: resolvedImage } : {}),
-      ...localMapped,
-      updatedAt: now,
-      lastInfoChange: isInfoUpdate ? now : p.lastInfoChange,
-      lastPriceChange: isPriceUpdate ? now : p.lastPriceChange,
-      ...(updates.para_birimi_id !== undefined ? { pbSembol: updates.pbSembol || p.pbSembol } : {})
-    } : p));
+    setProducts(prev => prev.map(p => {
+      if (p.id !== id) return p;
+      const next = {
+        ...p,
+        ...updates,
+        ...(resolvedImage !== undefined ? { image: resolvedImage } : {}),
+        ...localMapped,
+        updatedAt: now,
+        lastInfoChange: isInfoUpdate ? now : p.lastInfoChange,
+        lastPriceChange: isPriceUpdate ? now : p.lastPriceChange,
+        ...(updates.para_birimi_id !== undefined ? { pbSembol: updates.pbSembol || p.pbSembol } : {})
+      };
+      if (Array.isArray(next.fiyatlar) && next.fiyatlar.length > 0 && isPriceUpdate || infoFields.some(f => ['unit', 'birim_id', 'carpan', 'barkod', 'adet_gr'].includes(f) && updates[f] !== undefined) || updates.kdv_orani !== undefined || updates.kdv_dahil !== undefined || updates.iskonto_orani !== undefined || updates.iskonto_tipi !== undefined) {
+        const updatedFirst = {
+          ...next.fiyatlar[0],
+          fiyat: next.price,
+          carpan: next.carpan,
+          birim_id: next.birimId,
+          birim_adi: next.unit,
+          kdv_oran: next.kdvOrani != null ? parseFloat(next.kdvOrani) : null,
+          kdv_dahil: next.kdvDahil,
+          barkod: next.barkod,
+          adet_gr: next.adetGr,
+          iskonto_orani: next.iskontoOrani,
+          iskonto_tipi: next.iskontoTipi,
+        };
+        next.fiyatlar = [updatedFirst, ...next.fiyatlar.slice(1)];
+        next.allBarcodes = [...new Set(next.fiyatlar.map((f) => f.barkod).filter(Boolean))];
+      }
+      return next;
+    }));
     try {
       const res = await fetch(`${API_URL}/urunler/${id}`, {
         method: 'PUT',
@@ -619,6 +655,9 @@ export function DataProvider({ children }) {
           return { status: 409 };
         }
         throw new Error(`HTTP ${res.status}`);
+      }
+      if (isPriceUpdate || updates.kdv_orani !== undefined || updates.birim_id !== undefined || updates.barkod !== undefined || updates.adet_gr !== undefined || updates.iskonto_orani !== undefined || updates.iskonto_tipi !== undefined) {
+        refetchProducts();
       }
     } catch { setApiError('Ürün güncellenemedi. Sunucu bağlantısını kontrol edin.'); }
   };

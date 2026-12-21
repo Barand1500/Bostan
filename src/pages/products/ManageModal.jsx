@@ -7,7 +7,7 @@ import { iskontoLabel, lower, sanitizeDecimal, sanitizeIskonto } from './helpers
 
 const META = {
   categories: { title: 'Kategoriler', icon: 'folder', placeholder: 'Yeni kategori adı', empty: 'Henüz kategori eklenmemiş.' },
-  units: { title: 'Birimler', icon: 'ruler', placeholder: 'Yeni birim (kg, adet, koli…)', empty: 'Henüz birim eklenmemiş.' },
+  units: { title: 'Birim tanımları', icon: 'ruler', placeholder: 'Yeni birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
   markalar: { title: 'Markalar', icon: 'tag', placeholder: 'Yeni marka adı', empty: 'Henüz marka eklenmemiş.' },
   kdv: { title: 'KDV oranları', icon: 'percent', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
 };

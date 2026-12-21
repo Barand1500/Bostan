@@ -2,14 +2,14 @@
 -- Tum isimler Turkce karakter icermeden (g, u, s, i, o, c) Turkce olarak adlandirilmistir.
 -- Foreign Key (Yabanci Anahtar) baglantilari mimari olarak eksiksiz kurulmustur.
 
--- 1. BIRIMLER TABLOSU (Kg, Adet, Demet vb.)
-CREATE TABLE IF NOT EXISTS birimler (
+-- 1. BIRIM_TANIMLARI TABLOSU (Kg, Adet, Koli vb.)
+CREATE TABLE IF NOT EXISTS birim_tanimlari (
     id INT PRIMARY KEY AUTO_INCREMENT,
     birim_adi VARCHAR(50) NOT NULL UNIQUE
 );
 
 -- Varsayilan birimleri ekle
-INSERT IGNORE INTO birimler (birim_adi) VALUES ('Kg'), ('Adet'), ('Demet'), ('Kasa'), ('Paket');
+INSERT IGNORE INTO birim_tanimlari (birim_adi) VALUES ('Kg'), ('Adet'), ('Demet'), ('Kasa'), ('Paket');
 
 -- 2. KATEGORILER TABLOSU (Meyveler, Sebzeler vb.)
 CREATE TABLE IF NOT EXISTS kategoriler (
@@ -20,31 +20,51 @@ CREATE TABLE IF NOT EXISTS kategoriler (
     FOREIGN KEY (ust_kategori_id) REFERENCES kategoriler(id) ON DELETE SET NULL
 );
 
--- 3. URUNLER TABLOSU
+-- 3. URUNLER TABLOSU (Yalnizca urune sabit kimlik ve stok alanlari)
 CREATE TABLE IF NOT EXISTS urunler (
     id INT PRIMARY KEY AUTO_INCREMENT,
     urun_adi VARCHAR(255) NOT NULL,
-    fiyat DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
-    birim_id INT NOT NULL,
     gorsel_yolu LONGTEXT DEFAULT NULL,
     stok_durumu BOOLEAN DEFAULT TRUE,
-    para_birimi_id INT NULL DEFAULT 1,
     marka_id INT NULL DEFAULT NULL,
-    kdv_orani DECIMAL(5, 2) NULL DEFAULT NULL,
-    kdv_dahil TINYINT(1) NULL DEFAULT NULL,
     stok_kodu VARCHAR(100) NULL UNIQUE,
-    barkod VARCHAR(100) NULL DEFAULT NULL,
-    iskonto_orani VARCHAR(100) NULL DEFAULT NULL,
-    iskonto_tipi ENUM('oran', 'tutar') NULL DEFAULT NULL,
-    koli_ici_adet DECIMAL(10, 2) NULL DEFAULT NULL,
-    adet_gr DECIMAL(10, 2) NULL DEFAULT NULL,
     stok_miktari DECIMAL(12, 3) NULL DEFAULT NULL,
     aciklama VARCHAR(500) NULL DEFAULT NULL,
     olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     guncelleme_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    bilgi_guncelleme_tarihi TIMESTAMP NULL DEFAULT NULL,
-    fiyat_guncelleme_tarihi TIMESTAMP NULL DEFAULT NULL,
-    FOREIGN KEY (birim_id) REFERENCES birimler(id) ON DELETE RESTRICT
+    bilgi_guncelleme_tarihi TIMESTAMP NULL DEFAULT NULL
+);
+
+-- 3b. FIYAT_TANIMLARI TABLOSU (Varsayilan, BAYI, DAGITICI...)
+CREATE TABLE IF NOT EXISTS fiyat_tanimlari (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    ad VARCHAR(100) NOT NULL,
+    varsayilan TINYINT(1) NOT NULL DEFAULT 0,
+    baslangic_tarihi DATE NULL,
+    bitis_tarihi DATE NULL,
+    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3c. FIYATLAR TABLOSU (Tum birim, carpan, fiyat, KDV, iskonto, barkod, gramaj tek kaynak)
+CREATE TABLE IF NOT EXISTS fiyatlar (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    fiyat_tanimi_id INT NULL DEFAULT NULL,
+    fiyat_adi VARCHAR(100) NULL DEFAULT NULL,
+    urun_id INT NOT NULL,
+    birim_id INT NOT NULL,
+    carpan DECIMAL(10, 4) NOT NULL DEFAULT 1,
+    fiyat DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    para_birimi_id INT NOT NULL DEFAULT 1,
+    kdv_oran_id INT DEFAULT NULL,
+    kdv_dahil TINYINT(1) NULL DEFAULT NULL,
+    iskonto_tipi ENUM('oran', 'tutar') DEFAULT NULL,
+    iskonto_orani VARCHAR(100) DEFAULT NULL,
+    barkod VARCHAR(100) DEFAULT NULL,
+    adet_gr DECIMAL(10, 2) DEFAULT NULL,
+    olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    guncelleme_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (urun_id) REFERENCES urunler(id) ON DELETE CASCADE,
+    FOREIGN KEY (birim_id) REFERENCES birim_tanimlari(id) ON DELETE RESTRICT
 );
 
 -- 4. URUN_KATEGORI_ILISKISI (Many-to-Many)

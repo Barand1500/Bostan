@@ -14,6 +14,7 @@ export default function ExcelImportModal({ onClose }) {
   const [meta, setMeta] = useState(null);
   const [skipZero, setSkipZero] = useState(false);
   const [syncStock, setSyncStock] = useState(true);
+  const [useKoliAsCarpan, setUseKoliAsCarpan] = useState(true);
   const [progress, setProgress] = useState('');
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
@@ -85,7 +86,7 @@ export default function ExcelImportModal({ onClose }) {
         const res = await fetch('/api/urunler/toplu-import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, syncStockStatus: syncStock } }),
+          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, syncStockStatus: syncStock, useKoliAsCarpan } }),
         });
         const rawText = await res.text();
         let data = null;
@@ -174,6 +175,7 @@ export default function ExcelImportModal({ onClose }) {
         <div className="pr-xl-opts">
           <label className="pr-check-opt"><input type="checkbox" checked={skipZero} onChange={(e) => setSkipZero(e.target.checked)} /><span className="pr-check" /> <em>Fiyatı 0 olanları atla{meta?.zeroPriceCount ? ` (${meta.zeroPriceCount})` : ''}</em></label>
           <label className="pr-check-opt"><input type="checkbox" checked={syncStock} onChange={(e) => setSyncStock(e.target.checked)} /><span className="pr-check" /> <em>Stok miktarı 0 veya altı olanları &ldquo;Yok&rdquo; yap</em></label>
+          <label className="pr-check-opt"><input type="checkbox" checked={useKoliAsCarpan} onChange={(e) => setUseKoliAsCarpan(e.target.checked)} /><span className="pr-check" /> <em>Adet biriminde koli içi adedi &gt; 1 olanları Koli (çarpanlı) olarak aktar</em></label>
         </div>
 
         <div className="pr-xl-table">

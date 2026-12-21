@@ -30,7 +30,7 @@ const DEFAULT_CURRENCY = [{ id: 1, ad: 'Türk Lirası', kisa_ad: 'TRY', sembol: 
 export default function Products() {
   const {
     categories, products, units, markalar, kdvOranlari, siteSettings,
-    updateProduct, deleteProduct, uploadingImage,
+    updateProduct, deleteProduct, refetchProducts, uploadingImage,
   } = useData();
 
   const [paraBirimleri, setParaBirimleri] = useState(DEFAULT_CURRENCY);
@@ -122,7 +122,11 @@ export default function Products() {
         if (status === 'out' && p.inStock) return false;
         if (catSet && !(p.categoryIds || []).some((id) => catSet.has(id))) return false;
         if (!s) return true;
-        return lower(p.name).includes(s) || lower(p.stokKodu).includes(s) || lower(p.barkod).includes(s) || lower(p.markaAd).includes(s);
+        return lower(p.name).includes(s)
+          || lower(p.stokKodu).includes(s)
+          || lower(p.barkod).includes(s)
+          || (Array.isArray(p.allBarcodes) && p.allBarcodes.some((b) => lower(b).includes(s)))
+          || lower(p.markaAd).includes(s);
       })
       .sort((a, b) => b.id - a.id);
   }, [products, search, catFilter, status, catIndex]);
@@ -176,7 +180,10 @@ export default function Products() {
 
   const askConfirm = useCallback((message, onConfirm) => setConfirm({ title: 'Silmek istiyor musunuz?', message, onConfirm }), []);
 
-  const activeList = priceLists.find((t) => t.id === activeTab);
+  const defaultList = priceLists.find((t) => Number(t.varsayilan) === 1);
+  const customLists = priceLists.filter((t) => Number(t.varsayilan) !== 1);
+  const defaultListId = defaultList?.id || 'varsayilan';
+  const activeList = customLists.find((t) => t.id === activeTab);
   const isStandard = activeTab === 'standart' || !activeList;
   const emptyKind = products.length === 0 ? 'none' : 'filtered';
 
@@ -189,7 +196,7 @@ export default function Products() {
         search={search}
         onSearch={onSearch}
         searchRef={searchRef}
-        priceLists={priceLists}
+        priceLists={customLists}
         activeTab={isStandard ? 'standart' : activeTab}
         onTab={(t) => { setActiveTab(t); setPage(1); }}
         onNewList={() => setNewListOpen(true)}
@@ -223,6 +230,7 @@ export default function Products() {
                 rows={paged}
                 flashId={flashId}
                 showAdd
+                defaultListId={defaultListId}
                 paraBirimleri={paraBirimleri}
                 catIndex={catIndex}
                 kdvOranlari={kdvOranlari}
@@ -235,6 +243,8 @@ export default function Products() {
                 onZoom={zoomImg}
                 onPickImage={pickImage}
                 onAdded={onAdded}
+                onPriceRowsChanged={refetchProducts}
+                onAskDelete={askConfirm}
                 notify={notify}
               />
               {filtered.length === 0 && <EmptyState kind={emptyKind} onAdd={addNew} onImport={() => setExcelOpen(true)} onClear={clearFilters} />}
@@ -266,11 +276,15 @@ export default function Products() {
       {drawer && (
         <ProductDrawer
           key={drawer.product?.id ?? 'new'}
-          product={drawer.product}
+          product={drawer.product ? (products.find((x) => x.id === drawer.product.id) || drawer.product) : null}
+          defaultListId={defaultListId}
           paraBirimleri={paraBirimleri}
           catIndex={catIndex}
           onClose={() => setDrawer(null)}
           onDelete={askDeleteProduct}
+          onPriceRowsChanged={refetchProducts}
+          onAskDelete={askConfirm}
+          notify={notify}
           onSaved={(isNew) => notify(isNew ? 'Ürün eklendi.' : 'Değişiklikler kaydedildi.')}
         />
       )}
