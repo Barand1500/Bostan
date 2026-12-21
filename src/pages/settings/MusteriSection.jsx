@@ -26,6 +26,7 @@ export default function MusteriSection() {
   const [saving, setSaving] = useState(false);
   const v = edit || base;
   const dirty = !!edit && (
+    edit.tasarim !== base.tasarim ||
     MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]) ||
     (edit.fiyat_gosterim || 'birim') !== (base.fiyat_gosterim || 'birim')
   );
@@ -35,11 +36,11 @@ export default function MusteriSection() {
   const toggle = (key) => setEdit(prev => ({ ...(prev || base), [key]: !(prev || base)[key] }));
   const setPriceMode = (mode) => setEdit(prev => ({ ...(prev || base), fiyat_gosterim: mode }));
   const allOn = () => {
-    const all = { fiyat_gosterim: v.fiyat_gosterim || 'birim' };
+    const all = { ...v };
     MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; });
     setEdit(all);
   };
-  const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM });
+  const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM, tasarim: v.tasarim });
 
   const save = async () => {
     setSaving(true);
@@ -57,9 +58,27 @@ export default function MusteriSection() {
 
   return (
     <>
-      <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Ürün kartlarında müşterinin hangi bilgileri göreceğini seçin." />
+      <SectionHead id="musteri" icon="layout" title="Müşteri ekranı" desc="Mağazanızın tasarımını ve ürün kartlarında gösterilecek bilgileri seçin." />
       <div className="st-split">
         <div className="st-stack" style={{ minWidth: 0 }}>
+          <Card title="Mağaza tasarımı" sub="Kaydettiğiniz tasarım tüm müşterileriniz için geçerli olur.">
+            <div className="st-designs">
+              {[
+                ['mevcut', 'Mevcut', 'Sade ürün ızgarası'],
+                ['vitrin', 'Vitrin', 'Öne çıkan ürünler ve kartlar'],
+                ['raf', 'Raf', 'Yatay gezilen reyonlar'],
+              ].map(([id, name, desc]) => (
+                <label key={id} className={v.tasarim === id ? 'is-selected' : ''}>
+                  <span aria-hidden="true" className={`st-mini st-mini-${id}`}>
+                    <i /><i /><i /><i /><i /><i />
+                  </span>
+                  <input type="radio" name="tasarim" checked={v.tasarim === id} disabled={saving}
+                    onChange={() => setEdit({ ...v, tasarim: id })} />
+                  <b>{name}</b><small>{desc}</small>
+                </label>
+              ))}
+            </div>
+          </Card>
           <Card title="Fiyat gösterim şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
             <div className="st-opts is-wide" role="radiogroup" aria-label="Fiyat gösterim şekli">
               <button

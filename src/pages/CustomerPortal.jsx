@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import ProductCard from './customer/ProductCard';
+import { CatalogGrid, VitrinBanner } from './customer/CatalogLayouts';
 import ProductDetail from './customer/ProductDetail';
 import { Barcode } from './customer/Kunye';
 import useTilt from './customer/useTilt';
@@ -16,6 +17,7 @@ import '../styles/CustomerPortal.css';
 import '../styles/CustomerPortalVitrin.css';
 import '../styles/CustomerPortalCart.css';
 import '../styles/CustomerPortalDerinlik.css';
+import '../styles/CatalogLayouts.css';
 import '../styles/CustomerCategories.css';
 
 /*
@@ -98,7 +100,14 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [catId, setCatIdRaw] = useState(() => readLS('cp2_cat', null));
   const [brands, setBrands] = useState([]);
   const [sortBy, setSortBy] = useState('default');
-  const [view, setViewRaw] = useState(() => readLS('cp2_view', 'grid'));
+  const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
+  const design = gorunum.tasarim;
+  const [views, setViews] = useState(() => ({
+    mevcut: readLS('cp2_view', 'grid'),
+    vitrin: readLS('cp2_view_vitrin', 'grid'),
+    raf: readLS('cp2_view_raf', 'grid'),
+  }));
+  const view = views[design];
   const [catQuery, setCatQuery] = useState('');
   const [flipId, setFlipId] = useState(null);   // masaüstü: arka yüzü açık kart
   const [detail, setDetail] = useState(null);   // telefon: künye sayfası { id, unitIdx }
@@ -275,7 +284,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, []);
 
   const setCatId = (id) => { setCatIdRaw(id); writeLS('cp2_cat', id); };
-  const setView = (v) => { setViewRaw(v); writeLS('cp2_view', v); };
+  const setView = (v) => {
+    setViews(prev => ({ ...prev, [design]: v }));
+    writeLS(design === 'mevcut' ? 'cp2_view' : `cp2_view_${design}`, v);
+  };
   const notify = useCallback((type, text) => {
     setToast({ type, text, id: Date.now() });
   }, []);
@@ -288,7 +300,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const discount = parseDiscount(String(customer.discount || '0'));
   const order = useMemo(() => resolveIskontoOrder(siteSettings?.iskonto_sirasi), [siteSettings?.iskonto_sirasi]);
-  const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
   const siteName = siteSettings?.site_adi || '';
   const logo = siteSettings?.logo || '';
 
@@ -510,7 +521,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     }, { rootMargin: '600px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [filterKey, hasMore]);
+  }, [filterKey, hasMore, visibleCount, design]);
 
   // Bölümlere sırayla "görünür ürün" kotası dağıt; offset kart animasyon sırası için
   const shown = sections.reduce((acc, s) => {
@@ -770,7 +781,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const cardProps = { discount, categories, markalar, order, siteSettings, gorunum, onQty, quietDeal: dealsEverywhere, hitQ, onDetail, onZoom };
 
   return (
-    <div className="cp-root cp-v" ref={rootRef}>
+    <div className="cp-root cp-v" data-design={design} ref={rootRef}>
       {/* ===== Üst bant ===== */}
       <header className={`cp-top${scrolled ? ' is-scrolled' : ''}`} ref={hdrRef}>
         <div className="cp-top-in">
@@ -858,6 +869,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
         {/* ===== Ürünler ===== */}
         <main className="cp-main" ref={mainRef}>
+          {design === 'vitrin' && view === 'grid' && !hasFilter && sortBy === 'default' && base.length > 0 && (
+            <VitrinBanner products={base} deals={dealsEverywhere ? null : dealIds}
+              onDeals={toggleDeals} onNewest={() => setSortBy('newest')} />
+          )}
           <div className="cp-bar">
             <div className="cp-bar-title">
               {crumbs.length > 0 && (
@@ -948,12 +963,12 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     })}
                   </div>
                 ) : (
-                  <div className="cp-grid">
+                  <CatalogGrid shelf={design === 'raf'} resetKey={filterKey} label={s.cat?.name || s.title || heading}>
                     {s.items.map((p, i) => {
                       const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
                       return <ProductCard key={p.id} p={p} view="grid" index={(s.offset + i) % PAGE} ozelList={list} isCustomList={isCustomList} defaultList={p.fiyatlar} cartQ={cart[p.id]} flipped={flipId === p.id} {...cardProps} />;
                     })}
-                  </div>
+                  </CatalogGrid>
                 )}
               </section>
             ))
