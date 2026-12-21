@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { getSections } from './utils/helpRegistry';
 import Login from './pages/login/Login';
 import Products from './pages/Products';
+import Orders from './pages/Orders';
 import Customers from './pages/Customers';
 import Users from './pages/Users';
 import Settings from './pages/Settings';
@@ -156,6 +157,7 @@ export default function App() {
 
     switch (page) {
       case 'products': return <Products />;
+      case 'orders': return <Orders />;
       case 'customers': return <Customers />;
       case 'users': return <Users />;
       case 'settings': return (isSysAdmin || allowed.includes('settings')) ? <Settings session={session} /> : <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2></div>;

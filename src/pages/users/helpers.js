@@ -3,6 +3,7 @@
 // Yönetim panelindeki sayfalar (id'ler arka uçtaki yetki adlarıyla aynı kalmalı)
 export const PAGES = [
   { id: 'products', label: 'Ürünler', hint: 'Fiyat listesi, stok ve kategoriler', icon: 'box' },
+  { id: 'orders', label: 'Siparişler', hint: 'Gelen siparişleri görme ve müşteriye yazma', icon: 'receipt' },
   { id: 'customers', label: 'Müşteriler', hint: 'Müşteri hesapları ve iskontolar', icon: 'users' },
   { id: 'users', label: 'Kullanıcılar', hint: 'Ekip üyeleri ve yetkileri', icon: 'shield' },
   { id: 'settings', label: 'Ayarlar', hint: 'Site, marka ve genel ayarlar', icon: 'sliders' },
@@ -12,7 +13,7 @@ export const ALL_IDS = PAGES.map((p) => p.id);
 // Tek tıkla uygulanan yetki şablonları
 export const PRESETS = [
   { id: 'urun', label: 'Sadece ürünler', pages: ['products'] },
-  { id: 'satis', label: 'Satış ekibi', pages: ['products', 'customers'] },
+  { id: 'satis', label: 'Satış ekibi', pages: ['products', 'orders', 'customers'] },
   { id: 'tam', label: 'Tam yetki', pages: ALL_IDS },
 ];
 

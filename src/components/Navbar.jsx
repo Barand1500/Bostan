@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import ProfileModal from './admin/ProfileModal';
 import { A } from './admin/icons';
+import { useOrderBadge } from '../pages/orders/useOrders';
 import './admin/shell.css';
 
 /*
@@ -9,10 +10,11 @@ import './admin/shell.css';
  * Masaüstü: ekranın üstünde yüzen hap şeklinde menü. Aşağı kaydırınca küçülür (yalnızca aktif sayfa adı kalır),
  *   üzerine gelince açılır. Aktif sayfanın arkasındaki vurgu balonu sayfalar arasında kayar.
  * Mobil: aynı menü alta yüzen bir çubuğa dönüşür (müşteri ekranındaki alt menüyle aynı dil).
- * Kısayol: Alt + 1…4 ile sayfalar arasında geç.
+ * Kısayol: Alt + 1…5 ile sayfalar arasında geç.
  */
 const PAGES = [
   { id: 'products', label: 'Ürünler', Icon: A.box },
+  { id: 'orders', label: 'Siparişler', Icon: A.receipt },
   { id: 'customers', label: 'Müşteriler', Icon: A.users },
   { id: 'users', label: 'Kullanıcılar', Icon: A.shield },
   { id: 'settings', label: 'Ayarlar', Icon: A.sliders },
@@ -25,6 +27,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
   const isSysAdmin = session?.role === 'admin';
   const allowed = session?.allowedPages || [];
   const pages = PAGES.filter(p => isSysAdmin || allowed.includes(p.id));
+  const orderBadge = useOrderBadge(pages.some(p => p.id === 'orders'), active);
 
   const [compact, setCompact] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,11 +68,11 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
     return () => ro.disconnect();
   }, [active, pages.length]);
 
-  // Klavye: Alt+1..4 sayfa, Esc menüleri kapatır
+  // Klavye: Alt+1..5 sayfa, Esc menüleri kapatır
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') { setMenuOpen(false); setConfirmOut(false); return; }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-4]$/.test(e.key)) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-5]$/.test(e.key)) {
         const target = pages[Number(e.key) - 1];
         if (target) { e.preventDefault(); onNav(target.id); }
       }
@@ -94,13 +97,14 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
 
           <i className="adm-sep" />
 
-          <div className="adm-links" ref={linksRef}>
+          <div className="adm-links" ref={linksRef} style={{ '--n': pages.length }}>
             <i className="adm-bubble" />
             {pages.map(({ id, label, Icon }, i) => (
               <button key={id} type="button" className={`adm-link${active === id ? ' is-on' : ''}`} onClick={() => go(id)}
                 aria-current={active === id ? 'page' : undefined} aria-label={label} title={`${label} (Alt+${i + 1})`}>
                 <Icon size={20} />
                 <span>{label}</span>
+                {id === 'orders' && orderBadge > 0 && <i className="adm-badge" aria-label={`${orderBadge} yeni sipariş`}>{orderBadge > 9 ? '9+' : orderBadge}</i>}
               </button>
             ))}
           </div>

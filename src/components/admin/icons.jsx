@@ -21,5 +21,6 @@ export const A = {
   check: (p) => <S {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></S>,
   alert: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.2M12 16.4v.1" /></S>,
   mail: (p) => <S {...p}><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></S>,
+  receipt: (p) => <S {...p}><path d="M6 3.5h12v17l-2.4-1.6-2.3 1.6-2.3-1.6-2.3 1.6L6 20.5v-17Z" /><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3" /></S>,
   chev: (p) => <S {...p}><path d="m9 6 6 6-6 6" /></S>,
 };

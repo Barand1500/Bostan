@@ -90,7 +90,15 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
 .adm-link:hover svg { transform: translateY(-2px) scale(1.08); }
 .adm-link.is-on svg { filter: drop-shadow(0 0 6px var(--bx-accent-glow)); }
 .adm-link:active svg { transform: scale(.9); }
+.adm-badge { position: absolute; top: -2px; right: -2px; min-width: 19px; height: 19px; padding: 0 5px; display: grid; place-items: center; border-radius: 99px; background: var(--bx-accent); color: var(--bx-on-accent); font-size: 11px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2.5px #eceef3, 0 4px 10px -2px var(--bx-accent-glow); animation: adm-badge-in .5s var(--adm-spring) both; }
 .adm-link span { max-width: 120px; overflow: hidden; transition: max-width .5s var(--bx-ease), opacity .3s; }
+
+/* Dar masaüstü (5 sayfa sığsın): site adı gizlenir, düğmeler biraz sıklaşır */
+@media (min-width: 861px) and (max-width: 1140px) {
+  .adm-brand-name { display: none; }
+  .adm-brand { padding: 0 6px 0 5px; }
+  .adm-link { padding: 0 13px 0 12px; gap: 7px; font-size: 14px; }
+}
 
 /* Küçülmüş hal: yalnız simgeler + aktif sayfa adı; ada üzerine gelince tekrar açılır */
 .adm-island.is-compact:not(:hover):not(:focus-within) .adm-brand-name { max-width: 0; opacity: 0; }
@@ -209,15 +217,16 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
   .adm-root > .main-content { padding: 14px 10px calc(112px + env(safe-area-inset-bottom)) !important; }
   .adm-top { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
   /* 5 eşit hücre: 4 sayfa + hesap. Düğme (puck) dairesel, simge yukarı kalkıp vurgu rengine ışır */
-  .adm-island { width: min(420px, calc(100vw - 24px)); height: 68px; padding: 0 10px; gap: 0; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 1fr); border-radius: 34px; animation: adm-dock .8s var(--bx-spring) .2s both; }
+  .adm-island { width: min(420px, calc(100vw - 24px)); height: 68px; padding: 0 10px; gap: 0; display: flex; border-radius: 34px; animation: adm-dock .8s var(--bx-spring) .2s both; }
   .adm-brand, .adm-sep, .adm-help { display: none; }
-  .adm-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+  .adm-links { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); flex: var(--n, 4) 1 0; min-width: 0; gap: 0; }
   .adm-bubble { top: 6px; height: 56px; width: 56px; margin: 0 0 0 calc((var(--bw, 56px) - 56px) / 2); }
   .adm-link { height: 68px; justify-content: center; padding: 0 !important; border-radius: 28px; }
   .adm-link svg { width: 24px; height: 24px; }
   .adm-link span { display: none; } /* yalnız simge; ad aria/title ile */
+  .adm-badge { top: 9px; right: calc(50% - 25px); }
   .adm-link.is-on { translate: 0 -4px; scale: 1.08; }
-  .adm-me { display: grid; place-items: center; }
+  .adm-me { display: grid; place-items: center; flex: 1 1 0; min-width: 0; }
   .adm-avatar { width: 56px; height: 56px; background: transparent; box-shadow: none; }
   .adm-avatar span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--bx-accent-soft); color: var(--bx-accent-deep); font-size: 11px; box-shadow: 0 0 0 2px #e9ebf1; transition: box-shadow .3s; }
   .adm-avatar::after { right: 12px; top: 11px; }
@@ -232,6 +241,7 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
   .adm-grip { display: block; position: absolute; top: 9px; left: 50%; width: 42px; height: 5px; margin-left: -21px; border-radius: 5px; background: var(--bx-line-2); }
   .adm-sheet-head { padding-top: 28px; }
 }
+@keyframes adm-badge-in { from { transform: scale(0); } }
 @keyframes adm-dock { from { transform: translateY(160%); } }
 
 @media (prefers-reduced-motion: reduce) {

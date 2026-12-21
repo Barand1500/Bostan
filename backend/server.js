@@ -91,6 +91,23 @@ function requireAdmin(req, res, next) {
   }
 }
 
+// Sipariş listesi: yönetici ya da "orders" yetkisi olan personel (oturum çerezi gerekir)
+function requireOrdersAccess(req, res, next) {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (!token) return res.status(401).json({ error: 'Oturum bulunamadı. Çıkış yapıp yeniden giriş yapın.', code: 'NO_SESSION' });
+  let decoded;
+  try { decoded = jwt.verify(token, JWT_ADMIN_SECRET); }
+  catch { return res.status(401).json({ error: 'Oturum süresi dolmuş. Çıkış yapıp yeniden giriş yapın.', code: 'NO_SESSION' }); }
+  if (decoded?.role === 'admin') return next();
+  if (decoded?.role === 'staff') {
+    return db.query("SELECT 1 FROM personel_yetkileri WHERE personel_id = ? AND sayfa_adi = 'orders' LIMIT 1", [decoded.id], (err, rows) => {
+      if (!err && rows && rows.length > 0) return next();
+      return res.status(403).json({ error: 'Siparişleri görme yetkiniz yok.' });
+    });
+  }
+  return res.status(403).json({ error: 'Siparişleri görme yetkiniz yok.' });
+}
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(cors({
@@ -568,6 +585,40 @@ app.post('/api/siparis', async (req, res) => {
     console.error('[SİPARİŞ] hata:', err.message);
     res.status(500).json({ error: 'Sipariş alınamadı.' });
   }
+});
+
+// Yönetici paneli: sipariş listesi (en yeni önce). ?limit=300 (en çok 1000)
+app.get('/api/siparisler', requireOrdersAccess, async (req, res) => {
+  try {
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit, 10) || 300));
+    const [rows] = await db.promise().query(
+      `SELECT s.id, s.musteri_id, s.kanal, s.toplam_tl, s.kazanc_tl, s.kalemler, s.notlar, s.olusturma_tarihi,
+              m.ad_soyad, m.telefon, m.eposta, m.adres
+       FROM siparisler s LEFT JOIN musteriler m ON m.id = s.musteri_id
+       ORDER BY s.id DESC LIMIT ?`, [limit]);
+    res.json(rows.map(r => {
+      let kalemler = [];
+      try { kalemler = JSON.parse(r.kalemler) || []; } catch { /* bozuk kayıt: boş göster */ }
+      return {
+        id: r.id, no: String(r.id).padStart(6, '0'), musteriId: r.musteri_id, kanal: r.kanal,
+        toplam: Number(r.toplam_tl), kazanc: Number(r.kazanc_tl), notlar: r.notlar || null, tarih: r.olusturma_tarihi,
+        kalemler,
+        musteri: r.ad_soyad ? { ad: r.ad_soyad, telefon: r.telefon || null, eposta: r.eposta || null, adres: r.adres || null } : null,
+      };
+    }));
+  } catch (err) {
+    console.error('[SİPARİŞ LİSTE] hata:', err.message);
+    res.status(500).json({ error: 'Siparişler getirilemedi.' });
+  }
+});
+
+// Menü rozeti için: verilen numaradan sonra kaç yeni sipariş var + en son numara
+app.get('/api/siparisler/yeni', requireOrdersAccess, (req, res) => {
+  const after = Math.max(0, parseInt(req.query.after, 10) || 0);
+  db.query('SELECT COALESCE(MAX(id), 0) AS son, SUM(id > ?) AS yeni FROM siparisler', [after], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ son: Number(rows[0].son) || 0, yeni: Number(rows[0].yeni) || 0 });
+  });
 });
 
 // Cleanup migration: fiyat_guncelleme_tarihi kolonu artik gerekmiyor, fiyat_gecmisi tablosu kullaniliyor
@@ -1939,10 +1990,13 @@ app.post('/api/login', (req, res) => {
           maxAge: 7 * 24 * 60 * 60 * 1000,
         });
       } else {
-        res.clearCookie(ADMIN_COOKIE_NAME, {
+        // Personel: yalnızca sipariş listesi gibi yetkiye bağlı uçlar için oturum çerezi (admin yetkisi vermez)
+        const token = jwt.sign({ id: pId, kullanici_adi: staff[0].kullanici_adi, role: 'staff' }, JWT_ADMIN_SECRET, { expiresIn: '7d' });
+        res.cookie(ADMIN_COOKIE_NAME, token, {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'lax',
+          maxAge: 7 * 24 * 60 * 60 * 1000,
         });
       }
       db.query('SELECT sayfa_adi FROM personel_yetkileri WHERE personel_id = ?', [pId], (err3, perms) => {
