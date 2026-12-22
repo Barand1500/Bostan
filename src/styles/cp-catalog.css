@@ -34,7 +34,7 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-node-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 5px; border-radius: 12px; text-align: left; color: var(--ink-2); transition: background .15s, color .15s, box-shadow .15s; }
 .cp-node-btn:hover { background: rgb(255 255 255 / .75); color: var(--ink); }
 /* Uzun reyon adı kesilmez, en çok iki satıra iner ("Ayca&Özısık&Ersöz" & işaretinden kırılır) */
-.cp-node-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-node-name { flex: 1; min-width: 0; padding-block: .1em; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cp-node-name small { display: block; font-size: 11px; font-weight: 600; color: var(--mute-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-node-btn em { flex: none; font-style: normal; font-size: 12px; font-weight: 600; color: var(--mute-2); }
 .cp-node.is-path .cp-node-name { color: var(--ink); font-weight: 700; }
@@ -129,7 +129,7 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-item.is-flipped .cp-rear { visibility: visible; }
 .cp-rear-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: start; gap: 8px; padding-bottom: 7px; }
 .cp-rear-name { padding-top: 4px; font-size: 13.5px; font-weight: 750; line-height: 1.3; letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
-.cp-rear-name button { text-align: left; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-rear-name button { padding-block: .08em; text-align: left; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (hover: hover) { .cp-rear-name button:hover { color: var(--acc-deep); } }
 .cp-rear-x { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--wall); color: var(--ink-2); transition: background .2s, color .2s, transform .5s var(--ease); }
 .cp-rear-x:hover { background: var(--tint); color: var(--acc-deep); transform: rotate(-180deg); }
@@ -150,11 +150,23 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-kunye .is-strong dt svg { color: var(--acc); }
 .cp-kunye .is-strong dd { font-size: 13.5px; font-weight: 800; color: var(--acc-deep); }
 /* Barkod, satırlarla miktar arasındaki boşluğun ortasında durur */
-.cp-rear-ean { flex: none; align-self: center; margin: auto 0; padding: 3px 8px; border-radius: 8px; transition: background .15s; }
-.cp-rear-ean:hover { background: var(--wall); }
-.cp-rear-ean svg { display: block; width: 128px; height: 30px; }
+/* Bilet koçanı: kart kenarından kenarına delikli çizgi, iki yanda yarım ay oyuk, altında barkod */
+.cp-rear-stub { --nb: 7px; position: relative; flex: none; display: grid; justify-items: center; margin: auto -12px 0 -14px; padding: 9px 12px 0 14px; border-top: 1.5px dashed var(--line-2); }
+.cp-rear-stub::before, .cp-rear-stub::after { content: ''; position: absolute; top: calc(-1 * var(--nb) - 1px); width: calc(var(--nb) * 2); height: calc(var(--nb) * 2); border-radius: 50%; background: var(--wall); box-shadow: inset 0 0 0 1px var(--line); }
+.cp-rear-stub::before { left: calc(-1 * var(--nb) - 1px); clip-path: inset(0 0 0 calc(50% - 1px)); }
+.cp-rear-stub::after { right: calc(-1 * var(--nb) - 1px); clip-path: inset(0 calc(50% - 1px) 0 0); }
+.cp-rear-ean { padding: 4px 6px 3px; border-radius: 9px; }
+.cp-rear-ean svg { display: block; width: 138px; height: auto; }
 .cp-rear-foot { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .cp-kunye + .cp-rear-foot { margin-top: auto; }
+
+/* Okuyucu ışığı: barkodun üstüne gelince ince bir çizgi aşağı yukarı geçer */
+.cp-laser { position: relative; overflow: hidden; }
+.cp-laser::after { content: ''; position: absolute; left: 4px; right: 4px; top: 8%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--acc) 12% 88%, transparent); box-shadow: 0 0 10px 2px rgb(79 99 224 / .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+@media (hover: hover) { .cp-laser:hover::after { opacity: 1; animation: cp-laser 1.3s ease-in-out infinite alternate; } }
+.cp-laser:focus-visible::after { opacity: 1; animation: cp-laser 1.3s ease-in-out infinite alternate; }
+@keyframes cp-laser { from { top: 8%; } to { top: 74%; } }
+@media (prefers-reduced-motion: reduce) { .cp-laser::after { display: none; } }
 .cp-rear-foot .cp-step.is-line { flex: 1; min-width: 0; height: 40px; padding: 0 4px; justify-content: space-between; border-radius: 12px; background: var(--wall); box-shadow: none; }
 .cp-item.is-in .cp-rear-foot .cp-step.is-line { background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--acc-ring); }
 .cp-rear-foot .cp-step.is-line > button { width: 32px; height: 32px; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
@@ -200,7 +212,7 @@ button.cp-twist:hover { color: var(--ink); }
 }
 .cp-clip { grid-area: 2 / 1; z-index: 5; justify-self: end; align-self: center; margin-right: 12px; }
 
-.cp-deal { position: absolute; top: 10px; left: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px 4px 6px; border-radius: 8px; background: var(--deal); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: -.01em; pointer-events: none; box-shadow: 0 6px 12px -6px var(--deal); }
+.cp-deal { position: absolute; top: 10px; left: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 4px 9px; border-radius: 8px; background: var(--deal); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: -.01em; pointer-events: none; box-shadow: 0 6px 12px -6px var(--deal); }
 /* Eski fiyatın önündeki indirim: eksi yok, ok aşağıdaki yeni fiyatı gösterir */
 .cp-off { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 4px; border-radius: 6px; background: var(--deal-soft); color: var(--deal-deep); font-style: normal; font-size: 11px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
 .cp-off svg { flex: none; }
@@ -385,7 +397,7 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-sub:hover .cp-sub-shelf img:nth-child(3) { transform: translateX(4px) rotate(3deg); }
 .cp-sub:hover .cp-sub-shelf img:nth-child(2) { transform: translateY(-3px); }
 .cp-sub-shelf b { font-size: 30px; font-weight: 800; letter-spacing: -.03em; color: var(--acc); opacity: .85; margin-bottom: 8px; }
-.cp-sub-name { padding: 0 5px; font-size: 14px; font-weight: 750; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-sub-name { padding: .1em 5px; font-size: 14px; font-weight: 750; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cp-sub em { padding: 0 5px; font-style: normal; font-size: 12px; font-weight: 650; color: var(--mute-2); }
 .cp-sub.is-all .cp-sub-shelf { background: var(--tint); }
 .cp-sub.is-on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 12px 22px -16px var(--acc); }
@@ -399,7 +411,8 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-brand img { max-width: 100%; max-height: 34px; object-fit: contain; filter: grayscale(.35); transition: filter .2s; }
 .cp-brand:hover img, .cp-brand.is-on img { filter: none; }
 /* Uzun ya da bitişik adlar ("Ayca&Özısık&Ersoy") kutuya sığar: & işaretinden kırılır, iki satıra iner */
-.cp-brand b { max-width: 100%; font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: var(--ink-2); line-height: 1.2; text-align: center; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Satır aralığı ve üst-alt boşluk: Ö'nün noktası, ç / ş / ğ'nin kuyruğu kırpılmaz */
+.cp-brand b { max-width: 100%; padding-block: .14em; font-size: 14px; font-weight: 800; letter-spacing: -.01em; color: var(--ink-2); line-height: 1.3; text-align: center; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .cp-brand b.is-long { font-size: 12.5px; letter-spacing: -.02em; }
 .cp-brand em { position: absolute; left: 0; right: 0; bottom: 5px; font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--mute-2); text-align: center; }
 .cp-brand.is-on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 12px 22px -16px var(--acc); }
@@ -457,9 +470,10 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-kunye dd { font-size: 11.5px; }
   .cp-kunye dd button svg { display: none; }
   .cp-kunye .is-strong dd { font-size: 12.5px; }
-  .cp-rear-ean svg { width: 113px; height: 26px; }
+  .cp-rear-stub { --nb: 6px; margin: auto -9px 0 -11px; padding: 7px 9px 0 11px; }
+  .cp-rear-ean svg { width: 118px; }
   .cp-rear-foot { gap: 6px; margin-top: 6px; }
-  .cp-rear-ean { padding: 2px 6px; }
+  .cp-rear-ean { padding: 2px 4px; }
   .cp-rear-foot .cp-step.is-line { height: 38px; }
   .cp-rear-foot .cp-step.is-line > button { width: 30px; height: 30px; }
   .cp-rear-open { width: 38px; height: 38px; }

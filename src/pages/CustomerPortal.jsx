@@ -603,7 +603,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const currencies = paraBirimleri.filter(pb => pb.id !== 1);
   const discNum = fmtNum(discount).replace(/,00$/, '');
   const perk = discount > 0 && !fiyatId ? { big: `%${discNum}`, text: 'Hesap indiriminiz tüm fiyatlarda' } : fiyatId ? { big: '₺', text: 'Hesabınıza tanımlı fiyatlar' } : null;
-  const discountText = discount > 0 && !fiyatId ? `%${discNum} indirim` : (fiyatId ? 'Özel fiyat listesi' : '');
+  const accountDeal = discount > 0 && !fiyatId ? { big: `%${discNum}`, title: 'Hesap İndiriminiz', text: 'Tüm fiyatlara otomatik uygulanır' } : fiyatId ? { big: '₺', title: 'Özel Fiyat Listesi', text: 'Fiyatlar hesabınıza özel tanımlı' } : null;
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const activePath = useMemo(() => new Set(activeCatId != null ? ancestorsOf(catById, activeCatId).map(c => c.id) : []), [catById, activeCatId]);
   const crumbs = activeCat ? ancestorsOf(catById, activeCat.id).slice(0, -1) : [];
@@ -925,8 +925,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           <div className="cp-scrim" onClick={() => setZoom(null)} />
           <div className="cp-dialog cp-zoom">
             <p className="cp-zoom-name">{zoom.name}</p>
-            <Barcode code={zoom.code} unit={window.innerWidth >= 440 ? 3 : 2} height={120} />
-            <button type="button" className="cp-zoom-code" data-copy={zoom.code} title="Kopyalamak için tıklayın">{zoom.code}</button>
+            <span className="cp-zoom-bars">
+              <Barcode code={zoom.code} unit={window.innerWidth >= 440 ? 3 : 2} height={window.innerWidth >= 440 ? 132 : 88} digits />
+            </span>
+            <button type="button" className="cp-zoom-code" data-copy={zoom.code} title="Kopyalamak için tıklayın"><Ico.copy size={15} /> Numarayı kopyala</button>
             <button type="button" className="cp-cta is-soft" onClick={() => setZoom(null)} autoFocus>Kapat</button>
           </div>
         </div>
@@ -937,7 +939,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       {showProfile && (
         <ProfilePanel
           customer={customer}
-          discountText={discountText}
+          accountDeal={accountDeal}
           updateCustomer={updateCustomer}
           onSessionUpdate={onSessionUpdate}
           onClose={() => setShowProfile(false)}

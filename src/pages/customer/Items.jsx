@@ -98,7 +98,7 @@ function Tag({ p, d, ds, ctx, onSel, onOpen }) {
       {(gr || koli) && (
         <div className="cp-foot">
           <span>{gr && <><Ico.scale size={13} /> {gr.v}</>}</span>
-          <span>{koli && <>Koli içi <b>{koli.n}</b></>}</span>
+          <span>{koli && <>Koli İçi <b>{koli.n}</b></>}</span>
         </div>
       )}
     </div>
@@ -182,7 +182,7 @@ function TurnButton({ onClick }) {
 }
 
 const KUNYE_ICON = { kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.scale, kdv: Ico.percent, kdvh: Ico.percent, kdvd: Ico.percent, stok: Ico.layers, tarih: Ico.clock };
-const KUNYE_SHORT = { koli: 'Koli içi' };
+const KUNYE_SHORT = { koli: 'Koli İçi' };
 
 /** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
 function Rear({ p, d, ctx, qty, flipped, onFlip }) {
@@ -210,10 +210,13 @@ function Rear({ p, d, ctx, qty, flipped, onFlip }) {
           );
         })}
       </dl>
+      {/* Bilet koçanı: delikli çizginin altında barkod, rakamlarıyla; üstüne gelince okuyucu ışığı geçer */}
       {barkod && (
-        <button type="button" className="cp-rear-ean" onClick={() => ctx.onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt" title="Barkodu büyüt">
-          <Barcode code={barkod} unit={1} height={30} />
-        </button>
+        <div className="cp-rear-stub">
+          <button type="button" className="cp-rear-ean cp-laser" onClick={() => ctx.onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt" title="Barkodu büyüt">
+            <Barcode code={barkod} unit={1} height={26} digits />
+          </button>
+        </div>
       )}
       <footer className="cp-rear-foot">
         <QtyControl qty={qty} unit={d.priceMain.unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
@@ -235,7 +238,7 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
           <button type="button" className="cp-bay-btn" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
             <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
           </button>
-          {d.dealLabel && <span className="cp-deal"><Ico.drop size={12} stroke={2.8} />{d.dealLabel}</span>}
+          {d.dealLabel && <span className="cp-deal">{d.dealLabel}</span>}
           {flip && <TurnButton onClick={flip} />}
         </div>
         <div className="cp-plank" aria-hidden="true" />
@@ -254,10 +257,10 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
  * Geniş ekranda başlıklı sütunlar; daralınca kod, barkod, gramaj ve koli içi adın altına iner.
  */
 const LIST_COLS = [
-  { k: 'kod', on: 'stok_kodu', label: 'Ürün kodu', w: '104px' },
+  { k: 'kod', on: 'stok_kodu', label: 'Ürün Kodu', w: '104px' },
   { k: 'barkod', on: 'barkod', label: 'Barkod', w: '128px' },
   { k: 'gr', on: 'adet_gr', label: 'Gramaj', w: '70px' },
-  { k: 'koli', on: 'koli_ici_adet', label: 'Koli içi', w: '70px' },
+  { k: 'koli', on: 'koli_ici_adet', label: 'Koli İçi', w: '70px' },
 ];
 const listCols = (gorunum) => LIST_COLS.filter(c => gorunum?.[c.on]);
 
@@ -288,7 +291,7 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
     let body = '—';
     if (f && (c.k === 'kod' || c.k === 'barkod')) body = <IdChip f={f} hit={ctx.hitQ} icon />;
     else if (f && c.k === 'gr') body = <><Ico.scale size={13} />{f.v}</>;
-    else if (f && c.k === 'koli') body = <><i>Koli içi</i> <b>{f.n}</b> adet</>;
+    else if (f && c.k === 'koli') body = <><i>Koli İçi</i> <b>{f.n}</b> adet</>;
     return <span key={c.k} className={`cp-row-c is-${c.k}${f ? '' : ' is-empty'}`}>{body}</span>;
   };
   return (

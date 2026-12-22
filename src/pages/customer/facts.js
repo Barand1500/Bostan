@@ -44,15 +44,15 @@ const fmtWeight = (gr) => {
  */
 export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, list }) {
   const out = [];
-  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün kodu', v: String(p.stokKodu), copy: true });
+  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün Kodu', v: String(p.stokKodu), copy: true });
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.koli_ici_adet) {
     const count = packCount(p, pr, selected, list) ?? 1;
-    out.push({ k: 'koli', label: 'Koli içi adet', v: `${count} adet`, n: count });
+    out.push({ k: 'koli', label: 'Koli İçi Adet', v: `${count} adet`, n: count });
   }
   if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(gramaj) });
-  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / envanter', v: trimNum(p.stokMiktari) });
-  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
+  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / Envanter', v: trimNum(p.stokMiktari) });
+  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat Güncellendi', v: updated });
   return out;
 }
 
@@ -65,17 +65,18 @@ export function specRows(d, { withDate = false } = {}) {
   const per = d.priceMain.unit;
   const rows = [];
   const fact = (k, label) => { const f = by.get(k); if (f) rows.push({ k, label, v: f.v, copy: f.copy }); };
-  fact('kod', 'Ürün kodu');
+  // Etiketler Baş Harfleri Büyük (uygulamanın genel yazım kuralı)
+  fact('kod', 'Ürün Kodu');
   fact('barkod', 'Barkod');
-  fact('koli', 'Koli içi adet');
+  fact('koli', 'Koli İçi Adet');
   fact('gr', 'Gramaj');
   if (d.kdv) {
-    rows.push({ k: 'kdv', label: 'KDV oranı', v: `%${d.kdv.rate}` });
-    rows.push({ k: 'kdvh', label: 'KDV hariç fiyat', short: 'KDV hariç', v: `${fmtNum(d.kdv.haric)} ${d.kdv.sembol}`, per });
-    rows.push({ k: 'kdvd', label: 'KDV dahil fiyat', short: 'KDV dahil', v: `${fmtNum(d.kdv.withKdv)} ${d.kdv.sembol}`, per, strong: true });
+    rows.push({ k: 'kdv', label: 'KDV Oranı', v: `%${d.kdv.rate}` });
+    rows.push({ k: 'kdvh', label: 'KDV Hariç Fiyat', short: 'KDV Hariç', v: `${fmtNum(d.kdv.haric)} ${d.kdv.sembol}`, per });
+    rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: `${fmtNum(d.kdv.withKdv)} ${d.kdv.sembol}`, per, strong: true });
   }
   fact('stok', 'Stok');
-  if (withDate) fact('tarih', 'Fiyat güncellendi');
+  if (withDate) fact('tarih', 'Fiyat Güncellendi');
   return rows;
 }
 

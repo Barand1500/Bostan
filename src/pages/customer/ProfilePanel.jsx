@@ -9,7 +9,7 @@ const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Typ
  * Hesap kartı: bilgileri düzenleme + şifre değiştirme + mevcut şifreyi unuttum (e-postaya kod).
  * Davranış eski profil modalıyla aynı: updateCustomer + onSessionUpdate, /verify-password, /send-reset-code ...
  */
-export default function ProfilePanel({ customer, discountText, updateCustomer, onSessionUpdate, onClose, notify, onLogout }) {
+export default function ProfilePanel({ customer, accountDeal, updateCustomer, onSessionUpdate, onClose, notify, onLogout }) {
   const [form, setForm] = useState(() => ({
     title: customer.name || '',
     taxId: customer.taxId || '',
@@ -125,16 +125,21 @@ export default function ProfilePanel({ customer, discountText, updateCustomer, o
         <div className="cp-drawer-body">
           {/* Müşteri kartı */}
           <div className="cp-acc-card">
-            <span className="cp-acc-hole" aria-hidden="true" />
             <div className="cp-acc-av">{initials}</div>
             <div className="cp-acc-who">
               <b>{form.title || customer.name}</b>
               {form.email && <span><Ico.mail size={14} /> {form.email}</span>}
               {form.phone && <span><Ico.phone size={14} /> {form.phone}</span>}
             </div>
+            {/* Hesaba özel indirim / fiyat listesi: kartın içinde, büyük ve net */}
+            {accountDeal && (
+              <div className="cp-acc-deal">
+                <b>{accountDeal.big}</b>
+                <span><strong>{accountDeal.title}</strong><small>{accountDeal.text}</small></span>
+              </div>
+            )}
             <div className="cp-acc-foot">
               <span className="cp-acc-no">MÜŞTERİ NO · {String(customer.id ?? '').padStart(5, '0')}</span>
-              {discountText && <span className="cp-acc-badge">{discountText}</span>}
             </div>
           </div>
 

@@ -99,7 +99,7 @@ export default function OrderTicket({ order, siteName, onClose }) {
               {order.saving > 0.004 && <div className="is-end is-save"><dt>İndirim</dt><dd><Money n={order.saving} /></dd></div>}
             </dl>
             <div className="cp-ticket-code">
-              <Barcode code={String(order.no)} unit={2} height={52} label={`Sipariş numarası ${order.no}`} />
+              <Barcode code={String(order.no)} unit={2} height={104} label={`Sipariş numarası ${order.no}`} />
               <span>{String(order.no).split('').join(' ')}</span>
             </div>
           </article>

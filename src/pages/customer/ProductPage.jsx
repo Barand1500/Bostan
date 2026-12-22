@@ -87,6 +87,28 @@ function useTurn(enabled) {
   return { ref, handlers };
 }
 
+/*
+ * Koli seçilince resim çoğaltılmaz: sahnenin köşesinde koli içini gösteren küçük bir kutu çıkar.
+ * Kutudaki her kare bir adet (24'e kadar birebir), kareler sırayla dolar; yanında "1 koli içinde 6 adet".
+ */
+function packCols(n) {
+  for (let c = Math.ceil(Math.sqrt(n)); c <= 6; c++) if (n % c === 0) return c;
+  return Math.min(6, Math.ceil(Math.sqrt(n * 1.3)));
+}
+
+function PackBadge({ n, unit }) {
+  const count = Math.max(2, Math.round(n));
+  const cells = count <= 24 ? count : 16;
+  return (
+    <span className="cp-pack">
+      <span className="cp-pack-box" style={{ '--cols': packCols(cells) }} aria-hidden="true">
+        {Array.from({ length: cells }, (_, i) => <i key={i} style={{ '--i': i }} />)}
+      </span>
+      <span className="cp-pack-txt"><small>1 {unit} içinde</small><b>{fmtQty(n)} adet</b></span>
+    </span>
+  );
+}
+
 function useReduced() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -126,19 +148,13 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
     <div className={`cp-pdp-in${dir ? ` is-nav${dir < 0 ? ' is-prev' : ''}` : ''}`}>
       <div className="cp-pdp-media">
         {trail.length > 0 && <p className="cp-trail">{trail.join(' › ')}</p>}
-        <section className={`cp-pdp-stage${packed ? ' is-packed' : ''}`} {...handlers}>
+        <section className="cp-pdp-stage" {...handlers}>
           <div className="cp-turn" ref={turnRef}>
-            {packed && (
-              <span className="cp-stack" aria-hidden="true">
-                <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
-                <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
-              </span>
-            )}
             <Packshot src={p.image} dv={ctx.dv} name={p.name} className="cp-hero" eager />
-            {packed && <span className="cp-stack-n">{d.packInfo ? `×${fmtQty(d.pr.carpan)}` : ''}</span>}
           </div>
           <div className="cp-plinth" aria-hidden="true" />
-          {d.dealLabel && <span className="cp-deal is-big"><Ico.drop size={15} stroke={2.8} />{d.dealLabel}</span>}
+          {d.dealLabel && <span className="cp-deal is-big">{d.dealLabel}</span>}
+          {packed && <PackBadge key={d.idx} n={d.pr.carpan} unit={d.priceMain.unit} />}
         </section>
       </div>
 
@@ -195,12 +211,16 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
           </dl>
         )}
 
+        {/* Barkod: okuyucu vizörü içinde, rakamlarıyla; yanında kopyala ve büyüt */}
         {barkod && (
           <div className="cp-ean">
-            <button type="button" className="cp-ean-bars" onClick={() => onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt">
-              <Barcode code={barkod} unit={2} height={60} />
+            <button type="button" className="cp-ean-bars cp-laser" onClick={() => onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt" title="Barkodu büyüt">
+              <Barcode code={barkod} unit={2} height={60} digits />
             </button>
-            <button type="button" className="cp-ean-num" data-copy={barkod} title="Kopyalamak için tıklayın">{barkod}</button>
+            <div className="cp-ean-acts">
+              <button type="button" data-copy={barkod} title="Kopyalamak için tıklayın"><Ico.copy size={15} /> Kopyala</button>
+              <button type="button" onClick={() => onZoom?.(barkod, p.name)}><Ico.zoom size={15} /> Büyüt</button>
+            </div>
           </div>
         )}
       </section>
