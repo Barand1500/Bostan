@@ -120,7 +120,7 @@
 /* ---------- Ortak Üst Çizgi Hizasında Etiketli (Notched) Giriş Stili ---------- */
 .bx-fl { position: relative; display: flex; flex-direction: column; padding-top: 8px; min-width: 0; }
 .bx-fl-lbl {
-  position: absolute; top: 8px; left: 11px; transform: translateY(-50%); z-index: 2;
+  position: absolute; top: 8px; left: 11px; transform: translateY(-50%); z-index: 4;
   padding: 0 5px; font-size: 11.5px; font-weight: 650; line-height: 1.1;
   color: var(--bx-ink-2);
   background: linear-gradient(180deg, var(--bx-notch-out, #fff) 52%, var(--bx-notch-in, #fff) 52%);

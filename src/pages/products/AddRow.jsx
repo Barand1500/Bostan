@@ -183,7 +183,22 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         <div className="pr-add-price">
           <div className={`pr-fl${bad.price ? ' is-bad' : ''}`}>
             <span className="pr-fl-lbl">Fiyat</span>
-            <input data-add="price" className={`pr-in${bad.price ? ' is-bad' : ''}`} inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+            <div className={`pr-igroup${bad.price ? ' is-bad' : ''}`}>
+              <input data-add="price" className="is-num" inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+              {paraBirimleri.length > 1 ? (
+                <SelectDropdown
+                  data-t="cur"
+                  className="is-grp"
+                  minWidth={115}
+                  value={d.para_birimi_id}
+                  onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
+                  options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+                  ariaLabel="Para Birimi"
+                />
+              ) : (
+                <span className="pr-igrp-suf">{paraBirimleri[0]?.sembol || '₺'}</span>
+              )}
+            </div>
           </div>
           {(() => {
             const pr = parseFloat(d.price);
@@ -194,37 +209,29 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             }
             return null;
           })()}
-          {paraBirimleri.length > 1 && (
-            <SelectDropdown
-              data-t="cur"
-              className="is-cell is-cur"
-              minWidth={120}
-              value={d.para_birimi_id}
-              onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
-              options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
-              ariaLabel="Para Birimi"
-            />
-          )}
         </div>
       </td>
 
       <td>
         <div className="pr-fl">
           <span className="pr-fl-lbl">KDV</span>
-          <SelectDropdown
-            data-t="kdv"
-            className="is-cell"
-            minWidth={130}
-            value={d.kdv}
-            onChange={(v) => set('kdv', v)}
-            options={[{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}` }))]}
-            placeholder="KDV Yok"
-            ariaLabel="KDV Oranı"
-          />
+          <div className="pr-igroup">
+            <SelectDropdown
+              data-t="kdv"
+              className="is-grp is-grow"
+              minWidth={110}
+              value={d.kdv}
+              onChange={(v) => set('kdv', v)}
+              options={[{ value: '', label: 'Yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}` }))]}
+              placeholder="Yok"
+              ariaLabel="KDV Oranı"
+            />
+            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
+              <button type="button" data-t="kdvd" disabled={d.kdv === ''} className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>Dahil</button>
+              <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>Hariç</button>
+            </div>
+          </div>
         </div>
-        {d.kdv !== '' && (
-          <button type="button" data-t="kdvd" className="pr-minitog" onClick={() => set('kdv_dahil', d.kdv_dahil ? 0 : 1)} aria-label="KDV dahil mi hariç mi">{d.kdv_dahil ? 'Dahil' : 'Hariç'}</button>
-        )}
       </td>
 
       <td>
@@ -280,28 +287,22 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       </td>
 
       <td className="is-num">
-        <div className="pr-add-isk">
-          <div className="pr-fl">
-            <span className="pr-fl-lbl">İskonto Tipi</span>
-            <SelectDropdown
-              data-t="isktip"
-              className="is-cell is-tiny"
-              minWidth={140}
-              value={d.iskonto_tipi}
-              onChange={(v) => set('iskonto_tipi', v)}
-              options={[{ value: 'oran', label: '% Yüzde' }, { value: 'tutar', label: '₺ Tutar' }]}
-              ariaLabel="İskonto Türü"
-            />
-          </div>
-          <div className="pr-fl">
-            <span className="pr-fl-lbl">İskonto</span>
-            <input data-t="isk" className="pr-in is-mini" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="0" aria-label="İskonto Değeri" />
+        <div className="pr-fl">
+          <span className="pr-fl-lbl">İskonto</span>
+          <div className="pr-igroup">
+            <input data-t="isk" className="is-num" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="0" aria-label="İskonto Değeri" />
+            <div className="pr-igrp-seg" role="group" aria-label="İskonto Türü">
+              <button type="button" data-t="isktip" className={(d.iskonto_tipi || 'oran') === 'oran' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'oran')}>%</button>
+              <button type="button" className={d.iskonto_tipi === 'tutar' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'tutar')}>{paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1))?.sembol || '₺'}</button>
+            </div>
           </div>
         </div>
       </td>
 
       <td className="pr-td-stock is-num">
-        <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" />
+        <div className="pr-stock-sw">
+          <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" />
+        </div>
         <div className="pr-fl">
           <span className="pr-fl-lbl">Miktar</span>
           {hasPack ? (

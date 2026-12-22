@@ -170,7 +170,7 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
 /* ---------- Form alanları ve düğmeler (diğer yönetim sayfalarında da kullanılabilir) ---------- */
 .adm-field { position: relative; display: flex; flex-direction: column; gap: 0; padding-top: 8px; min-width: 0; }
 .adm-field > span {
-  position: absolute; top: 8px; left: 12px; transform: translateY(-50%); z-index: 2;
+  position: absolute; top: 8px; left: 12px; transform: translateY(-50%); z-index: 4;
   margin: 0; padding: 0 5px; font-size: 11.5px; font-weight: 650; line-height: 1.1;
   color: var(--bx-ink-2);
   background: linear-gradient(180deg, var(--bx-notch-out, #fff) 52%, var(--bx-notch-in, #fff) 52%);
