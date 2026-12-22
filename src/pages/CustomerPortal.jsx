@@ -4,9 +4,8 @@ import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import useCatalog, { ancestorsOf, kidsOf } from './customer/useCatalog';
 import useSpotlight from './customer/useSpotlight';
-import { ShelfItem, StripCard, Money } from './customer/Items';
-import { ReyonTree, SubShelves, BrandStrip } from './customer/Browse';
-import Scroller from './customer/Scroller';
+import { ShelfItem, ListRow, ListFrame, Money } from './customer/Items';
+import { ReyonTree, SubShelves, BrandStrip, BrandPicker } from './customer/Browse';
 import ProductPage from './customer/ProductPage';
 import CartPanel from './customer/CartPanel';
 import OrderTicket from './customer/OrderTicket';
@@ -26,15 +25,15 @@ import '../styles/cp-cart.css';
  * MÜŞTERİ EKRANI — "Bostan Rafı"
  * Raf görünümü: her ürün çerçeveli bir gözde, ahşap raf tahtasının üstünde durur; altında market rafındaki
  * gibi bir etiket asılıdır (kod, barkod, fiyat, KDV, gramaj, koli içi). Kart dönünce arkasında künye vardır.
- * Şerit görünümü: reyon reyon yatay kayan sade kartlar.
+ * Liste görünümü: satır satır; başlıklı sütunlar (ürün, kod, barkod, gramaj, koli içi, fiyat, sepet).
+ * Telefonda alt menü: Reyonlar · Markalar · Sepet · Hesap (barkod okutma arama kutusunun içinde).
  * Renk 60-30-10: %60 beyaz duvar ve etiket · %30 mavi yapı (raf, çizgi, lacivert yazı) · %10 canlı mavi vurgu.
  */
 
 const API_URL = '/api';
 const PAGE = 24;           // raf görünümünde sayfa başına ürün
-const CARD_PAGE = 48;      // sıkı kart ızgarasında sayfa başına ürün
-const STRIP_PAGE = 6;      // şerit görünümünde sayfa başına reyon şeridi
-const STRIP_N = 12;        // bir şeritte gösterilen ürün
+const ROW_PAGE = 40;       // liste görünümünde sayfa başına satır
+const LAST_N = 4;          // "Son siparişiniz" ilk açılışta kaç satır
 const SIDE_W = 272;
 const SIDE_MIN = 220;
 const SIDE_MAX = 440;
@@ -99,13 +98,14 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [catId, setCatIdRaw] = useState(() => readLS('cp2_cat', null));
   const [brands, setBrands] = useState([]);
   const [sortBy, setSortBy] = useState('default');
-  const [view, setViewRaw] = useState(() => (['list', 'serit'].includes(readLS('cp2_view', 'raf')) ? 'serit' : 'raf'));
+  // Eski kayıtlar ('list', 'serit') listeye açılır
+  const [view, setViewRaw] = useState(() => (['list', 'serit', 'liste'].includes(readLS('cp2_view', 'raf')) ? 'liste' : 'raf'));
   const [catQuery, setCatQuery] = useState('');
   const [detail, setDetail] = useState(null);   // açık ürün sayfası { id, unitIdx, dir }
   const [flip, setFlip] = useState({ id: null, key: '' }); // arkası dönük kart (aynı anda tek kart)
   const [zoom, setZoom] = useState(null);       // büyütülmüş barkod { code, name }
   const [sortOpen, setSortOpen] = useState(false);
-  const [sheet, setSheet] = useState(null);     // 'cats' | 'scan'
+  const [sheet, setSheet] = useState(null);     // 'cats' | 'brands' | 'scan'
   const [showProfile, setShowProfile] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [toast, setToast] = useState(null);
@@ -123,6 +123,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [showCart, setShowCart] = useState(false);
   const [ticket, setTicket] = useState(null);
   const [lastOrder, setLastOrder] = useState(() => readLS(`cp3_last_${customer.id}`, null));
+  const [lastOpen, setLastOpen] = useState(false);
 
   const wide = useMedia('(min-width: 1180px)');
   const reduced = useMedia('(prefers-reduced-motion: reduce)');
@@ -268,7 +269,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           setDockHidden(false);
           setTimeout(() => flyToCart(from, ghost), 300);
         } else flyToCart(from, ghost);
-        const bay = cell?.querySelector('.cp-bay, .cp-card-img');
+        const bay = cell?.querySelector('.cp-bay, .cp-row-img');
         if (bay?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
           bay.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-6px) scale(1.02)', offset: 0.35 }, { transform: 'translateY(0)' }], { duration: 420, easing: 'cubic-bezier(.3, .7, .2, 1)' });
         }
@@ -502,21 +503,19 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   };
 
   /* ---------- Sayfalama (sonsuz kaydırma) ---------- */
-  const strips = view === 'serit' && grouped;
-  const pageSize = strips ? STRIP_PAGE : view === 'serit' ? CARD_PAGE : PAGE;
+  const pageSize = view === 'liste' ? ROW_PAGE : PAGE;
   const filterKey = `${q}|${activeCatId}|${brands.join(',')}|${sortBy}|${view}|${dealsOn}`;
   const visible = vis.key === filterKey ? vis.n : pageSize;
   const flipId = flip.key === filterKey ? flip.id : null;   // reyon / arama değişince kart öne döner
   const totalItems = filtered.length;
-  const shown = useMemo(() => {
-    if (strips) return sections.slice(0, visible).map(s => ({ ...s, offset: 0 }));
-    return sections.reduce((acc, s) => {
+  const shown = useMemo(() => (
+    sections.reduce((acc, s) => {
       const used = acc.length ? acc[acc.length - 1].offset + acc[acc.length - 1].items.length : 0;
       const items = s.items.slice(0, Math.max(0, visible - used));
       return items.length ? [...acc, { ...s, items, offset: used }] : acc;
-    }, []);
-  }, [strips, sections, visible]);
-  const hasMore = strips ? visible < sections.length : visible < totalItems;
+    }, [])
+  ), [sections, visible]);
+  const hasMore = visible < totalItems;
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -549,7 +548,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   /* ---------- Klavyeyle rafta gezinme: oklar ürünler arasında, + / − miktar ---------- */
   const onGridKey = (e) => {
     const t = e.target;
-    if (!(t instanceof HTMLElement) || !t.matches('.cp-bay-btn, .cp-card-imgbtn, .cp-name button, .cp-card-name button')) return;
+    if (!(t instanceof HTMLElement) || !t.matches('.cp-bay-btn, .cp-row-img, .cp-name button, .cp-row-name button')) return;
     const cell = t.closest('[data-pid]');
     if (!cell) return;
     if (e.key === '+' || e.key === '-') {
@@ -575,7 +574,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         if (score < best) { best = score; j = k; }
       });
     }
-    const next = cells[j]?.querySelector('.cp-bay-btn, .cp-card-imgbtn');
+    const next = cells[j]?.querySelector('.cp-bay-btn, .cp-row-img');
     if (!next) return;
     e.preventDefault();
     next.focus({ preventScroll: true });
@@ -635,17 +634,19 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return lastOrder.items.map(it => productById.get(it.pid)).filter(p => p && p.inStock !== false && !seen.has(p.id) && seen.add(p.id));
   }, [lastOrder, productById]);
 
-  const secHeadIn = (s) => {
+  // Son sipariş: yalnızca ana sayfada (reyon, marka, indirim seçili değilken), liste görünümünde
+  const showLast = grouped && activeCatId == null && !dealsOn && brands.length === 0 && lastItems.length > 0;
+
+  const secHead = (s) => {
     const full = sections.find(x => x.key === s.key)?.items.length ?? s.items.length;
     return (
-      <>
+      <header className="cp-sec-head">
         <h3>{s.cat ? <button type="button" onClick={() => pickCat(s.cat.id)}>{s.cat.name}</button> : <span>{s.title}</span>}</h3>
         <em>{full}</em>
         {s.cat && <button type="button" className="cp-sec-all" onClick={() => pickCat(s.cat.id)} aria-label={`${s.cat.name}: tümünü gör`}>Tümü <Ico.chev size={15} /></button>}
-      </>
+      </header>
     );
   };
-  const secHead = (s) => <header className="cp-sec-head">{secHeadIn(s)}</header>;
 
   const tree = (onDone) => (
     <ReyonTree
@@ -786,7 +787,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               </div>
               <div className="cp-seg" role="group" aria-label="Görünüm">
                 <button type="button" className={view === 'raf' ? 'is-on' : ''} onClick={() => setView('raf')} aria-pressed={view === 'raf'} title="Raf"><Ico.grid size={17} /></button>
-                <button type="button" className={view === 'serit' ? 'is-on' : ''} onClick={() => setView('serit')} aria-pressed={view === 'serit'} title="Şerit"><Ico.list size={17} /></button>
+                <button type="button" className={view === 'liste' ? 'is-on' : ''} onClick={() => setView('liste')} aria-pressed={view === 'liste'} title="Liste"><Ico.list size={17} /></button>
               </div>
             </div>
           </div>
@@ -810,38 +811,36 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               <h3>{q ? <>“{search.trim()}” bulunamadı</> : 'Bu seçimde ürün yok'}</h3>
               <button type="button" className="cp-cta is-soft" onClick={resetAll}>Tüm ürünler</button>
             </div>
-          ) : view === 'serit' ? (
-            <>
-              {strips && activeCatId == null && lastItems.length > 0 && (
-                <section className="cp-sec is-strip is-last">
-                  <Scroller className="cp-strip" label="Son siparişiniz" headClass="cp-sec-head" head={(
-                    <>
-                      <h3><span>Son siparişiniz</span></h3>
-                      <em>{lastItems.length}</em>
-                      <button type="button" className="cp-sec-all" onClick={reorder}><Ico.refresh size={14} /> Tekrarla</button>
-                    </>
-                  )}>
-                    {lastItems.map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i} />)}
-                  </Scroller>
-                </section>
-              )}
-              {strips ? shown.map((s, si) => (
-                <section key={s.key} className="cp-sec is-strip">
-                  <Scroller className="cp-strip" label={s.cat ? s.cat.name : s.title} headClass="cp-sec-head" head={secHeadIn(s)}>
-                    {(s.cat ? s.items.slice(0, STRIP_N) : s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i} eager={si < 2 && i < 6} />)}
-                    {s.cat && s.items.length > STRIP_N && (
-                      <button type="button" className="cp-morecard" onClick={() => pickCat(s.cat.id)}>
-                        <span>Tümü</span><b>{s.items.length}</b><Ico.chev size={18} />
+          ) : view === 'liste' ? (
+            <ListFrame gorunum={gorunum}>
+              {showLast && (
+                <section className="cp-sec is-last">
+                  <header className="cp-sec-head">
+                    <h3><span>Son siparişiniz</span></h3>
+                    <em>{lastItems.length}</em>
+                    <button type="button" className="cp-sec-all" onClick={reorder}><Ico.refresh size={14} /> Tekrarla</button>
+                  </header>
+                  <div className="cp-lrows">
+                    {(lastOpen ? lastItems : lastItems.slice(0, LAST_N)).map((p, i) => <ListRow key={p.id} {...itemProps(p)} index={i} eager />)}
+                  </div>
+                  {lastItems.length > LAST_N && (
+                    <div className="cp-lmore">
+                      <button type="button" aria-expanded={lastOpen} onClick={() => setLastOpen(v => !v)}>
+                        {lastOpen ? 'Daha az göster' : `${lastItems.length - LAST_N} ürün daha`} <Ico.down size={15} />
                       </button>
-                    )}
-                  </Scroller>
+                    </div>
+                  )}
                 </section>
-              )) : (
-                <div className="cp-cards">
-                  {shown.flatMap(s => s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i % CARD_PAGE} eager={i < 12} />)}
-                </div>
               )}
-            </>
+              {shown.map(s => (
+                <section key={s.key} className="cp-sec">
+                  {grouped && secHead(s)}
+                  <div className="cp-lrows">
+                    {s.items.map((p, i) => <ListRow key={p.id} {...itemProps(p)} index={(s.offset + i) % ROW_PAGE} eager={s.offset + i < 12} />)}
+                  </div>
+                </section>
+              ))}
+            </ListFrame>
           ) : (
             shown.map(s => (
               <section key={s.key} className="cp-sec">
@@ -869,7 +868,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       {/* ===== Telefon: alt menü ===== */}
       <nav className={`cp-dock${dockHidden && !sheet ? ' is-hidden' : ''}`} aria-label="Hızlı menü">
         <button type="button" className={sheet === 'cats' ? 'is-on' : ''} onClick={() => setSheet('cats')}><Ico.layers size={21} /><span>Reyonlar</span></button>
-        <button type="button" className={sheet === 'scan' ? 'is-on' : ''} onClick={() => setSheet('scan')}><Ico.barcode size={21} /><span>Tara</span></button>
+        <button type="button" className={sheet === 'brands' ? 'is-on' : ''} onClick={() => setSheet('brands')} aria-label={`Markalar${brands.length ? `, ${brands.length} seçili` : ''}`}>
+          <span className="cp-dock-ico"><Ico.brand size={21} />{brands.length > 0 && <i className="cp-badge is-acc">{brands.length}</i>}</span>
+          <span>Markalar</span>
+        </button>
         <button type="button" className={`cp-dock-cart${showCart ? ' is-on' : ''}`} data-cart-target="" onClick={() => setShowCart(true)}>
           <span className="cp-dock-ico"><Ico.basket size={22} />{cartCount > 0 && <i className="cp-badge">{cartCount}</i>}</span>
           <span>{cartCount ? <Money key={Math.round(cartSum.total * 100)} n={cartSum.total} className="cp-roll" /> : 'Sepet'}</span>
@@ -905,6 +907,16 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       {sheet === 'cats' && (
         <Sheet title="Reyonlar" onClose={() => setSheet(null)}>
           {(close) => tree(close)}
+        </Sheet>
+      )}
+      {sheet === 'brands' && (
+        <Sheet title="Markalar" className="is-brands" onClose={() => setSheet(null)}>
+          {(close) => (
+            <BrandPicker
+              list={brandList} selected={brands} onToggle={toggleBrand} onClear={() => setBrands([])}
+              count={filtered.length} onDone={() => { close(); toTop(); }}
+            />
+          )}
         </Sheet>
       )}
 

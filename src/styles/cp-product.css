@@ -13,10 +13,15 @@
 .cp-pdp-cart { position: relative; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--acc); color: #fff; box-shadow: 0 10px 20px -12px var(--acc); transition: background .15s; }
 .cp-pdp-cart:hover { background: var(--acc-deep); }
 
-.cp-pdp-in { width: 100%; max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(360px, 520px); align-items: start; gap: clamp(24px, 4vw, 64px); padding: 4px var(--pad) 64px; }
+.cp-pdp-in { width: 100%; max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(360px, 520px); align-items: stretch; gap: clamp(24px, 4vw, 64px); padding: 4px var(--pad) 64px; }
+
+/* Sol sütun: üstte reyon yolu, altında resim kutusu. Kutu sağ sütunun boyuna uzar (ekrana sığdığı kadar),
+   böylece iki sütun aynı hizada başlar ve biter; sağ sütun uzunsa kutu yapışık kalır. */
+.cp-pdp-media { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cp-trail { flex: none; padding: 0 6px; font-size: 12.5px; font-weight: 650; line-height: 1.4; color: var(--mute); overflow-wrap: anywhere; }
 
 /* ---------- Sahne ---------- */
-.cp-pdp-stage { --shot-bg: #fff; position: sticky; top: 76px; height: clamp(420px, calc(100dvh - 104px), 760px); border-radius: 30px; background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); overflow: hidden; perspective: 1300px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cp-pdp-stage { --shot-bg: #fff; position: sticky; top: 76px; flex: 1 1 auto; min-height: 420px; max-height: clamp(420px, calc(100dvh - 104px), 820px); border-radius: 30px; background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); overflow: hidden; perspective: 1300px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .cp-pdp-stage:active { cursor: grabbing; }
 .cp-turn { position: absolute; left: 13%; right: 13%; top: 9%; bottom: 17%; z-index: 1; transform: rotateY(var(--turn, 0deg)); transform-style: preserve-3d; will-change: transform; }
 .cp-turn .cp-shot { mix-blend-mode: multiply; }
@@ -25,7 +30,7 @@
 .cp-turn .cp-shot .cp-art { left: 10%; top: 4%; width: 80%; height: 95%; }
 .cp-turn .cp-shot.is-photo img { left: 4%; top: 4%; width: 92%; height: 92%; border-radius: 18px; }
 .cp-plinth { position: absolute; left: 17%; right: 17%; bottom: calc(17% - 30px); height: 60px; border-radius: 50%; background: linear-gradient(180deg, #fff 50%, #e9edf8 100%); box-shadow: 0 26px 36px -22px rgb(18 26 62 / .42), inset 0 -3px 0 #dfe4f3; }
-.cp-deal.is-big { top: 20px; left: 20px; z-index: 3; padding: 7px 13px; border-radius: 11px; font-size: 15px; }
+.cp-deal.is-big { top: 20px; left: 20px; z-index: 3; gap: 3px; padding: 7px 13px 7px 10px; border-radius: 11px; font-size: 15px; }
 
 /* Koli seçilince: ürün kolideki gibi üç sıra olur */
 .cp-stack { position: absolute; inset: 0; }
@@ -36,8 +41,7 @@
 .cp-stack-n { position: absolute; right: 2%; top: 4%; z-index: 4; padding: 5px 11px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 800; animation: cp-grow .3s var(--ease); }
 
 /* ---------- Bilgi sütunu ---------- */
-.cp-pdp-info { min-width: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 8px; animation: cp-rise .45s var(--ease) .05s backwards; }
-.cp-trail { font-size: 12.5px; font-weight: 650; color: var(--mute); margin-bottom: -10px; }
+.cp-pdp-info { align-self: start; min-width: 0; display: flex; flex-direction: column; gap: 18px; animation: cp-rise .45s var(--ease) .05s backwards; }
 .cp-pdp-name { font-size: clamp(24px, 2.3vw, 34px); font-weight: 800; letter-spacing: -.03em; line-height: 1.14; overflow-wrap: anywhere; }
 .cp-pdp-desc { font-size: 14.5px; color: var(--mute); line-height: 1.55; margin-top: -6px; }
 
@@ -53,7 +57,7 @@
 
 .cp-pdp-price { display: flex; flex-direction: column; gap: 3px; padding: 18px 20px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }
 .cp-pdp-old { display: flex; align-items: center; gap: 8px; font-size: 17px; }
-.cp-pdp-old em { font-style: normal; padding: 2px 8px; border-radius: 7px; background: var(--deal); color: #fff; font-size: 12px; font-weight: 800; }
+.cp-pdp-old .cp-off { padding: 2px 8px 2px 5px; border-radius: 8px; font-size: 12.5px; }
 .cp-pdp-old s { color: var(--mute-2); font-weight: 650; text-decoration-thickness: 1.5px; }
 .cp-pdp-now { display: flex; align-items: baseline; gap: 8px; }
 .cp-pdp-now .cp-m { font-size: 38px; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; color: var(--ink); }
@@ -95,7 +99,7 @@
 /* Ayarlar sayfasındaki önizleme: sayfa değil, kutu */
 .cp-pdp.is-inline { position: static; overflow: visible; background: none; animation: none; }
 .cp-pdp.is-inline .cp-pdp-in { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 18px; }
-.cp-pdp.is-inline .cp-pdp-stage { position: relative; top: 0; height: 260px; cursor: default; }
+.cp-pdp.is-inline .cp-pdp-stage { position: relative; top: 0; flex: none; height: 260px; min-height: 0; max-height: none; cursor: default; }
 .cp-pdp.is-inline .cp-pdp-info { gap: 14px; }
 .cp-pdp.is-inline .cp-pdp-name { font-size: 20px; }
 .cp-pdp.is-inline .cp-pdp-now .cp-m { font-size: 28px; }
@@ -132,7 +136,9 @@
   .cp-pdp-nav button { width: 40px; height: 40px; }
   .cp-pdp-cart { width: 42px; height: 42px; border-radius: 13px; }
   .cp-pdp-in { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 0 24px; }
-  .cp-pdp-stage { position: relative; top: 0; height: clamp(280px, 48dvh, 440px); margin: 0 12px; border-radius: 26px; }
+  .cp-pdp-media { gap: 8px; }
+  .cp-trail { padding: 0 18px; font-size: 12px; }
+  .cp-pdp-stage { position: relative; top: 0; flex: none; height: clamp(280px, 48dvh, 440px); min-height: 0; max-height: none; margin: 0 12px; border-radius: 26px; }
   .cp-pdp-info { padding: 20px 14px 0; gap: 16px; }
   .cp-pdp-name { font-size: 23px; }
   .cp-pdp-now .cp-m { font-size: 32px; }

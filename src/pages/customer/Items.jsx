@@ -7,18 +7,28 @@ import QtyControl from './QtyControl';
 import Barcode from './Barcode';
 
 /*
- * Raf ürünü ve şerit kartı.
+ * Raf ürünü ve liste satırı.
  *   Raf: çerçeveli bir göz; ürün ahşap raf tahtasının üstünde durur, altında raf etiketi asılıdır.
- *   Şerit: yatay kayan, sade kart: görsel, ad, kod, fiyat ve yanında "Ekle".
+ *   Liste: satır satır; görsel, ad, ürün kodu, barkod, gramaj, koli içi, fiyat ve "Ekle" sütun sütun.
  * Etiket patronun sırasıyla: ad (bölünmeden) → ürün kodu · barkod (tıklayınca kopyalanır) → fiyat
  * (eski üstte, yeni altta; üstte sade adet, altta belirgin koli) → "%1 KDV dahil" → solda gramaj, sağda koli içi.
- * İki kart da köşedeki düğmeyle döner; arka yüzde künye (ürün sayfasıyla aynı sıra) ve barkodun çizimi vardır.
+ * Raf kartı köşedeki düğmeyle döner; arkasında künye (ürün sayfasıyla aynı sıra), barkod çizimi ve miktar vardır.
  */
 
 export function Money({ n, sym = '₺', className }) {
   const s = fmtNum(n);
   const i = s.lastIndexOf(',');
   return <span className={`cp-m${className ? ` ${className}` : ''}`}><b>{s.slice(0, i)}</b><small>{s.slice(i)} {sym}</small></span>;
+}
+
+/** İndirim: eksi işareti yok; önündeki ok aşağıdaki yeni fiyatı gösterir ("↘ %5") */
+export function Off({ label, className }) {
+  if (!label) return null;
+  return (
+    <em className={`cp-off${className ? ` ${className}` : ''}`} aria-label={`${label} indirim`}>
+      <Ico.drop size={12} stroke={2.8} />{label}
+    </em>
+  );
 }
 
 const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
@@ -47,7 +57,7 @@ export function PriceStack({ ds, d, onSel, kdv = true }) {
           <div key={l.key} className={`cp-pl${l.strong ? ' is-main' : ''}`}>
             {l.crossed != null && (
               <div className="cp-pl-old">
-                {d.dealLabel && <em>{d.dealLabel}</em>}
+                <Off label={d.dealLabel} />
                 <s><Money n={l.crossed} sym={l.sym} /></s>
               </div>
             )}
@@ -120,144 +130,180 @@ function useUnits({ p, ozelList, isCustomList, cartQ, ctx }) {
 }
 
 /*
- * Kartın dönüşü: yarıda öne doğru kalkar, öbür yüzde hafifçe fazla dönüp yerine oturur.
+ * Kartın dönüşü, iki adımda: ön yüz yana döner ve görünmez olur, künye öbür yandan dönerek gelir.
+ * Her an tek yüz görünür: ters yazı, içinden görünen düğme ya da yarıda takılan kart olmaz.
  * Durduğu yüzü CSS tutar (.is-flipped); hareketi Web Animations çizer. "Hareketi azalt" açıksa anında döner.
  */
-function useFlip(flipped) {
+const PERSP = 'perspective(1000px)';
+function useCardTurn(flipped) {
   const ref = useRef(null);
   const prev = useRef(flipped);
-  const [backOn, setBackOn] = useState(flipped);
-  if (flipped && !backOn) setBackOn(true);   // arka yüz ilk dönüşte kurulur, sonra kalır
+  const [rearOn, setRearOn] = useState(flipped);
+  if (flipped && !rearOn) setRearOn(true);   // künye ilk dönüşte kurulur, sonra kalır
+
   useLayoutEffect(() => {
     if (prev.current === flipped) return undefined;
     prev.current = flipped;
-    const el = ref.current;
-    if (!el?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const [a, b] = flipped ? [0, 180] : [180, 0];
+    const card = ref.current;
+    const front = card?.querySelector(':scope > .cp-front');
+    const rear = card?.querySelector(':scope > .cp-rear');
+    if (!front || !rear) return undefined;
+    // Klavyeyle döndürüldüyse (odak halkası görünüyorsa) odak öbür yüzün düğmesine geçer
+    const was = document.activeElement;
+    if (was && card.contains(was) && was.matches(':focus-visible')) {
+      (flipped ? rear.querySelector('.cp-rear-x') : front.querySelector('.cp-turnbtn'))?.focus({ preventScroll: true });
+    }
+    if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const [out, inn] = flipped ? [front, rear] : [rear, front];
     const s = flipped ? 1 : -1;
-    const anim = el.animate([
-      { transform: `rotateY(${a}deg)` },
-      { transform: `translateZ(70px) rotateY(${a + s * 96}deg)`, offset: 0.46 },
-      { transform: `translateZ(8px) rotateY(${b + s * 7}deg)`, offset: 0.8 },
-      { transform: `rotateY(${b}deg)` },
-    ], { duration: 780, easing: 'cubic-bezier(.32, .62, .26, 1)' });
-    return () => anim.cancel();
+    card.classList.add('is-turning');
+    const a = out.animate([
+      { transform: `${PERSP} rotateY(0deg)`, visibility: 'visible' },
+      { transform: `${PERSP} rotateY(${90 * s}deg)`, visibility: 'visible' },
+    ], { duration: 190, easing: 'cubic-bezier(.55, 0, .9, .45)' });
+    const b = inn.animate([
+      { transform: `${PERSP} rotateY(${-90 * s}deg)`, visibility: 'visible' },
+      { transform: `${PERSP} rotateY(${6 * s}deg)`, visibility: 'visible', offset: 0.7 },
+      { transform: `${PERSP} rotateY(0deg)`, visibility: 'visible' },
+    ], { duration: 380, delay: 185, fill: 'backwards', easing: 'cubic-bezier(.2, .75, .35, 1)' });
+    b.onfinish = () => card.classList.remove('is-turning');
+    return () => { a.cancel(); b.cancel(); card.classList.remove('is-turning'); };
   }, [flipped]);
-  return { ref, backOn };
+
+  return { ref, rearOn };
 }
 
-function TurnButton({ onClick, back = false }) {
+function TurnButton({ onClick }) {
   return (
-    <button type="button" className={`cp-turnbtn${back ? ' is-back' : ''}`} onClick={onClick}
-      aria-label={back ? 'Ön yüze dön' : 'Künyeyi göster'} title={back ? 'Ön yüze dön' : 'Künye'}>
+    <button type="button" className="cp-turnbtn" onClick={onClick} aria-label="Künyeyi göster" title="Künye">
       <Ico.turn size={15} stroke={2.1} />
     </button>
   );
 }
 
-/** Kartın arka yüzü: künye (ürün sayfasıyla aynı sıra), en altta barkod çizimi ve ürün sayfası */
-function Back({ p, d, ctx, flipped, onFlip }) {
+const KUNYE_ICON = { kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.scale, kdv: Ico.percent, kdvh: Ico.percent, kdvd: Ico.percent, stok: Ico.layers, tarih: Ico.clock };
+const KUNYE_SHORT = { koli: 'Koli içi' };
+
+/** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
+function Rear({ p, d, ctx, qty, flipped, onFlip }) {
   const rows = specRows(d);
   const barkod = d.facts.find(f => f.k === 'barkod')?.v;
+  const openPage = () => ctx.onOpen(p.id, d.idx, null);
   return (
-    <div className="cp-rear" inert={!flipped || undefined} aria-hidden={!flipped}>
+    <div className="cp-rear" role="group" aria-label={`${p.name} künyesi`} inert={!flipped || undefined}>
       <header className="cp-rear-head">
-        <span>Künye</span>
-        <TurnButton back onClick={onFlip} />
+        <h4 className="cp-rear-name"><button type="button" onClick={openPage} title="Ürün sayfası">{nameText(p.name)}</button></h4>
+        <button type="button" className="cp-rear-x" onClick={onFlip} aria-label="Ön yüze dön" title="Ön yüze dön"><Ico.x size={15} stroke={2.3} /></button>
       </header>
-      <h4 className="cp-rear-name">{nameText(p.name)}</h4>
-      {rows.length > 0 ? (
-        <dl className="cp-rear-rows">
-          {rows.map(r => (
-            <div key={r.k} className={r.strong ? 'is-strong' : ''}>
-              <dt>{r.short || r.label}</dt>
+      <dl className="cp-kunye">
+        {rows.map(r => {
+          const Ic = KUNYE_ICON[r.k] || Ico.tag;
+          return (
+            <div key={r.k} className={r.strong ? 'is-strong' : undefined}>
+              <dt><Ic size={14} stroke={1.9} />{KUNYE_SHORT[r.k] || r.short || r.label}</dt>
               <dd>
                 {r.copy
-                  ? <button type="button" data-copy={r.v} title="Kopyalamak için tıklayın">{r.v}</button>
-                  : <>{r.v}{r.per && <small> /{r.per}</small>}</>}
+                  ? <button type="button" data-copy={r.v} title="Kopyalamak için tıklayın">{r.v}<Ico.copy size={12} /></button>
+                  : <>{r.v}{r.per && r.per !== 'adet' && <small> /{r.per}</small>}</>}
               </dd>
             </div>
-          ))}
-        </dl>
-      ) : <div className="cp-rear-rows" />}
+          );
+        })}
+      </dl>
       {barkod && (
-        <button type="button" className="cp-rear-ean" onClick={() => ctx.onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt">
-          <Barcode code={barkod} unit={1} height={34} />
+        <button type="button" className="cp-rear-ean" onClick={() => ctx.onZoom?.(barkod, p.name)} aria-label="Barkodu büyüt" title="Barkodu büyüt">
+          <Barcode code={barkod} unit={1} height={30} />
         </button>
       )}
-      <button type="button" className="cp-rear-open" onClick={() => ctx.onOpen(p.id, d.idx, null)}>
-        Ürün sayfası <Ico.chev size={15} stroke={2.4} />
-      </button>
+      <footer className="cp-rear-foot">
+        <QtyControl qty={qty} unit={d.priceMain.unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+        <button type="button" className="cp-rear-open" onClick={openPage} aria-label="Ürün sayfası" title="Ürün sayfası"><Ico.open size={17} /></button>
+      </footer>
     </div>
   );
 }
 
 export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, cartQ, ctx, index = 0, eager = false, flipped = false }) {
   const { ds, d, setSel, qty, inCart } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
-  const { ref, backOn } = useFlip(flipped);
+  const { ref, rearOn } = useCardTurn(flipped);
   const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
   const flip = ctx.onFlip ? () => ctx.onFlip(p.id) : null;
   return (
-    <article className={`cp-item${inCart ? ' is-in' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
-      <div className="cp-flipper" ref={ref}>
-        <div className="cp-front" inert={flipped || undefined}>
-          <div className="cp-bay">
-            <button type="button" className="cp-bay-btn" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
-              <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
-            </button>
-            {d.dealLabel && <span className="cp-deal">{d.dealLabel}</span>}
-            {flip && <TurnButton onClick={flip} />}
-          </div>
-          <div className="cp-plank" aria-hidden="true" />
-          <div className="cp-clip">
-            <QtyControl qty={qty} unit={d.priceMain.unit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
-          </div>
-          <Tag p={p} d={d} ds={ds} ctx={ctx} onSel={setSel} onOpen={open} />
+    <article ref={ref} className={`cp-item${inCart ? ' is-in' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
+      <div className="cp-front" inert={flipped || undefined}>
+        <div className="cp-bay">
+          <button type="button" className="cp-bay-btn" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
+            <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
+          </button>
+          {d.dealLabel && <span className="cp-deal"><Ico.drop size={12} stroke={2.8} />{d.dealLabel}</span>}
+          {flip && <TurnButton onClick={flip} />}
         </div>
-        {flip && backOn && <Back p={p} d={d} ctx={ctx} flipped={flipped} onFlip={flip} />}
+        <div className="cp-plank" aria-hidden="true" />
+        <div className="cp-clip">
+          <QtyControl qty={qty} unit={d.priceMain.unit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+        </div>
+        <Tag p={p} d={d} ds={ds} ctx={ctx} onSel={setSel} onOpen={open} />
       </div>
+      {flip && rearOn && <Rear p={p} d={d} ctx={ctx} qty={qty} flipped={flipped} onFlip={flip} />}
     </article>
   );
 });
 
-export const StripCard = memo(function StripCard({ p, ozelList, isCustomList, cartQ, ctx, index = 0, eager = false, flipped = false }) {
-  const { ds, d, setSel, qty, inCart } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
-  const { ref, backOn } = useFlip(flipped);
-  const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
-  const flip = ctx.onFlip ? () => ctx.onFlip(p.id) : null;
-  const ids = d.facts.filter(f => f.k === 'kod' || f.k === 'barkod');
-  const gr = d.facts.find(f => f.k === 'gr');
-  const koli = d.facts.find(f => f.k === 'koli');
+/*
+ * Liste görünümü: sütunlar yöneticinin açtığı alanlara göre kurulur (Ayarlar → Müşteri ekranı).
+ * Geniş ekranda başlıklı sütunlar; daralınca kod, barkod, gramaj ve koli içi adın altına iner.
+ */
+const LIST_COLS = [
+  { k: 'kod', on: 'stok_kodu', label: 'Ürün kodu', w: '104px' },
+  { k: 'barkod', on: 'barkod', label: 'Barkod', w: '128px' },
+  { k: 'gr', on: 'adet_gr', label: 'Gramaj', w: '70px' },
+  { k: 'koli', on: 'koli_ici_adet', label: 'Koli içi', w: '70px' },
+];
+const listCols = (gorunum) => LIST_COLS.filter(c => gorunum?.[c.on]);
+
+/** Liste çerçevesi: sütun düzeni bir kez kurulur, başlık satırı üstte yapışık durur */
+export function ListFrame({ gorunum, children }) {
+  const cols = listCols(gorunum);
+  const template = ['60px', 'minmax(0, 1fr)', ...cols.map(c => c.w), '172px', '124px'].join(' ');
   return (
-    <article className={`cp-card${inCart ? ' is-in' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
-      <div className="cp-flipper" ref={ref}>
-        <div className="cp-front" inert={flipped || undefined}>
-          <div className="cp-card-img">
-            <button type="button" className="cp-card-imgbtn" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
-              <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
-            </button>
-            {d.dealLabel && <span className="cp-deal">{d.dealLabel}</span>}
-            {flip && <TurnButton onClick={flip} />}
-          </div>
-          <div className="cp-card-body">
-            <h3 className="cp-card-name"><button type="button" onClick={open}>{nameText(p.name)}</button></h3>
-            {ids.length > 0 && (
-              <p className="cp-card-ids">{ids.map(f => <IdChip key={f.k} f={f} hit={ctx.hitQ} />)}</p>
-            )}
-            {(gr || koli) && (
-              <p className="cp-card-q">
-                <span>{gr ? gr.v : ''}</span>
-                {koli && <span>Koli içi <b>{koli.n}</b></span>}
-              </p>
-            )}
-            <PriceStack ds={ds} d={d} onSel={setSel} kdv={false} />
-            <div className="cp-card-buy">
-              {(d.kdv || d.tl) && <span className="cp-card-kdv">{[d.kdv?.short, d.tl ? `≈ ${fmtNum(d.tl)} ₺` : ''].filter(Boolean).join(' · ')}</span>}
-              <QtyControl qty={qty} unit={d.priceMain.unit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
-            </div>
-          </div>
-        </div>
-        {flip && backOn && <Back p={p} d={d} ctx={ctx} flipped={flipped} onFlip={flip} />}
+    <div className="cp-list" style={{ '--lcols': template }}>
+      <div className="cp-lhead" aria-hidden="true">
+        <span />
+        <span>Ürün</span>
+        {cols.map(c => <span key={c.k} className={`is-${c.k}`}>{c.label}</span>)}
+        <span className="is-price">Fiyat</span>
+        <span className="is-buy">Sepet</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ, ctx, index = 0, eager = false }) {
+  const { ds, d, setSel, qty, inCart } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
+  const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
+  const by = new Map(d.facts.map(f => [f.k, f]));
+  const cell = (c) => {
+    const f = by.get(c.k);
+    let body = '—';
+    if (f && (c.k === 'kod' || c.k === 'barkod')) body = <IdChip f={f} hit={ctx.hitQ} icon />;
+    else if (f && c.k === 'gr') body = <><Ico.scale size={13} />{f.v}</>;
+    else if (f && c.k === 'koli') body = <><i>Koli içi</i> <b>{f.n}</b> adet</>;
+    return <span key={c.k} className={`cp-row-c is-${c.k}${f ? '' : ' is-empty'}`}>{body}</span>;
+  };
+  return (
+    <article className={`cp-row${inCart ? ' is-in' : ''}`} data-pid={p.id} style={{ '--i': index }}>
+      <button type="button" className="cp-row-img" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
+        <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
+      </button>
+      <div className="cp-row-main">
+        <h3 className="cp-row-name"><button type="button" onClick={open}>{nameText(p.name)}</button></h3>
+        {ctx.gorunum.aciklama && p.aciklama && <p className="cp-row-desc">{p.aciklama}</p>}
+      </div>
+      <div className="cp-row-meta">{listCols(ctx.gorunum).map(cell)}</div>
+      <div className="cp-row-price"><PriceStack ds={ds} d={d} onSel={setSel} /></div>
+      <div className="cp-row-buy">
+        <QtyControl qty={qty} unit={d.priceMain.unit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
       </div>
     </article>
   );

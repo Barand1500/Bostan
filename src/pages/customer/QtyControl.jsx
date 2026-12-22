@@ -5,8 +5,8 @@ import { fmtQty, parseQty } from './cart';
 /*
  * Sepete ekleme → eklenince "− 3 koli +" ayarlayıcısı. Miktar elle de yazılabilir (2,5 gibi).
  *   variant="dot":  rafın kenarındaki yuvarlak + düğmesi
- *   variant="pill": şerit kartındaki çerçeveli "Ekle" düğmesi (fiyatın yanında)
- *   variant="line": sepet satırı (hep ayarlayıcı; 1'de eksi çöp kutusu olur)
+ *   variant="pill": liste satırındaki çerçeveli "Ekle" düğmesi (fiyatın yanında)
+ *   variant="line": sepet satırı ve kartın künyesi (hep ayarlayıcı; 1'de eksi çöp kutusu olur)
  *   variant="big":  ürün sayfası (hep ayarlayıcı, 1'in altına inmez)
  */
 export default function QtyControl({ qty, unit, onChange, variant = 'dot', min = 0 }) {

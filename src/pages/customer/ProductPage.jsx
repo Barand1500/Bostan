@@ -3,14 +3,15 @@ import { Ico } from './icons';
 import { fmtNum } from './pricing';
 import { fmtQty } from './cart';
 import { describeUnits, nameText, specRows } from './facts';
-import { Money } from './Items';
+import { Money, Off } from './Items';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
 import Barcode from './Barcode';
 
 /*
  * Ürün sayfası: raf, şerit, arama, barkod, telefon — her yerden aynı sayfa açılır.
- * Solda ürün beyaz bir kaidede durur; sürükleyince döner, bırakınca yaylanıp öne döner.
+ * Solda reyon yolu ve altında ürün beyaz bir kaidede durur; sürükleyince döner, bırakınca yaylanıp öne döner.
+ * Resim kutusu sağ sütunun boyunu alır (ekrana sığdıkça): iki taraf aynı hizada başlar ve biter.
  * Sağda ad, birimler, fiyat, sepete ekleme ve künye (patronun sırası); en altta barkodun kendisi.
  * Ürünler arasında ileri / geri gidince sayfa kapanıp açılmaz: kabuk yerinde kalır, yalnızca ürün kayarak değişir.
  */
@@ -123,23 +124,25 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
 
   return (
     <div className={`cp-pdp-in${dir ? ` is-nav${dir < 0 ? ' is-prev' : ''}` : ''}`}>
-      <section className={`cp-pdp-stage${packed ? ' is-packed' : ''}`} {...handlers}>
-        <div className="cp-turn" ref={turnRef}>
-          {packed && (
-            <span className="cp-stack" aria-hidden="true">
-              <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
-              <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
-            </span>
-          )}
-          <Packshot src={p.image} dv={ctx.dv} name={p.name} className="cp-hero" eager />
-          {packed && <span className="cp-stack-n">{d.packInfo ? `×${fmtQty(d.pr.carpan)}` : ''}</span>}
-        </div>
-        <div className="cp-plinth" aria-hidden="true" />
-        {d.dealLabel && <span className="cp-deal is-big">{d.dealLabel}</span>}
-      </section>
+      <div className="cp-pdp-media">
+        {trail.length > 0 && <p className="cp-trail">{trail.join(' › ')}</p>}
+        <section className={`cp-pdp-stage${packed ? ' is-packed' : ''}`} {...handlers}>
+          <div className="cp-turn" ref={turnRef}>
+            {packed && (
+              <span className="cp-stack" aria-hidden="true">
+                <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
+                <Packshot src={p.image} dv={ctx.dv} name={p.name} eager />
+              </span>
+            )}
+            <Packshot src={p.image} dv={ctx.dv} name={p.name} className="cp-hero" eager />
+            {packed && <span className="cp-stack-n">{d.packInfo ? `×${fmtQty(d.pr.carpan)}` : ''}</span>}
+          </div>
+          <div className="cp-plinth" aria-hidden="true" />
+          {d.dealLabel && <span className="cp-deal is-big"><Ico.drop size={15} stroke={2.8} />{d.dealLabel}</span>}
+        </section>
+      </div>
 
       <section className="cp-pdp-info">
-        {trail.length > 0 && <p className="cp-trail">{trail.join(' › ')}</p>}
         <h1 className="cp-pdp-name">{nameText(p.name)}</h1>
         {gorunum.aciklama && p.aciklama && <p className="cp-pdp-desc">{p.aciklama}</p>}
 
@@ -156,7 +159,7 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
 
         <div className="cp-pdp-price">
           {d.priceMain.crossed != null && (
-            <p className="cp-pdp-old">{d.dealLabel && <em>{d.dealLabel}</em>}<s><Money n={d.priceMain.crossed} sym={d.pr.sembol} /></s></p>
+            <p className="cp-pdp-old"><Off label={d.dealLabel} /><s><Money n={d.priceMain.crossed} sym={d.pr.sembol} /></s></p>
           )}
           <p className="cp-pdp-now"><Money n={d.priceMain.n} sym={d.pr.sembol} /><span>/ {unit}</span></p>
           {(d.packInfo || d.priceAdet) && (

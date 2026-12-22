@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Ico } from './icons';
-import { monogram, nameText } from './facts';
+import { fold, monogram, nameText } from './facts';
 import Scroller from './Scroller';
 
 /*
- * Gezinme: reyon ağacı (klasör ağacı gibi açılıp kapanır), alt reyon "mini rafları", marka kutucukları.
+ * Gezinme: reyon ağacı (klasör ağacı gibi açılıp kapanır), alt reyon "mini rafları", marka kutucukları
+ * ve telefonda alt menüden açılan marka seçici.
  * Reyonların resmi yoktur; yüzleri içlerindeki ilk ürünlerin fotoğraflarıdır.
  */
 
@@ -196,5 +197,42 @@ export function BrandStrip({ list, selected, onToggle, onClear }) {
         })}
       </Scroller>
     </section>
+  );
+}
+
+/** Telefon: alt menüdeki "Markalar". Dokundukça seçilir (birden çok), ürünler arkada hemen süzülür; altta sayı canlı. */
+export function BrandPicker({ list, selected, onToggle, onClear, count, onDone }) {
+  const [q, setQ] = useState('');
+  const f = fold(q.trim());
+  const shown = f ? list.filter(m => fold(m.ad).includes(f)) : list;
+  return (
+    <div className="cp-bpick">
+      {list.length > 12 && (
+        <label className="cp-find cp-bpick-find">
+          <Ico.search size={15} />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Marka ara" aria-label="Marka ara"
+            onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }} />
+          {q && <button type="button" onClick={() => setQ('')} aria-label="Aramayı temizle"><Ico.x size={14} /></button>}
+        </label>
+      )}
+      {shown.length > 0 ? (
+        <div className="cp-bpick-grid">
+          {shown.map(m => {
+            const on = selected.includes(m.id);
+            return (
+              <button key={m.id} type="button" className={`cp-brand${on ? ' is-on' : ''}${m.gorsel ? '' : ' is-text'}`} onClick={() => onToggle(m.id)} aria-pressed={on} title={m.ad}>
+                <BrandMark m={m} />
+                <em>{m.count}</em>
+                {on && <i className="cp-brand-check"><Ico.check size={11} /></i>}
+              </button>
+            );
+          })}
+        </div>
+      ) : <p className="cp-bpick-empty">{list.length ? 'Bu adla bir marka yok' : 'Bu reyonda marka yok'}</p>}
+      <footer className="cp-bpick-foot">
+        <button type="button" className="cp-cta is-soft" onClick={onClear} disabled={!selected.length}>Temizle</button>
+        <button type="button" className="cp-cta" onClick={onDone}>{count} ürünü göster</button>
+      </footer>
+    </div>
   );
 }

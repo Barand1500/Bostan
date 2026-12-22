@@ -255,6 +255,7 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
   .cp-dock > .cp-dock-cart.is-on { background: var(--acc-deep); color: #fff; }
   .cp-dock-ico { position: relative; display: grid; }
   .cp-dock .cp-badge { top: -9px; right: -12px; background: #fff; color: var(--acc-deep); box-shadow: 0 0 0 2px var(--acc); }
+  .cp-dock .cp-badge.is-acc { top: -9px; right: -16px; background: var(--acc); color: #fff; box-shadow: 0 0 0 2px #fff; }
 
   .cp-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 

@@ -127,7 +127,8 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   // Hesabın tamamına tanımlı indirim (üstteki bantta yazıyor) her kartta rozet olarak tekrar etmez;
   // ürüne, reyona ya da markaya özel daha farklı indirim varsa rozet çıkar
   const accountOnly = quietDeal && !isCustomList && Math.abs((pr.badge || 0) - (Number(discount) || 0)) < 0.01;
-  const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? `−${pr.badgeLabel}` : '';
+  // Eksi işareti yok: etiketin önünde aşağıdaki yeni fiyatı gösteren bir ok durur (bkz. Items → Off)
+  const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? pr.badgeLabel : '';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, loud, dealLabel, unitName,
     priceMain, priceAdet, packInfo,

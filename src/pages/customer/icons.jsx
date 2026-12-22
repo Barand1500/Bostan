@@ -49,6 +49,11 @@ export const Ico = {
   zoom: (p) => <S {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5M11 8v6M8 11h6" /></S>,
   copy: (p) => <S {...p}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></S>,
   info: (p) => <S {...p}><path d="M12 10.5V17M12 6.8v.01" /></S>,
+  /* İndirim oku: fiyat düştü, aşağıdaki yeni fiyatı gösterir */
+  drop: (p) => <S {...p}><path d="M7 7l10 10M17 8.5V17H8.5" /></S>,
+  /* Markalar: tescilli marka işareti (®) */
+  brand: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M9.5 16.5v-9h3.1a2.6 2.6 0 0 1 0 5.2H9.5M12.4 12.7l3 3.8" /></S>,
+  open: (p) => <S {...p}><path d="M14 4h6v6M20 4l-8.5 8.5" /><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" /></S>,
   turn: (p) => <S {...p}><path d="M4 11a8 8 0 0 1 14-4l2 2M20 13a8 8 0 0 1-14 4l-2-2" /><path d="M20 4v5h-5M4 20v-5h5" /></S>,
   apple: (p) => <S {...p}><path d="M12 7c-1.5-1.6-4-1.9-5.8-.6-1.9 1.4-2.6 4-1.9 6.9.7 3 2.6 6.2 4.9 6.2 1.1 0 1.7-.6 2.8-.6s1.7.6 2.8.6c2.3 0 4.2-3.2 4.9-6.2.7-2.9 0-5.5-1.9-6.9C16 5.1 13.5 5.4 12 7Z" /><path d="M12 7c0-1.7.7-3.1 2.2-4" /></S>,
 };
