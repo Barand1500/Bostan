@@ -321,7 +321,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
             <I.layers size={16} />
             {extraUnitsCount > 0 && <em className="pr-icobadge">{extraUnitsCount + 1}</em>}
           </button>
-          <PopCell r={r} c={99} title="Fiyat Dökümü ve Bilgi" width={310} maxHeight={520} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
+          <PopCell r={r} c={99} title="Fiyat Dökümü ve Bilgi" width={310} maxHeight={560} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
             {() => (
               <PriceBreakdownContent
                 unitPrice={p.price}

@@ -138,7 +138,7 @@ export function PriceBreakdownContent({
   return (
     <div className="pr-pbpop">
       <div className="pr-pbpop-sec">
-        <div className="pr-pbpop-cap">{mode === 'row' ? 'Fiyat Dökümü' : 'Ana Birim'}</div>
+        <div className="pr-pbpop-cap">{mode === 'row' ? (c > 1 ? `${unitLabel} × ${fmtCarpan(c)}` : unitLabel) : 'Ana Birim'}</div>
         <dl className="pr-pbpop-dl">
           <div>
             <dt>Liste Fiyatı</dt>
@@ -443,22 +443,24 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                   </button>
                 )}
                 <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
-                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} maxHeight={520} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
-                  {() => (
-                    <PriceBreakdownContent
-                      unitPrice={unitPrice}
-                      carpan={carpan}
-                      unitLabel={f.birim_adi}
-                      iskontoOrani={f.iskonto_orani}
-                      iskontoTipi={f.iskonto_tipi}
-                      kdvOrani={f.kdv_oran}
-                      kdvDahil={f.kdv_dahil}
-                      adetGr={f.adet_gr}
-                      sembol={sembol}
-                      mode="row"
-                    />
-                  )}
-                </PopCell>
+                {rows.length > 1 && (
+                  <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} maxHeight={520} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
+                    {() => (
+                      <PriceBreakdownContent
+                        unitPrice={unitPrice}
+                        carpan={carpan}
+                        unitLabel={f.birim_adi}
+                        iskontoOrani={f.iskonto_orani}
+                        iskontoTipi={f.iskonto_tipi}
+                        kdvOrani={f.kdv_oran}
+                        kdvDahil={f.kdv_dahil}
+                        adetGr={f.adet_gr}
+                        sembol={sembol}
+                        mode="row"
+                      />
+                    )}
+                  </PopCell>
+                )}
                 {canDelete && (
                   <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Sil" onClick={() => remove(f)}><I.trash size={16} /></button>
                 )}
