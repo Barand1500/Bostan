@@ -167,7 +167,8 @@ export default function Users() {
       </header>
 
       <div className="us-tools">
-        <label className="us-search">
+        <label className="us-search bx-search-notch">
+          <span className="bx-fl-lbl">Ara</span>
           <I.search size={20} />
           <input
             ref={searchRef}

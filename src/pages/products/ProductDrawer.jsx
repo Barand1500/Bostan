@@ -6,14 +6,14 @@ import CategoryPicker from './CategoryPicker';
 import { SelectDropdown } from './cells';
 import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
-import { fmtDateTime, fmtMoney, isDahil, numOrNull, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { calcStockPackCheck, fmtDateTime, fmtMoney, getPackInfo, isDahil, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 function initialDraft(p, units, kdvOranlari) {
   if (!p) {
     return {
       name: '', price: '', birim_id: units[0]?.id ?? null, carpan: '1', categoryIds: [], image: '', imageFile: null, inStock: true,
       para_birimi_id: 1, marka_id: null, kdv: '', kdv_dahil: 1, stok_kodu: '', barkod: '', adet_gr: '',
-      stok_miktari: '', aciklama: '', iskonto_tipi: 'oran', iskonto_orani: '',
+      stok_miktari: '', aciklama: '', iskonto_tipi: 'oran', iskonto_orani: '', stok_modu: 'adet',
     };
   }
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
@@ -38,6 +38,7 @@ function initialDraft(p, units, kdvOranlari) {
     aciklama: p.aciklama || '',
     iskonto_tipi: p.iskontoTipi || 'oran',
     iskonto_orani: p.iskontoOrani != null ? String(p.iskontoOrani) : '',
+    stok_modu: 'adet',
   };
 }
 
@@ -52,6 +53,24 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const fileRef = useRef(null);
 
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setError(''); };
+
+  const selectedUnitName = units.find((u) => u.id === d.birim_id)?.name;
+  const pack = getPackInfo(d.carpan, selectedUnitName, product?.fiyatlar);
+  const hasPack = pack.carpan > 1;
+  const stokModu = hasPack ? d.stok_modu : 'adet';
+  const effectiveQty = resolveStockQty(d.stok_miktari, stokModu, pack.carpan);
+  const packCheck = hasPack ? calcStockPackCheck(effectiveQty, pack.carpan, pack.unit) : null;
+
+  const toggleStokModu = () => {
+    const next = stokModu === 'koli' ? 'adet' : 'koli';
+    const cur = parseFloat(String(d.stok_miktari).replace(',', '.'));
+    let nextVal = d.stok_miktari;
+    if (Number.isFinite(cur) && hasPack) {
+      const converted = next === 'koli' ? cur / pack.carpan : cur * pack.carpan;
+      nextVal = String(Math.round(converted * 10000) / 10000);
+    }
+    setD((prev) => ({ ...prev, stok_modu: next, stok_miktari: nextVal }));
+  };
 
   const onName = (e) => {
     const el = e.target;
@@ -106,7 +125,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         barkod: d.barkod.trim() || null,
         carpan: numOrNull(d.carpan) > 0 ? numOrNull(d.carpan) : 1,
         adet_gr: numOrNull(d.adet_gr),
-        stok_miktari: numOrNull(d.stok_miktari),
+        stok_miktari: effectiveQty,
         aciklama: d.aciklama.trim() || null,
       };
       if (isNew) {
@@ -128,7 +147,8 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         });
         if (res?.status === 409) { setError('Bu stok kodu zaten başka bir üründe kullanılıyor.'); setSaving(false); return; }
       }
-      onSaved?.(isNew);
+      if (packCheck && !packCheck.exact) notify?.(packCheck.warning, 'warn');
+      else onSaved?.(isNew);
       onClose();
     } catch {
       setError('Kaydedilemedi. Lütfen tekrar deneyin.');
@@ -237,10 +257,29 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
                 onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
               />
             </div>
-            <label className="pr-field">
+            <div className="pr-field">
               <span>Stok Miktarı <i>İsteğe Bağlı</i></span>
-              <input type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />
-            </label>
+              {hasPack ? (
+                <div className="pr-igroup is-lg">
+                  <input className="is-num" type="number" step="any" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" aria-label="Stok Miktarı" />
+                  <button type="button" className={`pr-igrp-tog${stokModu === 'koli' ? ' is-on' : ''}`} onClick={toggleStokModu} title="Adet / Koli girişi arasında geç">
+                    {stokModu === 'koli' ? pack.unit : 'Adet'}
+                  </button>
+                </div>
+              ) : (
+                <input type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />
+              )}
+              {packCheck && (
+                <div className={`pr-qty-hint${packCheck.exact ? '' : ' is-warn'}`} style={{ justifyContent: 'flex-start' }}>
+                  {!packCheck.exact && <I.alert size={12} />}
+                  <span>
+                    {stokModu === 'koli'
+                      ? `= ${effectiveQty.toLocaleString('tr-TR')} Adet${packCheck.exact ? '' : ` · ${packCheck.summary}`}`
+                      : packCheck.warning || packCheck.summary}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           <label className="pr-field">

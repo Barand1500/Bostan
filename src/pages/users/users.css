@@ -123,7 +123,7 @@
 .us-df-del:hover { background: #fde0dc; color: var(--bx-bad); }
 
 .us-drawer .adm-note.is-warn { background: #fdf3e3; color: var(--bx-warn); }
-.us-drawer .adm-field > span { display: flex; align-items: baseline; }
+.us-drawer .adm-field > span { display: inline-flex; align-items: baseline; }
 .us-inwrap { position: relative; }
 .us-inwrap input { padding-left: 15px; }
 .us-inwrap .us-in-u { padding-left: 34px; padding-right: 46px; }

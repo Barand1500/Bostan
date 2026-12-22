@@ -11,7 +11,7 @@ export const blankPriceForm = (units) => ({
   para_birimi_id: 1,
   kdv_oran_id: '',
   kdv_dahil: null,
-  iskonto_tipi: '',
+  iskonto_tipi: 'oran',
   iskonto_orani: '',
   barkod: '',
   adet_gr: '',
@@ -24,7 +24,7 @@ export const formFromPriceRow = (f) => ({
   para_birimi_id: f.para_birimi_id || 1,
   kdv_oran_id: f.kdv_oran_id || '',
   kdv_dahil: f.kdv_dahil != null ? Number(f.kdv_dahil) : (f.kdv_oran_id ? 1 : null),
-  iskonto_tipi: f.iskonto_tipi || '',
+  iskonto_tipi: f.iskonto_tipi || 'oran',
   iskonto_orani: f.iskonto_orani != null ? String(f.iskonto_orani) : '',
   barkod: f.barkod || '',
   adet_gr: f.adet_gr != null ? String(parseFloat(f.adet_gr)) : '',
@@ -34,111 +34,76 @@ const fmtCarpan = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigi
 
 export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave, onCancel }) {
   const upd = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-  const fiyatNum = parseFloat(String(form.fiyat).replace(',', '.'));
-  const carpanNum = parseFloat(String(form.carpan).replace(',', '.'));
-  const validFiyat = Number.isFinite(fiyatNum) && fiyatNum >= 0;
-  const validCarpan = Number.isFinite(carpanNum) && carpanNum > 0 ? carpanNum : 1;
-  const total = validFiyat ? fiyatNum * validCarpan : 0;
   const pb = (paraBirimleri || []).find((x) => Number(x.id) === Number(form.para_birimi_id || 1));
   const sembol = pb?.sembol || '₺';
-  const kdvRow = form.kdv_oran_id ? kdvOranlari.find((k) => Number(k.id) === Number(form.kdv_oran_id)) : null;
-  const breakdown = validFiyat
-    ? calcPriceBreakdown(total, form.iskonto_tipi ? form.iskonto_orani : null, form.iskonto_tipi || 'oran', kdvRow?.oran ?? null, form.kdv_dahil)
-    : null;
+  const iskTip = form.iskonto_tipi || 'oran';
 
   return (
     <form className="pr-plform" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
-      <div className="pr-field"><span>Birim</span>
+      <label className="pr-field is-barcode"><span>Barkod</span>
+        <input value={form.barkod} onChange={(e) => upd('barkod', e.target.value)} placeholder="Barkod" />
+      </label>
+      <div className="pr-field is-unit"><span>Birim</span>
         <SelectDropdown
           value={form.birim_id}
           onChange={(v) => upd('birim_id', parseInt(v, 10))}
           options={units.map((u) => ({ value: u.id, label: u.name }))}
-          minWidth={150}
+          minWidth={140}
           ariaLabel="Birim"
         />
       </div>
-      <label className="pr-field"><span>Çarpan</span>
-        <input type="number" min="0.0001" step="any" value={form.carpan} onChange={(e) => upd('carpan', e.target.value)} placeholder="1" />
+      <label className="pr-field is-carpan"><span>Çarpan</span>
+        <input className="is-num" type="number" min="0.0001" step="any" value={form.carpan} onChange={(e) => upd('carpan', e.target.value)} placeholder="1" />
       </label>
-      <label className="pr-field"><span>Birim Fiyatı</span>
-        <input autoFocus inputMode="decimal" value={form.fiyat} onChange={(e) => upd('fiyat', sanitizeDecimal(e.target.value))} placeholder="0,00" />
-      </label>
-      {paraBirimleri.length > 1 && (
-        <div className="pr-field"><span>Para Birimi</span>
+      <div className="pr-field is-price"><span>Birim Fiyatı</span>
+        <div className="pr-igroup">
+          <input autoFocus className="is-num" inputMode="decimal" value={form.fiyat} onChange={(e) => upd('fiyat', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+          {paraBirimleri.length > 1 ? (
+            <SelectDropdown
+              className="is-grp"
+              value={form.para_birimi_id}
+              onChange={(v) => upd('para_birimi_id', parseInt(v, 10))}
+              options={paraBirimleri.map((p) => ({ value: p.id, label: `${p.sembol} ${p.kisa_ad}` }))}
+              minWidth={128}
+              ariaLabel="Para Birimi"
+            />
+          ) : (
+            <span className="pr-igrp-suf">{sembol}</span>
+          )}
+        </div>
+      </div>
+      <div className="pr-field is-kdv"><span>KDV</span>
+        <div className="pr-igroup">
           <SelectDropdown
-            value={form.para_birimi_id}
-            onChange={(v) => upd('para_birimi_id', parseInt(v, 10))}
-            options={paraBirimleri.map((p) => ({ value: p.id, label: `${p.sembol} ${p.kisa_ad}` }))}
-            minWidth={140}
-            ariaLabel="Para Birimi"
+            className="is-grp is-grow"
+            value={form.kdv_oran_id}
+            onChange={(v) => setForm((p) => ({ ...p, kdv_oran_id: v, kdv_dahil: v ? (p.kdv_dahil ?? 1) : null }))}
+            options={[{ value: '', label: 'Yok' }, ...kdvOranlari.map((k) => ({ value: k.id, label: `%${parseFloat(k.oran)}` }))]}
+            placeholder="Yok"
+            minWidth={110}
+            ariaLabel="KDV Oranı"
           />
-        </div>
-      )}
-      <div className="pr-field"><span>KDV</span>
-        <SelectDropdown
-          value={form.kdv_oran_id}
-          onChange={(v) => setForm((p) => ({ ...p, kdv_oran_id: v, kdv_dahil: v ? (p.kdv_dahil ?? 1) : null }))}
-          options={[{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: k.id, label: `%${parseFloat(k.oran)}` }))]}
-          placeholder="KDV Yok"
-          minWidth={140}
-          ariaLabel="KDV"
-        />
-      </div>
-      {form.kdv_oran_id ? (
-        <div className="pr-field"><span>KDV Durumu</span>
-          <div className="pr-seg is-fill">
-            <button type="button" className={Number(form.kdv_dahil) !== 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 1)}>Dahil</button>
-            <button type="button" className={Number(form.kdv_dahil) === 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 0)}>Hariç</button>
+          <div className={`pr-igrp-seg${!form.kdv_oran_id ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
+            <button type="button" disabled={!form.kdv_oran_id} className={form.kdv_oran_id && Number(form.kdv_dahil) !== 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 1)}>Dahil</button>
+            <button type="button" disabled={!form.kdv_oran_id} className={form.kdv_oran_id && Number(form.kdv_dahil) === 0 ? 'is-on' : ''} onClick={() => upd('kdv_dahil', 0)}>Hariç</button>
           </div>
         </div>
-      ) : null}
-      <div className="pr-field"><span>İskonto</span>
-        <SelectDropdown
-          value={form.iskonto_tipi}
-          onChange={(v) => setForm((p) => ({ ...p, iskonto_tipi: v, iskonto_orani: '' }))}
-          options={[{ value: '', label: 'Yok' }, { value: 'oran', label: '% Oran' }, { value: 'tutar', label: 'Tutar' }]}
-          placeholder="Yok"
-          minWidth={140}
-          ariaLabel="İskonto Türü"
-        />
       </div>
-      {form.iskonto_tipi ? (
-        <label className="pr-field"><span>İskonto Değeri</span>
-          <input value={form.iskonto_orani} onChange={(e) => upd('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder={form.iskonto_tipi === 'oran' ? 'Örn. 10 veya 20+10' : 'Örn. 5'} />
-        </label>
-      ) : null}
-      <label className="pr-field"><span>Barkod</span>
-        <input value={form.barkod} onChange={(e) => upd('barkod', e.target.value)} placeholder="Barkod" />
-      </label>
-      <label className="pr-field"><span>Gramaj (gr)</span>
-        <input type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => upd('adet_gr', e.target.value)} placeholder="İsteğe bağlı" />
-      </label>
-
-      {validFiyat && (() => {
-        const adetGrNum = parseFloat(String(form.adet_gr).replace(',', '.'));
-        const hasGr = Number.isFinite(adetGrNum) && adetGrNum > 0;
-        return (
-          <div className="pr-plpreview">
-            <span>Birim: <b>{fmtMoney(fiyatNum, sembol)}</b></span>
-            {validCarpan !== 1 && (
-              <span className="is-main">Çarpanlı (×{fmtCarpan(validCarpan)}): <b>{fmtMoney(total, sembol)}</b></span>
-            )}
-            {hasGr && validCarpan !== 1 && (
-              <span>Toplam Gramaj: <b>{fmtWeight(adetGrNum * validCarpan)}</b> ({adetGrNum} gr × {fmtCarpan(validCarpan)})</span>
-            )}
-            {breakdown?.hasDiscount && (
-              <span className="is-net">Net: <b>{fmtMoney(breakdown.net, sembol)}</b></span>
-            )}
-            {breakdown?.altPrice != null && (
-              <span>KDV {breakdown.altLabel}: <b>{fmtMoney(breakdown.altPrice, sembol)}</b></span>
-            )}
+      <div className="pr-field is-isk"><span>İskonto</span>
+        <div className="pr-igroup">
+          <input className="is-num" value={form.iskonto_orani} onChange={(e) => upd('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="0" aria-label="İskonto Değeri" />
+          <div className="pr-igrp-seg" role="group" aria-label="İskonto Türü">
+            <button type="button" className={iskTip === 'oran' ? 'is-on' : ''} onClick={() => upd('iskonto_tipi', 'oran')}>%</button>
+            <button type="button" className={iskTip === 'tutar' ? 'is-on' : ''} onClick={() => upd('iskonto_tipi', 'tutar')}>{sembol}</button>
           </div>
-        );
-      })()}
-
+        </div>
+      </div>
+      <label className="pr-field is-gr"><span>Gramaj (gr)</span>
+        <input className="is-num" type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => upd('adet_gr', e.target.value)} placeholder="0" />
+      </label>
       <div className="pr-plform-act">
         <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
-        <button type="submit" className="adm-btn" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+        <button type="submit" className="adm-btn" disabled={saving}>{saving ? '…' : 'Kaydet'}</button>
       </div>
     </form>
   );
@@ -173,7 +138,7 @@ export function PriceBreakdownContent({
   return (
     <div className="pr-pbpop">
       <div className="pr-pbpop-sec">
-        <div className="pr-pbpop-cap">{mode === 'row' ? 'Fiyat Dökümü' : 'Birim Fiyat Dökümü'}</div>
+        <div className="pr-pbpop-cap">{mode === 'row' ? 'Fiyat Dökümü' : 'Ana Birim'}</div>
         <dl className="pr-pbpop-dl">
           <div>
             <dt>Liste Fiyatı</dt>
@@ -199,7 +164,7 @@ export function PriceBreakdownContent({
           )}
           {hasKdv && (
             <div>
-              <dt>KDV</dt>
+              <dt>KDV Oranı</dt>
               <dd>%{parseFloat(kdvOrani)} {isDahil(kdvDahil) ? 'Dahil' : 'Hariç'}</dd>
             </div>
           )}
@@ -209,26 +174,44 @@ export function PriceBreakdownContent({
               <dd>{fmtMoney(pb.altPrice, sembol)}</dd>
             </div>
           )}
+          {hasGr && (
+            <div>
+              <dt>{mode === 'row' && c > 1 ? 'Toplam Gramaj' : 'Birim Gramaj'}</dt>
+              <dd>{fmtWeight(mode === 'row' ? gr * c : gr)}</dd>
+            </div>
+          )}
         </dl>
       </div>
 
       {showMultiSummary && multiPb && (
         <div className="pr-pbpop-sec">
-          <div className="pr-pbpop-cap">Koli Özeti ({unitLabel} × {fmtCarpan(c)})</div>
+          <div className="pr-pbpop-cap">{unitLabel} Özeti</div>
           <dl className="pr-pbpop-dl">
             <div>
-              <dt>Çarpanlı Liste</dt>
+              <dt>Liste Fiyatı</dt>
               <dd>{fmtMoney(total, sembol)}</dd>
             </div>
             {multiPb.hasDiscount && (
-              <div className="is-hl">
-                <dt>Çarpanlı Net</dt>
-                <dd>{fmtMoney(multiPb.net, sembol)}</dd>
+              <>
+                <div>
+                  <dt>İskonto ({isk?.full || isk?.text})</dt>
+                  <dd className="is-mute">−{fmtMoney(total - multiPb.net, sembol)}</dd>
+                </div>
+                <div className="is-hl">
+                  <dt>Net Fiyat</dt>
+                  <dd>{fmtMoney(multiPb.net, sembol)}</dd>
+                </div>
+              </>
+            )}
+            {hasKdv && (
+              <div>
+                <dt>KDV Oranı</dt>
+                <dd>%{parseFloat(kdvOrani)} {isDahil(kdvDahil) ? 'Dahil' : 'Hariç'}</dd>
               </div>
             )}
             {multiPb.altPrice != null && (
               <div>
-                <dt>Çarpanlı KDV {multiPb.altLabel}</dt>
+                <dt>KDV {multiPb.altLabel} Fiyat</dt>
                 <dd>{fmtMoney(multiPb.altPrice, sembol)}</dd>
               </div>
             )}
@@ -338,8 +321,8 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
-      iskonto_tipi: iskStr && form.iskonto_tipi ? form.iskonto_tipi : null,
-      iskonto_orani: iskStr && form.iskonto_tipi ? iskStr : null,
+      iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
+      iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
       adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
     };
@@ -460,7 +443,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                   </button>
                 )}
                 <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
-                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} asButton display={<I.info size={16} />} className="pr-infobtn">
+                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} maxHeight={520} asButton display={<I.info size={16} />} className="pr-infobtn">
                   {() => (
                     <PriceBreakdownContent
                       unitPrice={unitPrice}
@@ -528,8 +511,8 @@ export default function PriceRowEditor({ urunId, listId, rows = [], paraBirimler
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
-      iskonto_tipi: iskStr && form.iskonto_tipi ? form.iskonto_tipi : null,
-      iskonto_orani: iskStr && form.iskonto_tipi ? iskStr : null,
+      iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
+      iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
       adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
     };

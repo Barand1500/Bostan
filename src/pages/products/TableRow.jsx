@@ -6,8 +6,9 @@ import { TextCell, PopCell, OptionList } from './cells';
 import CatCreateRow from './CatCreateRow';
 import { useCatCreate } from './hooks';
 import { PriceBreakdownContent, TablePriceRows } from './PriceRowEditor';
+import EditRow from './EditRow';
 import { I } from './icons';
-import { COLS, foldTr, isDahil, iskontoLabel, leafCategories, sanitizeIskonto } from './helpers';
+import { COLS, calcStockPackCheck, foldTr, getPackInfo, isDahil, iskontoLabel, leafCategories, resolveStockQty, sanitizeIskonto } from './helpers';
 
 // Kategori seçim paneli (çoklu, anında kaydeder)
 function CatPanel({ ids, catIndex, onChange, close }) {
@@ -62,8 +63,102 @@ function IskPanel({ product, onSave, close }) {
   );
 }
 
-function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onEdit, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
+// Stok paneli (koli / adet bazlı giriş + tam bölünmeme uyarısı)
+function StockPanel({ qty, pack, onSave, notify, close }) {
+  const [mode, setMode] = useState('adet');
+  const [val, setVal] = useState(qty != null ? String(qty) : '');
+
+  const switchMode = (next) => {
+    if (next === mode) return;
+    const cur = parseFloat(String(val).replace(',', '.'));
+    if (Number.isFinite(cur)) {
+      const converted = next === 'koli' ? cur / pack.carpan : cur * pack.carpan;
+      setVal(String(Math.round(converted * 10000) / 10000));
+    }
+    setMode(next);
+  };
+
+  const effectiveQty = resolveStockQty(val, mode, pack.carpan);
+  const check = calcStockPackCheck(effectiveQty, pack.carpan, pack.unit);
+
+  const save = () => {
+    onSave(effectiveQty);
+    if (check && !check.exact) notify?.(`Stok güncellendi. ${check.warning}`, 'warn');
+    close();
+  };
+
+  return (
+    <div className="pr-stockpanel">
+      <div className="pr-seg is-fill" role="group" aria-label="Giriş Birimi">
+        <button type="button" className={mode === 'adet' ? 'is-on' : ''} onClick={() => switchMode('adet')}>Adet</button>
+        <button type="button" className={mode === 'koli' ? 'is-on' : ''} onClick={() => switchMode('koli')}>{pack.unit} (×{pack.carpan})</button>
+      </div>
+      <div className="pr-field">
+        <span>Miktar ({mode === 'koli' ? pack.unit : 'Adet'})</span>
+        <input
+          autoFocus
+          type="number"
+          step="any"
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}
+          placeholder="0"
+          aria-label="Stok Miktarı"
+        />
+      </div>
+      {mode === 'koli' && effectiveQty != null && (
+        <div className="pr-stock-info">
+          {Number(String(val).replace(',', '.')).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} {pack.unit} × {pack.carpan} = <b>{effectiveQty.toLocaleString('tr-TR')} Adet</b>
+        </div>
+      )}
+      {check && !check.exact && (
+        <div className="pr-stock-warn" role="status">
+          <I.alert size={15} />
+          <span>{check.warning} Yine de kaydedebilirsiniz.</span>
+        </div>
+      )}
+      {mode === 'adet' && check && check.exact && (
+        <div className="pr-stock-info">Tam bölünüyor: <b>{check.summary}</b></div>
+      )}
+      <div className="pr-pop-foot">
+        <button type="button" className="pr-linkbtn" onClick={() => { onSave(null); close(); }}>Temizle</button>
+        <button type="button" className="adm-btn pr-btn-sm" onClick={save}>Kaydet</button>
+      </div>
+    </div>
+  );
+}
+
+function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
   const [expanded, setExpanded] = useState(false);
+
+  if (editing) {
+    return (
+      <>
+        <EditRow
+          p={p}
+          r={r}
+          paraBirimleri={paraBirimleri}
+          catIndex={catIndex}
+          onSave={onUpdate}
+          onCancel={onCancelEdit}
+          notify={notify}
+        />
+        {expanded && (
+          <TablePriceRows
+            urunId={p.id}
+            listId={defaultListId}
+            rowIndex={r}
+            rows={p.fiyatlar || []}
+            paraBirimleri={paraBirimleri}
+            onChanged={onPriceRowsChanged}
+            onAskDelete={onAskDelete}
+            notify={notify}
+            protectLastRow
+          />
+        )}
+      </>
+    );
+  }
   const cats = leafCategories(p.categoryIds || [], catIndex.byId);
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
@@ -74,6 +169,9 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
   const isAdetDisplay = String(displayUnit).trim().toLocaleLowerCase('tr-TR') === 'adet';
   const displayCarpan = isAdetDisplay ? 1 : carpan;
   const extraUnitsCount = Math.max(0, (p.fiyatlar?.length || 1) - 1);
+  const pack = getPackInfo(p.carpan, p.unit, p.fiyatlar);
+  const hasPack = pack.carpan > 1;
+  const packCheck = hasPack ? calcStockPackCheck(p.stokMiktari, pack.carpan, pack.unit) : null;
 
   const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
@@ -189,17 +287,41 @@ function TableRow({ p, r, flash, defaultListId, paraBirimleri, catIndex, kdvOran
 
       <td className="pr-td-stock is-num">
         <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} />
-        <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok Miktarı" display={`Mik: ${p.stokMiktari}`} empty="Mik —" onCommit={(v) => up({ stok_miktari: v === '' ? null : parseFloat(v) })} />
+        {hasPack ? (
+          <PopCell
+            r={r}
+            c={COLS.miktar}
+            title="Stok Miktarı (Adet / Koli)"
+            width={276}
+            maxHeight={400}
+            className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`}
+            display={
+              <div className="pr-stock-cell">
+                <span>{p.stokMiktari != null ? `Mik: ${p.stokMiktari}` : 'Mik —'}</span>
+                {packCheck && (
+                  <small className={`pr-qty-pack${packCheck.exact ? '' : ' is-warn'}`} title={packCheck.warning || packCheck.summary}>
+                    {!packCheck.exact && <I.alert size={11} />}
+                    {packCheck.summary}
+                  </small>
+                )}
+              </div>
+            }
+          >
+            {({ close }) => <StockPanel qty={p.stokMiktari} pack={pack} notify={notify} close={close} onSave={(qty) => up({ stok_miktari: qty })} />}
+          </PopCell>
+        ) : (
+          <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok Miktarı" display={`Mik: ${p.stokMiktari}`} empty="Mik —" onCommit={(v) => up({ stok_miktari: v === '' ? null : parseFloat(v) })} />
+        )}
       </td>
 
       <td className="pr-td-act">
         <div className={`pr-rowact${expanded ? ' is-open' : ''}`}>
-          <button type="button" className="pr-icobtn" title="Ürünü Düzenle" aria-label="Ürünü Düzenle" onClick={() => onEdit(p)}><I.pencil size={16} /></button>
+          <button type="button" className="pr-icobtn" title="Ürünü Düzenle" aria-label="Ürünü Düzenle" onClick={onStartEdit}><I.pencil size={16} /></button>
           <button type="button" className={`pr-icobtn${expanded ? ' is-active' : ''}`} title="Birim ve Fiyat Satırları" aria-label="Birim ve Fiyat Satırları" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
             <I.layers size={16} />
             {extraUnitsCount > 0 && <em className="pr-icobadge">{extraUnitsCount + 1}</em>}
           </button>
-          <PopCell r={r} c={99} title="Fiyat Dökümü ve Bilgi" width={310} asButton display={<I.info size={16} />} className="pr-infobtn">
+          <PopCell r={r} c={99} title="Fiyat Dökümü ve Bilgi" width={310} maxHeight={520} asButton display={<I.info size={16} />} className="pr-infobtn">
             {() => (
               <PriceBreakdownContent
                 unitPrice={p.price}

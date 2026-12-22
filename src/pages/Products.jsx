@@ -89,7 +89,7 @@ export default function Products() {
   const notify = useCallback((msg, kind = 'ok') => {
     clearTimeout(toastTimer.current);
     setToast({ id: Date.now(), msg, kind });
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
+    toastTimer.current = setTimeout(() => setToast(null), kind === 'warn' ? 4800 : 3200);
   }, []);
 
   const catIndex = useMemo(() => buildCategoryIndex(categories), [categories]);
@@ -142,12 +142,13 @@ export default function Products() {
   const onPageSize = (n) => { setPageSize(n); localStorage.setItem('products_pageSize', n); setPage(1); };
   const goPage = (n) => { setPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-  const onAdded = useCallback((prevMax) => {
+  const onAdded = useCallback((prevMax, warning) => {
     setPage(1);
     setFlashAfter(prevMax);
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlashAfter(null), 3200);
-    notify('Ürün eklendi.');
+    if (warning) notify(`Ürün eklendi. ${warning}`, 'warn');
+    else notify('Ürün eklendi.');
   }, [notify]);
   const flashId = useMemo(() => {
     if (flashAfter == null) return null;
@@ -236,7 +237,6 @@ export default function Products() {
                 markalar={markalar}
                 settings={siteSettings}
                 onUpdate={updateRow}
-                onEdit={openProduct}
                 onToggleStock={toggleStock}
                 onDelete={askDeleteProduct}
                 onZoom={zoomImg}
@@ -271,7 +271,7 @@ export default function Products() {
       <input ref={imgInputRef} type="file" hidden accept="image/*" onChange={onImageChosen} />
 
 
-      {drawer && (
+      {isMobile && drawer && (
         <ProductDrawer
           key={drawer.product?.id ?? 'new'}
           product={drawer.product ? (products.find((x) => x.id === drawer.product.id) || drawer.product) : null}

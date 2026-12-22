@@ -219,7 +219,8 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
         </form>
 
         {showSearch && (
-          <label className="pr-manage-search">
+          <label className="pr-manage-search bx-search-notch is-card">
+            <span className="bx-fl-lbl">Listede Ara</span>
             <I.search size={16} />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Listede ara…" aria-label="Listede ara" />
             {q && (

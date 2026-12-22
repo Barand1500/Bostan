@@ -41,8 +41,8 @@ export default function PriceListView({ products, listId, listName, state, paraB
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
-      iskonto_tipi: iskStr && form.iskonto_tipi ? form.iskonto_tipi : null,
-      iskonto_orani: iskStr && form.iskonto_tipi ? iskStr : null,
+      iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
+      iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
       adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
     };

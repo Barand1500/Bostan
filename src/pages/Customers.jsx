@@ -169,7 +169,8 @@ export default function Customers() {
       </header>
 
       <div className="cu-tools">
-        <label className="cu-search">
+        <label className="cu-search bx-search-notch">
+          <span className="bx-fl-lbl">Ara</span>
           <I.search size={19} />
           <input
             ref={searchRef}

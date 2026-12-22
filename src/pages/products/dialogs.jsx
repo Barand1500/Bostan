@@ -82,12 +82,13 @@ export function Lightbox({ src, onClose }) {
   );
 }
 
-// Kısa bildirim (kaydedildi / hata)
+// Kısa bildirim (kaydedildi / uyarı / hata)
 export function Toast({ toast }) {
   if (!toast) return null;
+  const isAlert = toast.kind === 'err' || toast.kind === 'warn';
   return createPortal(
-    <div key={toast.id} className={`pr-toast${toast.kind === 'err' ? ' is-err' : ''}`} role="status">
-      {toast.kind === 'err' ? <I.alert size={18} /> : <I.check size={18} stroke={2.4} />}
+    <div key={toast.id} className={`pr-toast${toast.kind === 'err' ? ' is-err' : toast.kind === 'warn' ? ' is-warn' : ''}`} role="status">
+      {isAlert ? <I.alert size={18} /> : <I.check size={18} stroke={2.4} />}
       <span>{toast.msg}</span>
     </div>,
     document.body

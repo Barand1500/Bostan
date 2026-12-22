@@ -168,13 +168,24 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
 .adm-hint b { color: var(--bx-ink); }
 
 /* ---------- Form alanları ve düğmeler (diğer yönetim sayfalarında da kullanılabilir) ---------- */
-.adm-field { display: flex; flex-direction: column; gap: 7px; }
-.adm-field > span { margin-left: 2px; font-size: 13px; font-weight: 600; color: var(--bx-ink-2); }
-.adm-field > span i { font-style: normal; font-weight: 500; color: var(--bx-mute-2); margin-left: 6px; }
-.adm-field input { width: 100%; padding: 13px 15px; border: 0; outline: 0; border-radius: var(--bx-r-sm); background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line-2); font: 500 15.5px/1.2 var(--bx-display); color: var(--bx-ink); transition: box-shadow .2s; }
-.adm-field input:focus { box-shadow: inset 0 0 0 1.5px var(--bx-accent), 0 0 0 4px var(--bx-accent-soft); }
+.adm-field { position: relative; display: flex; flex-direction: column; gap: 0; padding-top: 8px; min-width: 0; }
+.adm-field > span {
+  position: absolute; top: 8px; left: 12px; transform: translateY(-50%); z-index: 2;
+  margin: 0; padding: 0 5px; font-size: 11.5px; font-weight: 650; line-height: 1.1;
+  color: var(--bx-ink-2);
+  background: linear-gradient(180deg, var(--bx-notch-out, #fff) 52%, var(--bx-notch-in, #fff) 52%);
+  pointer-events: none; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: color .2s;
+}
+.adm-field > span i { font-style: normal; font-size: 10.5px; font-weight: 500; color: var(--bx-mute-2); margin-left: 5px; }
+.adm-field:focus-within > span { color: var(--bx-accent-deep); }
+.adm-field:has(.is-ro) > span { --bx-notch-in: var(--bx-paper); }
+.adm-field input, .adm-field textarea { width: 100%; padding: 13px 14px 11px; border: 1px solid var(--bx-line-2); outline: 0; border-radius: 10px; background: #fff; box-shadow: none; font: 500 15px/1.25 var(--bx-display); color: var(--bx-ink); transition: border-color .2s, box-shadow .2s; }
+.adm-field input:hover:not(:focus):not(.is-ro), .adm-field textarea:hover:not(:focus) { border-color: var(--bx-mute-2); }
+.adm-field input:focus, .adm-field textarea:focus { border-color: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); }
 .adm-field input.is-ro { color: var(--bx-mute); background: var(--bx-paper); cursor: not-allowed; }
-.adm-field input::placeholder { color: var(--bx-mute-2); font-weight: 400; }
+.adm-field input::placeholder, .adm-field textarea::placeholder { color: var(--bx-mute-2); font-weight: 400; }
+.adm-field > .cu-hint, .adm-field > .cu-link, .adm-field > .us-in-msg, .adm-field > .us-pw-tools { margin-top: 6px; }
 .adm-code { text-align: center; font: 700 24px/1 var(--bx-display) !important; letter-spacing: .4em; font-variant-numeric: tabular-nums; }
 .adm-field-pw { position: relative; }
 .adm-field-pw input { padding-right: 52px; }

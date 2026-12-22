@@ -1,5 +1,5 @@
 // Ürünler sayfası ortak yardımcıları (arayüzden bağımsız, saf işlevler)
-export { foldTr } from '../../utils/turkishSearch';
+export { foldTr } from '../../utils/turkishSearch.js';
 
 export const validImg = (src) =>
   !!src && (src.startsWith('data:image/') || src.startsWith('http') || src.startsWith('/') || src.startsWith('blob:'));
@@ -176,3 +176,55 @@ export const cleanByKind = (kind, v) => {
   if (kind === 'iskonto') return sanitizeIskonto(v);
   return v;
 };
+
+const fmtStockNum = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+
+/** Ürünün koli/paket çarpanını ve birim adını belirler */
+export function getPackInfo(carpan, unitName, fiyatlar) {
+  const c = parseFloat(carpan);
+  if (Number.isFinite(c) && c > 1) {
+    return { carpan: c, unit: unitName || 'Koli' };
+  }
+  if (Array.isArray(fiyatlar)) {
+    const packRow = fiyatlar.find((f) => parseFloat(f?.carpan) > 1);
+    if (packRow) {
+      return { carpan: parseFloat(packRow.carpan), unit: packRow.birim_adi || 'Koli' };
+    }
+  }
+  return { carpan: 1, unit: unitName || 'Adet' };
+}
+
+/** Adet stoğunun koli çarpanına tam bölünüp bölünmediğini kontrol eder */
+export function calcStockPackCheck(qty, carpan, packUnit = 'Koli') {
+  const q = parseFloat(qty);
+  const c = parseFloat(carpan);
+  if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(c) || c <= 1) return null;
+  const fullPacks = Math.floor((q + 1e-9) / c);
+  const remainder = Math.round((q - fullPacks * c) * 10000) / 10000;
+  const exact = remainder < 1e-4;
+  return {
+    exact,
+    fullPacks,
+    remainder: exact ? 0 : remainder,
+    packUnit,
+    carpan: c,
+    summary: exact
+      ? `${fmtStockNum(fullPacks)} ${packUnit}`
+      : `${fmtStockNum(fullPacks)} ${packUnit} + ${fmtStockNum(remainder)} Adet`,
+    warning: exact
+      ? null
+      : `${fmtStockNum(q)} adet, ×${fmtStockNum(c)} (${packUnit}) çarpanına tam bölünmüyor (${fmtStockNum(fullPacks)} ${packUnit} + ${fmtStockNum(remainder)} Adet).`,
+  };
+}
+
+/** Girilen stok değerini moda göre (adet / koli) adet cinsine çevirir */
+export function resolveStockQty(rawVal, mode, packCarpan) {
+  if (rawVal === '' || rawVal == null) return null;
+  const n = parseFloat(String(rawVal).replace(',', '.'));
+  if (!Number.isFinite(n)) return null;
+  const c = parseFloat(packCarpan);
+  if (mode === 'koli' && Number.isFinite(c) && c > 1) {
+    return Math.round(n * c * 100) / 100;
+  }
+  return n;
+}

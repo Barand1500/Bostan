@@ -226,7 +226,8 @@ export default function Toolbar({
       </div>
 
       <div className="pr-findrow">
-        <label className="pr-search">
+        <label className="pr-search bx-search-notch">
+          <span className="bx-fl-lbl">Ara</span>
           <I.search size={19} />
           <input
             ref={searchRef}

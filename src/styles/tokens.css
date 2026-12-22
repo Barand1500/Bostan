@@ -116,3 +116,41 @@
 .bx-toast button:hover { color: var(--bx-ink); }
 @keyframes bx-toast-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }
 @media (max-width: 860px) { .bx-toast { right: 16px; left: 16px; bottom: 16px; max-width: none; } }
+
+/* ---------- Ortak Üst Çizgi Hizasında Etiketli (Notched) Giriş Stili ---------- */
+.bx-fl { position: relative; display: flex; flex-direction: column; padding-top: 8px; min-width: 0; }
+.bx-fl-lbl {
+  position: absolute; top: 8px; left: 11px; transform: translateY(-50%); z-index: 2;
+  padding: 0 5px; font-size: 11.5px; font-weight: 650; line-height: 1.1;
+  color: var(--bx-ink-2);
+  background: linear-gradient(180deg, var(--bx-notch-out, #fff) 52%, var(--bx-notch-in, #fff) 52%);
+  pointer-events: none; white-space: nowrap;
+  max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis;
+  transition: color .2s;
+}
+.bx-fl:focus-within > .bx-fl-lbl { color: var(--bx-accent-deep); }
+.bx-fl.is-bad > .bx-fl-lbl { color: var(--bx-bad); }
+
+.bx-search-notch {
+  position: relative; overflow: visible !important;
+  margin-top: 5px;
+  border: 1px solid var(--bx-line-2);
+  box-shadow: var(--bx-sh-1) !important;
+  background: #fff;
+  transition: border-color .2s, box-shadow .25s, color .25s;
+}
+.bx-search-notch:hover { border-color: var(--bx-mute-2); }
+.bx-search-notch:focus-within {
+  border-color: var(--bx-accent);
+  box-shadow: 0 0 0 3px var(--bx-accent-soft), var(--bx-sh-2) !important;
+}
+.bx-search-notch > .bx-fl-lbl {
+  top: 0;
+  --bx-notch-out: var(--bx-paper);
+  --bx-notch-in: #fff;
+}
+.bx-search-notch.is-card > .bx-fl-lbl {
+  --bx-notch-out: #fff;
+  --bx-notch-in: #fff;
+}
+.bx-search-notch:focus-within > .bx-fl-lbl { color: var(--bx-accent-deep); }

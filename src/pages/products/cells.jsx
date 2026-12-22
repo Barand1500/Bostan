@@ -219,7 +219,7 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
  * Seçimli hücre: tıkla / Enter / Boşluk / ↓ → hücrenin altında açılır panel.
  * children: ({ close }) => içerik
  */
-export function PopCell({ r, c, display, className = '', title, width = 260, children, asButton = false }) {
+export function PopCell({ r, c, display, className = '', title, width = 260, maxHeight = 320, children, asButton = false }) {
   const [pos, setPos] = useState(null);
   const cellRef = useRef(null);
   const popRef = useRef(null);
@@ -238,8 +238,8 @@ export function PopCell({ r, c, display, className = '', title, width = 260, chi
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
     const below = window.innerHeight - rect.bottom;
     setPos(below < 180 && rect.top > below
-      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(320, rect.top - 16) }
-      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(320, Math.max(180, below - 16)) });
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(maxHeight, rect.top - 16) }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(maxHeight, Math.max(180, below - 16)) });
   };
 
   useEffect(() => {

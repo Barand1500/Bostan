@@ -186,7 +186,8 @@ export default function Orders() {
 
       {state === 'ok' && total > 0 && (
         <div className="or-filter">
-          <label className="or-search">
+          <label className="or-search bx-search-notch">
+            <span className="bx-fl-lbl">Ara</span>
             <I.search size={19} />
             <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Müşteri, sipariş no, telefon veya ürün ara" aria-label="Sipariş ara" autoComplete="off" />
             {q ? <button type="button" className="or-clear" onClick={() => { setQ(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={15} /></button> : <kbd>/</kbd>}
