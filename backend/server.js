@@ -119,12 +119,32 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.text({ limit: '50mb', type: 'text/plain' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Şema geçişi tamamlanmadan ürün/fiyat/yedek API isteklerini beklet
-let pricingMigrationReady = Promise.resolve();
+// Şema geçişi tamamlanmadan ürün/fiyat/yedek API isteklerini beklet;
+// açılışta MySQL henüz hazır değilse (ör. sunucu yeniden başlarken) sonraki istekte otomatik tekrar dener.
+let pricingMigrationDone = false;
+let pricingMigrationInFlight = null;
 let defaultFiyatTanimiId = null;
+
+function getPricingMigrationReady() {
+  if (pricingMigrationDone) return Promise.resolve();
+  if (!pricingMigrationInFlight) {
+    pricingMigrationInFlight = runPricingSchemaMigration()
+      .then(() => {
+        pricingMigrationDone = true;
+        pricingMigrationInFlight = null;
+      })
+      .catch((err) => {
+        pricingMigrationInFlight = null;
+        console.error('❌ Fiyat şema geçişi hatası (sonraki istekte tekrar denenecek):', err.message);
+        throw err;
+      });
+  }
+  return pricingMigrationInFlight;
+}
+
 const ensurePricingMigration = async (_req, res, next) => {
   try {
-    await pricingMigrationReady;
+    await getPricingMigrationReady();
     next();
   } catch (err) {
     res.status(500).json({ error: 'Veritabanı fiyat şeması hazırlanırken hata oluştu: ' + err.message });
@@ -1187,10 +1207,8 @@ async function runPricingSchemaMigration() {
   console.log('✅ Migration: fiyatlar tek kaynak şeması hazır (Varsayılan ID:', defFtId, ')');
 }
 
-pricingMigrationReady = runPricingSchemaMigration().catch((err) => {
-  console.error('❌ Fiyat şema geçişi hatası:', err.message);
-  throw err;
-});
+// Açılışta başlat; MySQL o anda henüz ayağa kalkmadıysa ilk istekte otomatik tekrar denenecek
+getPricingMigrationReady().catch(() => {});
 
 // --- FİYAT TANIMLARI API ---
 app.get('/api/fiyat-tanimlari', (req, res) => {
