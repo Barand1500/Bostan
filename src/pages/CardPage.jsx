@@ -114,7 +114,8 @@ export default function CardPage() {
       </section>
 
       <div className="kp-tools">
-        <label className="kp-search">
+        <label className="kp-search bx-search-notch">
+          <span className="bx-fl-lbl">Ara</span>
           <I.search size={18} />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ürün ara…" aria-label="Ürün ara" />
           {q && <button type="button" onClick={() => setQ('')} aria-label="Aramayı temizle"><I.x size={15} /></button>}

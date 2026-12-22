@@ -158,10 +158,28 @@
   margin-top: 8px;
 }
 
+.lg-field {
+  position: relative;
+  padding-top: 8px;
+}
+
 .lg-label {
-  font-size: 13px;
-  font-weight: 600;
+  position: absolute;
+  top: 8px;
+  left: 11px;
+  transform: translateY(-50%);
+  z-index: 4;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.1;
   color: var(--lg-text);
+  background: linear-gradient(180deg, var(--lg-card) 52%, var(--lg-input-bg) 52%);
+  pointer-events: none;
+  transition: color 0.15s;
+}
+.lg-field:focus-within .lg-label {
+  color: #059669;
 }
 
 .lg-input {

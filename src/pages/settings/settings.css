@@ -27,7 +27,7 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-top p { margin-top: 6px; font-size: 15.5px; color: var(--bx-mute); }
 
 .st-wrap { display: grid; grid-template-columns: 276px minmax(0, 1fr); gap: 36px; align-items: start; }
-.st-side { position: sticky; top: 92px; max-height: calc(100dvh - 108px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 24px 2px; scrollbar-width: thin; }
+.st-side { position: sticky; top: 92px; max-height: calc(100dvh - 108px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px 24px 2px; scrollbar-width: thin; }
 .st-main { min-width: 0; }
 .st-back { display: none; }
 .st-pane { display: none; }
@@ -39,8 +39,8 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-pane.is-on > :nth-child(n+5) { animation-delay: .16s; }
 
 /* ---------- Arama ---------- */
-.st-search { position: relative; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 14px; margin-bottom: 18px; border-radius: 15px; background: #fff; box-shadow: 0 0 0 1px var(--bx-line), var(--bx-sh-1); color: var(--bx-mute-2); transition: box-shadow .25s; }
-.st-search.is-focus { box-shadow: 0 0 0 1.5px var(--bx-accent), 0 0 0 5px var(--bx-accent-soft); color: var(--bx-accent); }
+.st-search { position: relative; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 14px; margin-bottom: 18px; border-radius: 14px; background: #fff; color: var(--bx-mute-2); transition: border-color .2s, box-shadow .25s, color .25s; }
+.st-search.is-focus { color: var(--bx-accent); }
 .st-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: 500 15px var(--bx-display); color: var(--bx-ink); }
 .st-search input::placeholder { color: var(--bx-mute-2); font-weight: 400; }
 .st-search-x { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: var(--bx-mute); }
@@ -305,9 +305,9 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 
 /* ---------- Kategori ve marka ---------- */
 .st-picker { position: relative; min-width: 0; }
-.st-picker-btn { width: 100%; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 13px; border-radius: 13px; background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line-2); font-size: 14.5px; font-weight: 500; color: var(--bx-ink); transition: box-shadow .2s; }
-.st-picker-btn:hover { box-shadow: inset 0 0 0 1px var(--bx-mute-2); }
-.st-picker.is-open .st-picker-btn { box-shadow: inset 0 0 0 1.5px var(--bx-accent), 0 0 0 4px var(--bx-accent-soft); }
+.st-picker-btn { width: 100%; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 13px; border: 1px solid var(--bx-line-2); border-radius: 10px; background: #fff; box-shadow: none; font-size: 14.5px; font-weight: 500; color: var(--bx-ink); transition: border-color .2s, box-shadow .2s; }
+.st-picker-btn:hover { border-color: var(--bx-mute-2); }
+.st-picker.is-open .st-picker-btn, .st-picker-btn:focus-visible { border-color: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); outline: 0; }
 .st-picker-btn > svg:first-child { flex: none; color: var(--bx-mute-2); }
 .st-picker-btn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-picker-btn > span.is-ph { color: var(--bx-mute); }
@@ -377,8 +377,9 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-sec li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 13.5px; }
 .st-sec li + li { border-top: 1px solid var(--bx-line); }
 .st-sec span { color: var(--bx-mute); } .st-sec b { text-align: right; font-weight: 650; }
-.st-keyform { display: flex; gap: 12px; flex-wrap: wrap; }
-.st-keyform .st-input { flex: 1 1 280px; width: auto; }
+.st-keyform { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.st-keyform-f { flex: 1 1 280px; }
+.st-keyform .st-btn { height: 48px; }
 
 
 /* ---------- Excel gibi tablo: üstte ekleme satırı, hücreye tıklayıp düzenleme ---------- */
@@ -604,10 +605,10 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-sel > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-sel > span.is-ph { color: var(--bx-mute); }
 .st-sel > svg { flex: none; color: var(--bx-mute-2); transition: transform .3s var(--bx-spring); }
-.st-sel.is-open { box-shadow: inset 0 0 0 1.5px var(--bx-accent), 0 0 0 4px var(--bx-accent-soft); }
+.st-sel.is-open { border-color: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); }
 .st-sel.is-open > svg { transform: rotate(180deg); }
 .st-sel:disabled { background: var(--bx-paper-2); color: var(--bx-mute); cursor: not-allowed; }
-.st-input.is-err { box-shadow: inset 0 0 0 1.5px var(--bx-bad), 0 0 0 3px var(--bx-bad-soft); }
+.st-input.is-err { border-color: var(--bx-bad); box-shadow: 0 0 0 3px var(--bx-bad-soft); }
 .st-picker.is-compact .st-picker-btn { height: 42px; border-radius: 11px; font-size: 14.5px; }
 .st-tr-edit .st-picker { flex: 1; min-width: 0; }
 
@@ -615,8 +616,16 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .st-addcard { padding: 20px 24px 22px; }
 .st-addcard .st-card-head { margin-bottom: 16px; }
 .st-addbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: end; }
-.st-addbar-f { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.st-addbar-f > span { font-size: 12.5px; font-weight: 650; color: var(--bx-mute); }
+.st-addbar-f { position: relative; display: flex; flex-direction: column; gap: 0; padding-top: 8px; min-width: 0; }
+.st-addbar-f > span {
+  position: absolute; top: 8px; left: 12px; transform: translateY(-50%); z-index: 4;
+  padding: 0 5px; font-size: 11.5px; font-weight: 650; line-height: 1.1;
+  color: var(--bx-ink-2); background: #fff; pointer-events: none;
+  max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: color .2s;
+}
+.st-addbar-f:focus-within > span,
+.st-addbar-f:has(.st-picker.is-open) > span { color: var(--bx-accent-deep); }
 .st-addbar-go { height: 48px; padding: 0 24px; }
 .st-brandadd { display: flex; align-items: center; gap: 24px; }
 .st-brandadd-form { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; }

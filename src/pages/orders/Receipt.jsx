@@ -105,7 +105,10 @@ function Composer({ o, siteName }) {
           <button key={t.id} type="button" className={`or-chip${tpl === t.id ? ' is-on' : ''}`} onClick={() => pick(t)} aria-pressed={tpl === t.id}>{t.label}</button>
         ))}
       </div>
-      <textarea value={text} onChange={(e) => { setText(e.target.value); setTpl(null); }} rows={3} aria-label="Mesaj metni" />
+      <label className="bx-fl or-compose-f">
+        <span className="bx-fl-lbl">Mesaj Metni</span>
+        <textarea value={text} onChange={(e) => { setText(e.target.value); setTpl(null); }} rows={3} aria-label="Mesaj Metni" />
+      </label>
       <div className="or-send">
         {canWa
           ? <a className="or-btn is-main" href={waLink(tel, text)} target="_blank" rel="noopener noreferrer"><I.wa size={18} />WhatsApp&apos;ta Aç</a>

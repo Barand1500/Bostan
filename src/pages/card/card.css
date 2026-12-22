@@ -33,8 +33,8 @@ body:has(.kp) { background: radial-gradient(900px 420px at 50% -120px, var(--bx-
 
 /* ---- Arama ve kategori ---- */
 .kp-tools { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 10px; margin: 0 -16px 8px; padding: 10px 16px 12px; background: color-mix(in srgb, var(--bx-paper) 86%, transparent); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
-.kp-search { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 12px 0 16px; border-radius: 16px; background: #fff; color: var(--bx-mute-2); box-shadow: inset 0 0 0 1px var(--bx-line-2); cursor: text; transition: box-shadow .2s, color .2s; }
-.kp-search:focus-within { color: var(--bx-accent); box-shadow: inset 0 0 0 1.5px var(--bx-accent), 0 0 0 4px var(--bx-accent-soft); }
+.kp-search { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 12px 0 16px; border-radius: 14px; background: #fff; color: var(--bx-mute-2); cursor: text; transition: border-color .2s, box-shadow .2s, color .2s; }
+.kp-search:focus-within { color: var(--bx-accent); }
 .kp-search svg { flex: none; }
 .kp-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: 500 16px var(--bx-display); color: var(--bx-ink); }
 .kp-search input::placeholder { color: var(--bx-mute-2); }

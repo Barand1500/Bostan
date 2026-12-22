@@ -58,7 +58,8 @@ function SettingsSearch({ sections, onJump }) {
   };
 
   return (
-    <div className={`st-search${focus ? ' is-focus' : ''}`}>
+    <div className={`st-search bx-search-notch${focus ? ' is-focus' : ''}`}>
+      <span className="bx-fl-lbl">Ara</span>
       <I.search size={19} />
       <input ref={ref} value={q} onChange={e => { setQ(e.target.value); setIdx(0); }} onFocus={() => setFocus(true)}
         onBlur={() => setTimeout(() => setFocus(false), 120)} onKeyDown={onKeyDown}

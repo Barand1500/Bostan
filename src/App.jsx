@@ -12,6 +12,7 @@ import CardPage from './pages/CardPage';
 import './styles/global.css';
 
 import CustomerPortal from './pages/CustomerPortal';
+import './styles/cp-notched.css';
 
 import Navbar from './components/Navbar';
 import LicenseGate from './components/LicenseGate';

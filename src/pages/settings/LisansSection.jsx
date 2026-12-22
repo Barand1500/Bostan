@@ -178,7 +178,7 @@ export default function LisansSection() {
                 </Card>
               )}
               {security?.enabled && (
-                <Card title="Güvenlik politikası">
+                <Card title="Güvenlik Politikası">
                   <ul className="st-sec">
                     <li><span>IP kısıtlama</span><b>{security.ipRestriction ? 'Açık' : 'Kapalı'}</b></li>
                     {security.ipRestriction && security.allowedIps?.length > 0 && <li><span>İzinli IP</span><b>{security.allowedIps.join(', ')}</b></li>}
@@ -191,10 +191,13 @@ export default function LisansSection() {
             </div>
           )}
 
-          <Card info={loadErr ? { tone: 'bad', text: loadErr } : null} title="Lisans anahtarı" sub="Yeni anahtar kaydedilmeden önce lisans sunucusundan doğrulanır; geçersiz anahtar kaydedilmez.">
+          <Card info={loadErr ? { tone: 'bad', text: loadErr } : null} title="Lisans Anahtarı" sub="Yeni anahtar kaydedilmeden önce lisans sunucusundan doğrulanır; geçersiz anahtar kaydedilmez.">
             <form className="st-keyform" onSubmit={handleSave} id="st-f-lisansanahtar">
-              <input className="st-input is-key" value={expectedKey} onChange={e => setExpectedKey(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="off" aria-label="Lisans anahtarı" />
-              <button type="submit" className="st-btn" disabled={saving}>{saving && <Spinner size={16} />}Kaydet ve doğrula</button>
+              <label className="bx-fl st-keyform-f">
+                <span className="bx-fl-lbl">Lisans Anahtarı</span>
+                <input className="st-input is-key" value={expectedKey} onChange={e => setExpectedKey(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="off" aria-label="Lisans Anahtarı" />
+              </label>
+              <button type="submit" className="st-btn" disabled={saving}>{saving && <Spinner size={16} />}Kaydet ve Doğrula</button>
             </form>
           </Card>
         </>

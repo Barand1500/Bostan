@@ -284,17 +284,19 @@ export default function LicenseGate({ session, onLogout, onUnlocked, children })
 
         {showKeyForm ? (
           <form className="lg-form" onSubmit={handleActivate}>
-            <label className="lg-label" htmlFor="lg-key-input">Lisans Anahtarı *</label>
-            <input
-              id="lg-key-input"
-              type="text"
-              className="lg-input"
-              placeholder="XXXX-XXXX-XXXX-XXXX"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              autoComplete="off"
-              disabled={busy}
-            />
+            <div className="lg-field">
+              <label className="lg-label" htmlFor="lg-key-input">Lisans Anahtarı *</label>
+              <input
+                id="lg-key-input"
+                type="text"
+                className="lg-input"
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+                autoComplete="off"
+                disabled={busy}
+              />
+            </div>
             <button type="submit" className="lg-btn-primary" disabled={busy}>
               {busy ? 'Doğrulanıyor...' : 'Doğrula ve Aktif Et'}
             </button>

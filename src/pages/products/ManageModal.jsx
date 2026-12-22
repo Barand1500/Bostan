@@ -6,10 +6,10 @@ import { I } from './icons';
 import { foldTr, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const META = {
-  categories: { title: 'Kategoriler', icon: 'folder', placeholder: 'Yeni Kategori Adı', empty: 'Henüz kategori eklenmemiş.' },
-  units: { title: 'Birim Tanımları', icon: 'ruler', placeholder: 'Yeni Birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
-  markalar: { title: 'Markalar', icon: 'tag', placeholder: 'Yeni Marka Adı', empty: 'Henüz marka eklenmemiş.' },
-  kdv: { title: 'KDV Oranları', icon: 'percent', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
+  categories: { title: 'Kategoriler', icon: 'folder', fieldLabel: 'Kategori Adı', placeholder: 'Yeni Kategori Adı', empty: 'Henüz kategori eklenmemiş.' },
+  units: { title: 'Birim Tanımları', icon: 'ruler', fieldLabel: 'Birim Adı', placeholder: 'Yeni Birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
+  markalar: { title: 'Markalar', icon: 'tag', fieldLabel: 'Marka Adı', placeholder: 'Yeni Marka Adı', empty: 'Henüz marka eklenmemiş.' },
+  kdv: { title: 'KDV Oranları', icon: 'percent', fieldLabel: 'KDV Oranı (%)', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
 };
 
 // İskonto rozeti: tıkla → küçük düzenleyici
@@ -191,29 +191,35 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                 </button>
               </>
             )}
-            <input
-              className="pr-input"
-              type="text"
-              inputMode={type === 'kdv' ? 'decimal' : undefined}
-              value={input}
-              onChange={(e) => { setInput(type === 'kdv' ? sanitizeDecimal(e.target.value) : e.target.value); setError(''); }}
-              placeholder={editingCatId ? 'Kategori adını düzenleyin' : meta.placeholder}
-              aria-label={meta.placeholder}
-            />
+            <label className="bx-fl pr-manage-in">
+              <span className="bx-fl-lbl">{editingCatId ? 'Kategori Adı' : meta.fieldLabel}</span>
+              <input
+                className="pr-input"
+                type="text"
+                inputMode={type === 'kdv' ? 'decimal' : undefined}
+                value={input}
+                onChange={(e) => { setInput(type === 'kdv' ? sanitizeDecimal(e.target.value) : e.target.value); setError(''); }}
+                placeholder={editingCatId ? 'Kategori adını düzenleyin' : meta.placeholder}
+                aria-label={meta.placeholder}
+              />
+            </label>
             <button type="submit" className="adm-btn pr-btn-sm" disabled={!input.trim()}>
               {editingCatId ? <><I.check size={16} stroke={2.4} /> Kaydet</> : <><I.plus size={16} stroke={2.4} /> Ekle</>}
             </button>
           </div>
           {type === 'categories' && (
-            <SelectDropdown
-              searchable
-              searchPlaceholder="Üst kategori ara…"
-              value={parent}
-              onChange={setParent}
-              options={[{ value: '', label: 'Ana Kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
-              placeholder="Ana Kategori"
-              ariaLabel="Üst Kategori"
-            />
+            <div className="bx-fl">
+              <span className="bx-fl-lbl">Üst Kategori</span>
+              <SelectDropdown
+                searchable
+                searchPlaceholder="Üst kategori ara…"
+                value={parent}
+                onChange={setParent}
+                options={[{ value: '', label: 'Ana Kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
+                placeholder="Ana Kategori"
+                ariaLabel="Üst Kategori"
+              />
+            </div>
           )}
           {error && <div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div>}
         </form>

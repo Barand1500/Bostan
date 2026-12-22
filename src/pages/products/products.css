@@ -691,9 +691,9 @@
 .pr-dialog p strong { color: var(--bx-ink); }
 
 .pr-manage-add { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 6px 24px 14px; }
-.pr-manage-row { display: flex; gap: 10px; align-items: stretch; }
-.pr-manage-row .pr-input { flex: 1; }
-.pr-manage-row .adm-btn { flex: none; height: auto; min-height: 48px; }
+.pr-manage-row { display: flex; gap: 10px; align-items: flex-end; }
+.pr-manage-in { flex: 1; min-width: 0; }
+.pr-manage-row .adm-btn { flex: none; height: 48px; }
 .pr-editing { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-size: 13px; }
 .pr-editing span { flex: 1; min-width: 0; }
 .pr-editing button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }

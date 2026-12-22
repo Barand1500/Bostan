@@ -1,0 +1,157 @@
+/* =====================================================================
+   MÜŞTERİ EKRANI — Üst Çizgi Hizasında Etiketli (Notched) Giriş Alanları
+   Ayrı dosya olarak tutulur ki müşteri ekranında çalışan ekip arkadaşının
+   CustomerPortal.jsx / customer/*.jsx / cp-*.css dosyalarıyla çakışma olmasın.
+   ===================================================================== */
+
+/* Çift odak çerçevesini kaldır (outline + box-shadow çakışması) */
+.cp-root :is(input, textarea, select):focus-visible { outline: 0; }
+
+/* ---------- Profil / Hesabım alanları (ProfilePanel) ---------- */
+.cp-root .cp-in {
+  position: relative;
+  gap: 0;
+  padding-top: 8px;
+}
+.cp-root .cp-in > span {
+  position: absolute;
+  top: 8px;
+  left: 11px;
+  transform: translateY(-50%);
+  z-index: 4;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink-2);
+  background: #fff;
+  pointer-events: none;
+  max-width: calc(100% - 22px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color .2s;
+}
+.cp-root .cp-in:focus-within > span { color: var(--acc-deep); }
+.cp-root .cp-in input,
+.cp-root .cp-in textarea {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+}
+.cp-root .cp-in input { padding: 2px 13px 0; }
+.cp-root .cp-in textarea { padding: 13px 13px 10px; }
+.cp-root .cp-in input:hover:not(:focus),
+.cp-root .cp-in textarea:hover:not(:focus) { border-color: var(--mute-2); }
+.cp-root .cp-in input:focus,
+.cp-root .cp-in textarea:focus {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+
+/* ---------- Sepet Not alanı (CartPanel) ---------- */
+.cp-root .cp-note {
+  position: relative;
+  gap: 0;
+  padding-top: 8px;
+  margin: 14px 4px 0;
+}
+.cp-root .cp-note > span {
+  position: absolute;
+  top: 8px;
+  left: 11px;
+  transform: translateY(-50%);
+  z-index: 4;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink-2);
+  background: linear-gradient(180deg, #fff 52%, var(--wall) 52%);
+  pointer-events: none;
+  transition: color .2s;
+}
+.cp-root .cp-note:focus-within > span {
+  color: var(--acc-deep);
+  background: #fff;
+}
+.cp-root .cp-note textarea {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 13px 13px 10px;
+}
+.cp-root .cp-note textarea:hover:not(:focus) { border-color: var(--mute-2); }
+.cp-root .cp-note textarea:focus {
+  background: #fff;
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+
+/* ---------- Üst bant ana arama (CustomerPortal) ---------- */
+.cp-root .cp-search {
+  position: relative;
+  overflow: visible;
+  background: #fff;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+.cp-root .cp-search:hover:not(:focus-within) { border-color: var(--mute-2); }
+.cp-root .cp-search:focus-within {
+  background: #fff;
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+.cp-root .cp-search input { padding-top: 2px; }
+.cp-root .cp-search::before {
+  content: 'Ara';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  transform: translateY(-50%);
+  z-index: 4;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink-2);
+  background: #fff;
+  pointer-events: none;
+  transition: color .2s;
+}
+.cp-root .cp-search:focus-within::before { color: var(--acc-deep); }
+
+/* ---------- Yan menü & mobil çekmece reyon araması (Browse) ---------- */
+.cp-root .cp-find {
+  position: relative;
+  overflow: visible;
+  height: 42px;
+  margin-top: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: #fff;
+}
+.cp-root .cp-find:hover:not(:focus-within) { border-color: var(--mute-2); }
+.cp-root .cp-find:focus-within {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+.cp-root .cp-find input { padding-top: 2px; }
+.cp-root .cp-find::before {
+  content: 'Reyon Ara';
+  position: absolute;
+  top: 0;
+  left: 11px;
+  transform: translateY(-50%);
+  z-index: 4;
+  padding: 0 5px;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink-2);
+  background: linear-gradient(180deg, var(--wall) 52%, #fff 52%);
+  pointer-events: none;
+  transition: color .2s;
+}
+.cp-root .cp-sheet .cp-find::before { background: #fff; }
+.cp-root .cp-find:focus-within::before { color: var(--acc-deep); }
