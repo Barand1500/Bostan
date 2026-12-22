@@ -89,8 +89,8 @@ export const TEMPLATES = [
   { id: 'aldik', label: 'Aldık', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişinizi aldık, teşekkür ederiz.` },
   { id: 'hazir', label: 'Hazırlanıyor', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz hazırlanıyor. Hazır olunca haber vereceğiz.` },
   { id: 'yolda', label: 'Yola Çıktı', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz yola çıktı.` },
-  { id: 'eksik', label: 'Eksik ürün var', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişinizdeki bazı ürünler şu an stokta yok. Size alternatif önerebilir miyiz?` },
-  { id: 'teslim', label: 'Teslim edildi', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz teslim edildi. Bizi tercih ettiğiniz için teşekkürler.` },
+  { id: 'eksik', label: 'Eksik Ürün Var', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişinizdeki bazı ürünler şu an stokta yok. Size alternatif önerebilir miyiz?` },
+  { id: 'teslim', label: 'Teslim Edildi', text: (o) => `Merhaba ${firstName(o.musteri?.ad)}, #${o.no} numaralı siparişiniz teslim edildi. Bizi tercih ettiğiniz için teşekkürler.` },
 ];
 
 /** Panoya kopyalanacak sipariş özeti */

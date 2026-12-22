@@ -3,6 +3,9 @@
    Gün gün sipariş listesi + sağda kâğıt fiş (telefonda alttan sayfa), müşteriye hazır mesaj.
    Yalnızca gösterir; e-ticaret değil. Renkler tokens.css'ten, sabit indigo vurgu.
    ===================================================================== */
+/* global.css'teki overflow-x:hidden sticky'yi bozuyor; sağ fiş ve gün başlıklarının üst menünün altında kalmaması için */
+html:has(.or-root), html:has(.or-root) body { overflow-x: clip; }
+
 .or-root { width: 100%; font-family: var(--bx-display); color: var(--bx-ink); display: flex; flex-direction: column; gap: 20px; }
 .or-root :where(button, input, textarea) { font-family: inherit; }
 .or-root :where(button) { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }

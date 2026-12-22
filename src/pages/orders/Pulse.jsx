@@ -26,7 +26,7 @@ function useCountUp(value, ms = 650) {
   return shown;
 }
 
-const WD = ['P', 'S', 'Ç', 'P', 'C', 'C', 'P']; // Pazar → Cumartesi
+const WD = ['P', 'P', 'S', 'Ç', 'P', 'C', 'C']; // Pazar → Cumartesi
 
 /** Üstteki "nabız": seçili dönemin özeti + son 14 günün çubukları (çubuğa tıkla → o güne süz) */
 export default function Pulse({ orders, rangeOrders, rangeLabel, day, onDay }) {
@@ -45,25 +45,25 @@ export default function Pulse({ orders, rangeOrders, rangeLabel, day, onDay }) {
         <div className="or-stat">
           <span className="or-stat-ico"><I.bag size={18} /></span>
           <b>{nf(Math.round(cOrders), 0)}</b>
-          <span>sipariş</span>
+          <span>Sipariş</span>
         </div>
         <div className="or-stat">
           <span className="or-stat-ico"><I.receipt size={18} /></span>
           <b>{short(Math.round(cSum))}<em>₺</em></b>
-          <span>toplam tutar</span>
+          <span>Toplam Tutar</span>
         </div>
         <div className="or-stat">
           <span className="or-stat-ico"><I.users size={18} /></span>
           <b>{nf(Math.round(cCust), 0)}</b>
-          <span>müşteri</span>
+          <span>Müşteri</span>
         </div>
         <p className="or-stats-cap">{rangeLabel}</p>
       </div>
 
       <div className="or-bars" role="group" aria-label="Son 14 gün">
         <div className="or-bars-head">
-          <span>Son 14 gün</span>
-          {day && <button type="button" className="or-clearday" onClick={() => onDay(null)}>{shortDay(day)} · temizle <I.x size={12} /></button>}
+          <span>Son 14 Gün</span>
+          {day && <button type="button" className="or-clearday" onClick={() => onDay(null)}>{shortDay(day)} · Temizle <I.x size={12} /></button>}
         </div>
         <div className="or-bars-row">
           {days.map((d, i) => (

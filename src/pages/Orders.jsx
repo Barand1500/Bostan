@@ -49,7 +49,7 @@ export default function Orders() {
     return scoped.filter((o) => {
       if (norm(o.musteri?.ad).includes(s) || o.no.includes(s.replace(/^#/, ''))) return true;
       if (digits.length >= 3 && String(o.musteri?.telefon || '').replace(/\D/g, '').includes(digits)) return true;
-      return o.kalemler.some((k) => norm(k.ad).includes(s));
+      return o.kalemler.some((k) => norm(k.ad).includes(s) || norm(k.stokKodu).includes(s));
     });
   }, [scoped, q]);
   const groups = useMemo(() => groupByDay(list), [list]);
@@ -189,7 +189,7 @@ export default function Orders() {
           <label className="or-search bx-search-notch">
             <span className="bx-fl-lbl">Ara</span>
             <I.search size={19} />
-            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Müşteri, sipariş no, telefon veya ürün ara" aria-label="Sipariş ara" autoComplete="off" />
+            <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Müşteri, sipariş no, telefon, ürün veya stok kodu ara" aria-label="Sipariş ara" autoComplete="off" />
             {q ? <button type="button" className="or-clear" onClick={() => { setQ(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={15} /></button> : <kbd>/</kbd>}
           </label>
           <div className="or-seg" role="tablist" aria-label="Dönem">
