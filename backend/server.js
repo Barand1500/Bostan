@@ -2243,6 +2243,18 @@ app.get('/api/musteriler', (req, res) => {
   });
 });
 
+// Müşteri ekranı: hesabın güncel iskonto ve fiyat listesi bilgisi (şifre ve kişisel bilgi dönmez).
+// Yönetici iskontoyu sonradan değiştirirse müşteri yeniden giriş yapmadan görür.
+app.get('/api/musteri-durum/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Geçersiz müşteri.' });
+  db.query('SELECT iskonto_orani, fiyat_tanimlari_id FROM musteriler WHERE id = ?', [id], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Müşteri bulunamadı.' });
+    res.json({ iskonto_orani: rows[0].iskonto_orani || '0', fiyat_tanimlari_id: rows[0].fiyat_tanimlari_id || null });
+  });
+});
+
 app.post('/api/musteriler', (req, res) => {
   const { ad_soyad, vkn_tc, telefon, eposta, sifre, iskonto_orani, adres, fiyat_tanimlari_id } = req.body;
   if (!ad_soyad || !ad_soyad.trim()) return res.status(400).json({ error: 'Müşteri adı zorunludur.' });

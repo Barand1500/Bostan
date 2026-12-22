@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
@@ -189,6 +189,31 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return () => { alive = false; };
   }, [fiyatId]);
   const ozelFiyatlar = fiyatId && ozelState.id === fiyatId ? ozelState.map : EMPTY;
+
+  // Hesabın iskontosu / fiyat listesi girişte oturuma yazılır; yönetici sonradan değiştirirse
+  // açılışta, sekmeye dönüşte ve dakikada bir okunur, fiyatlar yeniden giriş beklemeden güncellenir
+  const applyAccount = useEffectEvent((d) => {
+    const disc = String(d.iskonto_orani || '0');
+    const fid = d.fiyat_tanimlari_id ? parseInt(d.fiyat_tanimlari_id, 10) : null;
+    if (String(customer.discount || '0') === disc && (customer.fiyatTanimlariId ?? null) === fid) return;
+    onSessionUpdate?.(prev => (prev ? { ...prev, discount: disc, fiyatTanimlariId: fid } : prev));
+  });
+  const custId = customer.id;
+  useEffect(() => {
+    if (custId == null) return undefined;
+    let alive = true;
+    const sync = () => {
+      fetch(`${API_URL}/musteri-durum/${custId}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { if (alive && d) applyAccount(d); })
+        .catch(() => {});
+    };
+    const onVis = () => { if (document.visibilityState === 'visible') sync(); };
+    sync();
+    const t = setInterval(sync, 60000);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [custId]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
