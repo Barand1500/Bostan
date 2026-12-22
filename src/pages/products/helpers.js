@@ -228,3 +228,29 @@ export function resolveStockQty(rawVal, mode, packCarpan) {
   }
   return n;
 }
+
+export const blankPriceForm = (units) => ({
+  birim_id: units[0]?.id || 1,
+  carpan: '1',
+  fiyat: '',
+  para_birimi_id: 1,
+  kdv_oran_id: '',
+  kdv_dahil: null,
+  iskonto_tipi: 'oran',
+  iskonto_orani: '',
+  barkod: '',
+  adet_gr: '',
+});
+
+export const formFromPriceRow = (f) => ({
+  birim_id: f.birim_id,
+  carpan: String(parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1),
+  fiyat: String(f.fiyat ?? ''),
+  para_birimi_id: f.para_birimi_id || 1,
+  kdv_oran_id: f.kdv_oran_id || '',
+  kdv_dahil: f.kdv_dahil != null ? Number(f.kdv_dahil) : (f.kdv_oran_id ? 1 : null),
+  iskonto_tipi: f.iskonto_tipi || 'oran',
+  iskonto_orani: f.iskonto_orani != null ? String(f.iskonto_orani) : '',
+  barkod: f.barkod || '',
+  adet_gr: f.adet_gr != null ? String(parseFloat(f.adet_gr)) : '',
+});

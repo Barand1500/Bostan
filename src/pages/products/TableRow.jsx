@@ -130,6 +130,7 @@ function StockPanel({ qty, pack, onSave, notify, close }) {
 
 function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
   const [expanded, setExpanded] = useState(false);
+  const { addMarka } = useData();
 
   if (editing) {
     return (
@@ -173,7 +174,6 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
   const hasPack = pack.carpan > 1;
   const packCheck = hasPack ? calcStockPackCheck(p.stokMiktari, pack.carpan, pack.unit) : null;
 
-  const { addMarka } = useData();
   const up = (patch) => onUpdate(p, patch);
 
   const kdvOptions = [{ value: '', label: 'KDV Yok' }, ...kdvOranlari.map((k) => ({ value: String(parseFloat(k.oran)), label: `%${parseFloat(k.oran)}`, raw: k.oran }))];
