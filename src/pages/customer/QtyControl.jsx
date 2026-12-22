@@ -5,7 +5,7 @@ import { fmtQty, parseQty } from './cart';
 /*
  * Sepete ekleme → eklenince "− 3 koli +" ayarlayıcısı. Miktar elle de yazılabilir (2,5 gibi).
  *   variant="dot":  rafın kenarındaki yuvarlak + düğmesi
- *   variant="bar":  şerit kartındaki "Ekle" düğmesi
+ *   variant="pill": şerit kartındaki çerçeveli "Ekle" düğmesi (fiyatın yanında)
  *   variant="line": sepet satırı (hep ayarlayıcı; 1'de eksi çöp kutusu olur)
  *   variant="big":  ürün sayfası (hep ayarlayıcı, 1'in altına inmez)
  */
@@ -18,7 +18,7 @@ export default function QtyControl({ qty, unit, onChange, variant = 'dot', min =
     return (
       <button type="button" className={`cp-add is-${variant}`} data-act="inc" onClick={(e) => onChange(1, e.currentTarget)} aria-label={`Sepete ekle (1 ${u})`}>
         <Ico.plus size={variant === 'dot' ? 18 : 16} stroke={2.4} />
-        {variant === 'bar' && <span>Ekle</span>}
+        {variant === 'pill' && <span>Ekle</span>}
       </button>
     );
   }

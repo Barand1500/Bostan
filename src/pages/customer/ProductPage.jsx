@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
 import { fmtQty } from './cart';
-import { describeUnits, nameText } from './facts';
+import { describeUnits, nameText, specRows } from './facts';
 import { Money } from './Items';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
@@ -12,6 +12,7 @@ import Barcode from './Barcode';
  * Ürün sayfası: raf, şerit, arama, barkod, telefon — her yerden aynı sayfa açılır.
  * Solda ürün beyaz bir kaidede durur; sürükleyince döner, bırakınca yaylanıp öne döner.
  * Sağda ad, birimler, fiyat, sepete ekleme ve künye (patronun sırası); en altta barkodun kendisi.
+ * Ürünler arasında ileri / geri gidince sayfa kapanıp açılmaz: kabuk yerinde kalır, yalnızca ürün kayarak değişir.
  */
 const K = 170;               // yay sertliği
 const C = 2 * Math.sqrt(K);  // kritik sönüm: sallanmadan durur
@@ -89,10 +90,7 @@ function useReduced() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export default function ProductPage({
-  p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail = [], onClose, onNav, canPrev, canNext,
-  cartCount = 0, onCart, onZoom, inline = false,
-}) {
+function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail = [], onCart, onZoom, inline = false, dir = 0 }) {
   const { discount, categories, markalar, order, gorunum, quietDeal } = ctx;
   const ds = useMemo(
     () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum, quietDeal }),
@@ -105,23 +103,8 @@ export default function ProductPage({
   const [added, setAdded] = useState(0);
   const reduced = useReduced();
   const { ref: turnRef, handlers } = useTurn(!inline && !reduced);
-  const backRef = useRef(null);
   const packed = d.pr.carpan > 1;
   const unit = d.priceMain.unit;
-
-  useEffect(() => {
-    if (inline) return undefined;
-    backRef.current?.focus({ preventScroll: true });
-    const onKey = (e) => {
-      const tag = e.target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
-      if (e.key === 'ArrowRight' && canNext) { e.preventDefault(); onNav(1); }
-      if (e.key === 'ArrowLeft' && canPrev) { e.preventDefault(); onNav(-1); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [inline, onClose, onNav, canNext, canPrev]);
 
   useEffect(() => {
     if (!added) return undefined;
@@ -129,30 +112,17 @@ export default function ProductPage({
     return () => clearTimeout(t);
   }, [added]);
 
-  // Künye, patronun sırasıyla
-  const by = new Map(d.facts.map(f => [f.k, f]));
-  const rows = [];
-  const fact = (k, label) => { const f = by.get(k); if (f) rows.push({ k, label: label || f.label, v: f.v, copy: f.copy }); };
-  fact('kod', 'Ürün kodu');
-  fact('barkod', 'Barkod');
-  fact('koli', 'Koli içi adet');
-  fact('gr', 'Gramaj');
-  if (d.kdv) {
-    rows.push({ k: 'kdv', label: 'KDV oranı', v: `%${d.kdv.rate}` });
-    rows.push({ k: 'kdvh', label: 'KDV hariç fiyat', v: `${fmtNum(d.kdv.haric)} ${d.kdv.sembol}`, per: unit });
-    rows.push({ k: 'kdvd', label: 'KDV dahil fiyat', v: `${fmtNum(d.kdv.withKdv)} ${d.kdv.sembol}`, per: unit, strong: true });
-  }
-  fact('stok', 'Stok');
-  fact('tarih', 'Fiyat güncellendi');
-  const barkod = by.get('barkod')?.v;
+  // Künye, patronun sırasıyla (kartın arka yüzüyle aynı liste)
+  const rows = specRows(d, { withDate: true });
+  const barkod = d.facts.find(f => f.k === 'barkod')?.v;
 
   const add = (el) => {
     ctx.onQty(p.id, d.unitKey, draft, el);
     setAdded(Date.now());
   };
 
-  const body = (
-    <div className="cp-pdp-in">
+  return (
+    <div className={`cp-pdp-in${dir ? ` is-nav${dir < 0 ? ' is-prev' : ''}` : ''}`}>
       <section className={`cp-pdp-stage${packed ? ' is-packed' : ''}`} {...handlers}>
         <div className="cp-turn" ref={turnRef}>
           {packed && (
@@ -233,11 +203,40 @@ export default function ProductPage({
       </section>
     </div>
   );
+}
 
+export default function ProductPage(props) {
+  const { p, inline = false, onClose, onNav, canPrev, canNext, cartCount = 0, onCart } = props;
+  const shellRef = useRef(null);
+  const backRef = useRef(null);
+
+  // Açılınca odak "Raf" düğmesinde; ileri / geri geçişte odak yerinde kalır
+  useEffect(() => {
+    if (!inline) backRef.current?.focus({ preventScroll: true });
+  }, [inline]);
+
+  useEffect(() => {
+    if (inline) return undefined;
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (document.querySelector('.cp-layer')) return;
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      if (e.key === 'ArrowRight' && canNext) { e.preventDefault(); onNav(1); }
+      if (e.key === 'ArrowLeft' && canPrev) { e.preventDefault(); onNav(-1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inline, onClose, onNav, canNext, canPrev]);
+
+  // Yeni ürüne geçince sayfa başa döner
+  useEffect(() => { shellRef.current?.scrollTo({ top: 0 }); }, [p.id]);
+
+  const body = <ProductBody key={p.id} {...props} />;
   if (inline) return <div className="cp-pdp is-inline">{body}</div>;
 
   return (
-    <div className="cp-pdp" role="dialog" aria-modal="true" aria-label={p.name}>
+    <div className="cp-pdp" ref={shellRef} role="dialog" aria-modal="true" aria-label={p.name}>
       <header className="cp-pdp-bar">
         <button type="button" className="cp-back" ref={backRef} onClick={onClose}><Ico.chev size={18} stroke={2.4} className="cp-flip" /> <span>Raf</span></button>
         <div className="cp-pdp-nav">

@@ -24,8 +24,9 @@ import '../styles/cp-cart.css';
 
 /*
  * MÜŞTERİ EKRANI — "Bostan Rafı"
- * Ürünler beyaz rafların üstünde durur; her ürünün altında market rafındaki gibi bir etiket asılıdır
- * (kod, barkod, fiyat, KDV, gramaj, koli içi). Liste görünümü reyon şeritleridir.
+ * Raf görünümü: her ürün çerçeveli bir gözde, ahşap raf tahtasının üstünde durur; altında market rafındaki
+ * gibi bir etiket asılıdır (kod, barkod, fiyat, KDV, gramaj, koli içi). Kart dönünce arkasında künye vardır.
+ * Şerit görünümü: reyon reyon yatay kayan sade kartlar.
  * Renk 60-30-10: %60 beyaz duvar ve etiket · %30 mavi yapı (raf, çizgi, lacivert yazı) · %10 canlı mavi vurgu.
  */
 
@@ -100,7 +101,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [sortBy, setSortBy] = useState('default');
   const [view, setViewRaw] = useState(() => (['list', 'serit'].includes(readLS('cp2_view', 'raf')) ? 'serit' : 'raf'));
   const [catQuery, setCatQuery] = useState('');
-  const [detail, setDetail] = useState(null);   // açık ürün sayfası { id, unitIdx }
+  const [detail, setDetail] = useState(null);   // açık ürün sayfası { id, unitIdx, dir }
+  const [flip, setFlip] = useState({ id: null, key: '' }); // arkası dönük kart (aynı anda tek kart)
   const [zoom, setZoom] = useState(null);       // büyütülmüş barkod { code, name }
   const [sortOpen, setSortOpen] = useState(false);
   const [sheet, setSheet] = useState(null);     // 'cats' | 'scan'
@@ -289,7 +291,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     const shot = el?.closest('[data-pid]')?.querySelector('.cp-shot');
     if (!window.history.state?.cpPdp) window.history.pushState({ ...(window.history.state || {}), cpPdp: true }, '');
     transition(
-      () => setDetail({ id, unitIdx }),
+      () => { setDetail({ id, unitIdx }); setFlip({ id: null, key: '' }); },
       () => { if (shot) shot.style.viewTransitionName = 'cp-hero'; },
       () => {
         if (shot) shot.style.viewTransitionName = '';
@@ -328,11 +330,12 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const flatIds = useMemo(() => sections.flatMap(s => s.items.map(p => p.id)), [sections]);
   const detailPos = detail ? flatIds.indexOf(detail.id) : -1;
+  // Ürünler arasında: sayfa yerinde kalır, ürün kayarak değişir (arada raf görünmez)
   const navProduct = useCallback((dir) => {
     const next = flatIds[detailPos + dir];
     if (next == null) return;
-    transition(() => setDetail({ id: next, unitIdx: 0 }));
-  }, [flatIds, detailPos, transition]);
+    setDetail({ id: next, unitIdx: 0, dir });
+  }, [flatIds, detailPos]);
 
   const onZoom = useCallback((code, name) => setZoom({ code, name }), []);
   // Büyütülmüş barkod: Esc yalnızca barkodu kapatır
@@ -503,6 +506,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const pageSize = strips ? STRIP_PAGE : view === 'serit' ? CARD_PAGE : PAGE;
   const filterKey = `${q}|${activeCatId}|${brands.join(',')}|${sortBy}|${view}|${dealsOn}`;
   const visible = vis.key === filterKey ? vis.n : pageSize;
+  const flipId = flip.key === filterKey ? flip.id : null;   // reyon / arama değişince kart öne döner
   const totalItems = filtered.length;
   const shown = useMemo(() => {
     if (strips) return sections.slice(0, visible).map(s => ({ ...s, offset: 0 }));
@@ -524,10 +528,28 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return () => io.disconnect();
   }, [filterKey, hasMore, visible, pageSize]);
 
+  /* ---------- Kart dönüşü: köşedeki düğmeyle döner; Esc ya da kartın dışına tıklamak öne çevirir ---------- */
+  useEffect(() => {
+    if (flipId == null) return undefined;
+    const front = () => setFlip({ id: null, key: '' });
+    const onDown = (e) => {
+      const t = e.target;
+      if (t.closest?.(`[data-pid="${flipId}"]`) || t.closest?.('.cp-layer, .cp-pdp')) return;
+      front();
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.cp-layer, .cp-pdp')) front(); };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [flipId]);
+
   /* ---------- Klavyeyle rafta gezinme: oklar ürünler arasında, + / − miktar ---------- */
   const onGridKey = (e) => {
     const t = e.target;
-    if (!(t instanceof HTMLElement) || !t.matches('.cp-bay-btn, .cp-card-img, .cp-name button')) return;
+    if (!(t instanceof HTMLElement) || !t.matches('.cp-bay-btn, .cp-card-imgbtn, .cp-name button, .cp-card-name button')) return;
     const cell = t.closest('[data-pid]');
     if (!cell) return;
     if (e.key === '+' || e.key === '-') {
@@ -553,7 +575,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         if (score < best) { best = score; j = k; }
       });
     }
-    const next = cells[j]?.querySelector('.cp-bay-btn, .cp-card-img');
+    const next = cells[j]?.querySelector('.cp-bay-btn, .cp-card-imgbtn');
     if (!next) return;
     e.preventDefault();
     next.focus({ preventScroll: true });
@@ -597,13 +619,14 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     : null;
   const subs = subParent && !q ? kidsOf(kids, subParent.id).filter(k => catCount.get(k.id)) : [];
 
+  const onFlip = useCallback((id) => setFlip(f => ({ id: f.key === filterKey && f.id === id ? null : id, key: filterKey })), [filterKey]);
   const ctx = useMemo(() => ({
-    discount, categories, markalar, order, gorunum, dv, quietDeal: dealsEverywhere, hitQ, onQty, onOpen: openProduct,
-  }), [discount, categories, markalar, order, gorunum, dv, dealsEverywhere, hitQ, onQty, openProduct]);
+    discount, categories, markalar, order, gorunum, dv, quietDeal: dealsEverywhere, hitQ, onQty, onOpen: openProduct, onFlip, onZoom,
+  }), [discount, categories, markalar, order, gorunum, dv, dealsEverywhere, hitQ, onQty, openProduct, onFlip, onZoom]);
 
   const itemProps = (p) => {
     const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
-    return { p, ozelList: list, isCustomList, cartQ: cart[p.id], ctx };
+    return { p, ozelList: list, isCustomList, cartQ: cart[p.id], ctx, flipped: flipId === p.id };
   };
 
   const lastItems = useMemo(() => {
@@ -612,16 +635,17 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     return lastOrder.items.map(it => productById.get(it.pid)).filter(p => p && p.inStock !== false && !seen.has(p.id) && seen.add(p.id));
   }, [lastOrder, productById]);
 
-  const secHead = (s) => {
+  const secHeadIn = (s) => {
     const full = sections.find(x => x.key === s.key)?.items.length ?? s.items.length;
     return (
-      <header className="cp-sec-head">
+      <>
         <h3>{s.cat ? <button type="button" onClick={() => pickCat(s.cat.id)}>{s.cat.name}</button> : <span>{s.title}</span>}</h3>
         <em>{full}</em>
         {s.cat && <button type="button" className="cp-sec-all" onClick={() => pickCat(s.cat.id)} aria-label={`${s.cat.name}: tümünü gör`}>Tümü <Ico.chev size={15} /></button>}
-      </header>
+      </>
     );
   };
+  const secHead = (s) => <header className="cp-sec-head">{secHeadIn(s)}</header>;
 
   const tree = (onDone) => (
     <ReyonTree
@@ -790,21 +814,21 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             <>
               {strips && activeCatId == null && lastItems.length > 0 && (
                 <section className="cp-sec is-strip is-last">
-                  <header className="cp-sec-head">
-                    <h3><span>Son siparişiniz</span></h3>
-                    <em>{lastItems.length}</em>
-                    <button type="button" className="cp-sec-all" onClick={reorder}><Ico.refresh size={14} /> Tekrarla</button>
-                  </header>
-                  <Scroller className="cp-strip" label="Son siparişiniz">
-                    {lastItems.map(p => <StripCard key={p.id} {...itemProps(p)} />)}
+                  <Scroller className="cp-strip" label="Son siparişiniz" headClass="cp-sec-head" head={(
+                    <>
+                      <h3><span>Son siparişiniz</span></h3>
+                      <em>{lastItems.length}</em>
+                      <button type="button" className="cp-sec-all" onClick={reorder}><Ico.refresh size={14} /> Tekrarla</button>
+                    </>
+                  )}>
+                    {lastItems.map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i} />)}
                   </Scroller>
                 </section>
               )}
               {strips ? shown.map((s, si) => (
                 <section key={s.key} className="cp-sec is-strip">
-                  {secHead(s)}
-                  <Scroller className="cp-strip" label={s.cat ? s.cat.name : s.title}>
-                    {(s.cat ? s.items.slice(0, STRIP_N) : s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} eager={si < 2 && i < 6} />)}
+                  <Scroller className="cp-strip" label={s.cat ? s.cat.name : s.title} headClass="cp-sec-head" head={secHeadIn(s)}>
+                    {(s.cat ? s.items.slice(0, STRIP_N) : s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i} eager={si < 2 && i < 6} />)}
                     {s.cat && s.items.length > STRIP_N && (
                       <button type="button" className="cp-morecard" onClick={() => pickCat(s.cat.id)}>
                         <span>Tümü</span><b>{s.items.length}</b><Ico.chev size={18} />
@@ -814,7 +838,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                 </section>
               )) : (
                 <div className="cp-cards">
-                  {shown.flatMap(s => s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} eager={i < 12} />)}
+                  {shown.flatMap(s => s.items).map((p, i) => <StripCard key={p.id} {...itemProps(p)} index={i % CARD_PAGE} eager={i < 12} />)}
                 </div>
               )}
             </>
@@ -858,8 +882,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         const trail = ancestorsOf(catById, (detailProduct.categoryIds || [])[0]).map(c => c.name);
         return (
           <ProductPage
-            key={detailProduct.id}
-            p={detailProduct} unitIdx={detail.unitIdx} ozelList={list} isCustomList={isCustomList} cartQ={cart[detailProduct.id]} ctx={ctx}
+            p={detailProduct} unitIdx={detail.unitIdx} dir={detail.dir || 0} ozelList={list} isCustomList={isCustomList} cartQ={cart[detailProduct.id]} ctx={ctx}
             trail={trail} onClose={closeProduct} onNav={navProduct} canPrev={detailPos > 0} canNext={detailPos >= 0 && detailPos < flatIds.length - 1}
             cartCount={cartCount} onCart={() => { if (wide) closeProduct(); setShowCart(true); }} onZoom={onZoom}
           />

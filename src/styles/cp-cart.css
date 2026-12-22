@@ -65,7 +65,7 @@
 .cp-sum { display: flex; flex-direction: column; gap: 4px; }
 .cp-sum > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; color: var(--mute); }
 .cp-sum dd { color: var(--ink-2); font-weight: 700; }
-.cp-sum .is-save dt, .cp-sum .is-save dd { color: var(--acc); font-weight: 750; }
+.cp-sum .is-save dt, .cp-sum .is-save dd { color: var(--deal-deep); font-weight: 750; }
 .cp-sum .is-total { margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line-2); color: var(--ink); font-size: 15px; font-weight: 750; }
 .cp-sum .is-total dd .cp-m { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
 .cp-send { display: grid; gap: 8px; }
@@ -93,7 +93,7 @@
 .cp-ticket-rows dt { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute-2); }
 .cp-ticket-rows dd { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
 .cp-ticket-rows dd.is-mono { letter-spacing: .08em; }
-.cp-ticket-rows .is-save dd { color: var(--acc); }
+.cp-ticket-rows .is-save dd { color: var(--deal-deep); }
 .cp-ticket-code { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 18px; }
 .cp-ticket-code svg { display: block; width: min(250px, 100%); height: auto; }
 .cp-ticket-code span { font-size: 12.5px; font-weight: 700; letter-spacing: .2em; color: var(--ink-2); }

@@ -27,12 +27,14 @@ const example = {
 function CardPreview({ settings, values }) {
   const [open, setOpen] = useState(false);
   const [cart, setCart] = useState({});
+  const [flipped, setFlipped] = useState(false);
   const [sample] = useState(() => ({ ...example, lastPriceChange: new Date().toISOString() }));
   const ctx = {
     discount: 10, categories: [], markalar: [], order: undefined, gorunum: values, dv: defaultVisual(settings),
     quietDeal: false, hitQ: '',
     onQty: (_, key, qty) => setCart(qty ? { [key]: qty } : {}),
-    onOpen: () => setOpen(true),
+    onOpen: () => { setFlipped(false); setOpen(true); },
+    onFlip: () => setFlipped(v => !v),
   };
   return (
     <div className="cp-root cp-preview"
@@ -41,7 +43,7 @@ function CardPreview({ settings, values }) {
         if (copy) navigator.clipboard?.writeText(copy.dataset.copy).catch(() => {});
       }}>
       <div className="cp-shelf">
-        <ShelfItem p={sample} ozelList={null} isCustomList={false} cartQ={cart} ctx={ctx} eager />
+        <ShelfItem p={sample} ozelList={null} isCustomList={false} cartQ={cart} ctx={ctx} eager flipped={flipped} />
       </div>
       {open && (
         <div className="cp-preview-detail">

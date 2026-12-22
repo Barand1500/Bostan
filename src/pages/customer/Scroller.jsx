@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Ico } from './icons';
 
 /*
- * Yatay kayan şerit: kenarlarda yalnızca kaydırılacak yer varken görünen oklar,
- * dokunmatikte parmakla, masaüstünde okla / trackpad ile / Shift+tekerlekle kayar.
+ * Yatay kayan şerit. Oklar kartların üstünde değil, başlık satırının sağındadır (kartı örtüp tıklamayı
+ * kaçırmasın); yalnızca kaydırılacak yer varken görünür, uçta olan ok sönük durur.
+ * Dokunmatikte parmakla, masaüstünde okla / trackpad ile / Shift+tekerlekle kayar.
+ *   head:      başlık satırının içeriği (başlık, sayı, "Tümü")
+ *   headClass: başlık satırına eklenecek sınıf
  */
-export default function Scroller({ children, className = '', label }) {
+export default function Scroller({ children, className = '', label, head, headClass = '' }) {
   const ref = useRef(null);
   const trackRef = useRef(null);
   const [edge, setEdge] = useState({ start: true, end: true });
@@ -37,14 +40,24 @@ export default function Scroller({ children, className = '', label }) {
     const el = ref.current;
     if (el) el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.82), behavior: 'smooth' });
   };
+  const scrollable = !(edge.start && edge.end);
 
   return (
-    <div className={`cp-scroller${edge.start ? ' at-start' : ''}${edge.end ? ' at-end' : ''}${className ? ` ${className}` : ''}`}>
+    <div className={`cp-scroller${className ? ` ${className}` : ''}`}>
+      {(head || scrollable) && (
+        <div className={`cp-rail-head${headClass ? ` ${headClass}` : ''}`}>
+          {head}
+          {scrollable && (
+            <div className="cp-arrows">
+              <button type="button" onClick={() => go(-1)} disabled={edge.start} tabIndex={-1} aria-label="Geri kaydır"><Ico.chev size={17} stroke={2.3} className="cp-flip" /></button>
+              <button type="button" onClick={() => go(1)} disabled={edge.end} tabIndex={-1} aria-label="İleri kaydır"><Ico.chev size={17} stroke={2.3} /></button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="cp-scroller-view" ref={ref} role="group" aria-label={label}>
         <div className="cp-scroller-track" ref={trackRef}>{children}</div>
       </div>
-      <button type="button" className="cp-arrow is-prev" onClick={() => go(-1)} tabIndex={-1} aria-label="Geri kaydır"><Ico.chev size={20} className="cp-flip" /></button>
-      <button type="button" className="cp-arrow is-next" onClick={() => go(1)} tabIndex={-1} aria-label="İleri kaydır"><Ico.chev size={20} /></button>
     </div>
   );
 }

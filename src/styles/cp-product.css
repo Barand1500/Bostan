@@ -53,7 +53,7 @@
 
 .cp-pdp-price { display: flex; flex-direction: column; gap: 3px; padding: 18px 20px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }
 .cp-pdp-old { display: flex; align-items: center; gap: 8px; font-size: 17px; }
-.cp-pdp-old em { font-style: normal; padding: 2px 8px; border-radius: 7px; background: var(--acc); color: #fff; font-size: 12px; font-weight: 800; }
+.cp-pdp-old em { font-style: normal; padding: 2px 8px; border-radius: 7px; background: var(--deal); color: #fff; font-size: 12px; font-weight: 800; }
 .cp-pdp-old s { color: var(--mute-2); font-weight: 650; text-decoration-thickness: 1.5px; }
 .cp-pdp-now { display: flex; align-items: baseline; gap: 8px; }
 .cp-pdp-now .cp-m { font-size: 38px; font-weight: 800; letter-spacing: -.035em; line-height: 1.1; color: var(--ink); }
@@ -107,12 +107,21 @@
 .cp-pdp.is-inline .cp-spec dt { font-size: 12.5px; }
 .cp-pdp.is-inline .cp-spec dd { font-size: 13px; overflow-wrap: normal; white-space: nowrap; }
 
+/* ---------- Ürünler arasında ileri / geri: kabuk yerinde, ürün ve bilgiler yandan kayarak gelir ---------- */
+.cp-pdp-in.is-nav { --dir: 1; }
+.cp-pdp-in.is-nav.is-prev { --dir: -1; }
+.cp-pdp-in.is-nav .cp-turn { animation: cp-slide-in .5s var(--ease) both; }
+.cp-pdp-in.is-nav .cp-plinth { animation: cp-fade .4s ease both; }
+.cp-pdp-in.is-nav .cp-pdp-info { animation: cp-slide-in .45s var(--ease) .04s both; }
+@keyframes cp-slide-in { from { translate: calc(var(--dir) * 64px) 0; opacity: 0; } }
+
 /* ---------- Raftan sahneye uçuş ---------- */
 ::view-transition-group(cp-hero) { animation-duration: .55s; animation-timing-function: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.6%, 1); }
 ::view-transition-old(cp-hero), ::view-transition-new(cp-hero) { height: 100%; width: 100%; object-fit: contain; animation-duration: .32s; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .cp-pdp-in.is-nav .cp-turn, .cp-pdp-in.is-nav .cp-pdp-info, .cp-pdp-in.is-nav .cp-plinth { animation: none; }
 }
 
 /* ---------- Telefon ---------- */

@@ -1,7 +1,7 @@
 /* =====================================================================
    MÜŞTERİ EKRANI — temel: renkler, yazı, üst bant, düğmeler, katmanlar, alt menü, hesap paneli
-   60-30-10: %60 beyaz duvar ve etiket · %30 mavi yapı (raf, çizgi, lacivert yazı) · %10 canlı mavi vurgu
-   Yeşil yok, cam yok, gereksiz cümle yok. Hareketler 150–550 ms, "hareketi azalt" açıksa kapalı.
+   60-30-10: %60 beyaz duvar ve etiket · %30 mavi yapı (çizgi, lacivert yazı) · %10 canlı mavi vurgu
+   İndirim turuncu (her yerde aynı); raf tahtaları açık meşe. Yeşil yok, cam yok, gereksiz cümle yok. Hareketler 150–550 ms, "hareketi azalt" açıksa kapalı.
    ===================================================================== */
 .cp-root {
   --wall: #f4f6fc;
@@ -19,6 +19,11 @@
   --acc-soft: rgb(79 99 224 / .12);
   --acc-ring: rgb(79 99 224 / .32);
   --bad: #d92d20;
+  --deal: #ea580c;
+  --deal-deep: #c2410c;
+  --deal-soft: #fff1e7;
+  /* Ahşap damarı: yatay uzanan gürültü, açık meşe tonunda (raf tahtaları) */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='48'%3E%3Cfilter id='w' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .38' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .09 1.1 0 0 0 -.44'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
   --sh-1: 0 1px 2px rgb(18 26 62 / .06);
   --sh-2: 0 10px 26px -14px rgb(18 26 62 / .28), 0 2px 6px -2px rgb(18 26 62 / .06);
   --sh-3: 0 28px 64px -24px rgb(18 26 62 / .38), 0 8px 18px -8px rgb(18 26 62 / .10);
@@ -47,7 +52,9 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 :where(.cp-root) input, :where(.cp-root) textarea { font: inherit; color: inherit; }
 :where(.cp-root) img { display: block; max-width: 100%; }
 :where(.cp-root) :is(h1, h2, h3, p, dl, dd) { margin: 0; }
-.cp-root :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+/* Yazı kutularının kendi odak çerçevesi var (dış kutuda); içteki kutuya ikinci bir çerçeve çizilmez */
+.cp-root :focus-visible:not(input, textarea) { outline: 2px solid var(--acc); outline-offset: 2px; }
+.cp-root :is(input, textarea):focus-visible { outline: none; }
 .cp-flip { transform: scaleX(-1); }
 .cp-block { width: 100%; }
 

@@ -160,7 +160,7 @@ export function SubShelves({ parent, items, activeCatId, catCount, catPhotos, on
     );
   };
   return (
-    <Scroller className="cp-subs" label={`${parent.name} alt reyonları`}>
+    <Scroller className="cp-subs" label={`${parent.name} alt reyonları`} headClass="cp-mini-head" head={<h3>Alt reyonlar</h3>}>
       {tile(parent, true)}
       {items.map(c => tile(c, false))}
     </Scroller>
@@ -171,18 +171,19 @@ function BrandMark({ m }) {
   const [broken, setBroken] = useState(false);
   return m.gorsel && !broken
     ? <img src={m.gorsel} alt={m.ad} loading="lazy" decoding="async" draggable="false" onError={() => setBroken(true)} />
-    : <b>{m.ad}</b>;
+    : <b className={String(m.ad || '').length > 12 ? 'is-long' : undefined}>{nameText(m.ad)}</b>;
 }
 
 /** Markalar: logo kutucukları; logosu olmayanın adı yazılır. Birden çok marka seçilebilir. */
 export function BrandStrip({ list, selected, onToggle, onClear }) {
   return (
     <section className="cp-brands" aria-label="Markalar">
-      <header>
-        <h3>Markalar</h3>
-        {selected.length > 0 && <button type="button" className="cp-link" onClick={onClear}>Temizle</button>}
-      </header>
-      <Scroller label="Markalar">
+      <Scroller label="Markalar" headClass="cp-mini-head" head={(
+        <>
+          <h3>Markalar</h3>
+          {selected.length > 0 && <button type="button" className="cp-link" onClick={onClear}>Temizle</button>}
+        </>
+      )}>
         {list.map(m => {
           const on = selected.includes(m.id);
           return (

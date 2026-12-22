@@ -1,4 +1,4 @@
-import { computePricing, timeAgo } from './pricing';
+import { computePricing, fmtNum, timeAgo } from './pricing';
 import { unitKeyOf } from './cart';
 import { resolveGorselUrl } from '../../utils/gorselUrl';
 
@@ -54,6 +54,29 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, 
   if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / envanter', v: trimNum(p.stokMiktari) });
   if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
   return out;
+}
+
+/**
+ * Künye satırları, patronun sırasıyla: ürün kodu → barkod → koli içi adet → gramaj → KDV oranı →
+ * KDV hariç → KDV dahil → stok (→ fiyat güncelleme). Kartın arka yüzü ve ürün sayfası aynı listeyi gösterir.
+ */
+export function specRows(d, { withDate = false } = {}) {
+  const by = new Map(d.facts.map(f => [f.k, f]));
+  const per = d.priceMain.unit;
+  const rows = [];
+  const fact = (k, label) => { const f = by.get(k); if (f) rows.push({ k, label, v: f.v, copy: f.copy }); };
+  fact('kod', 'Ürün kodu');
+  fact('barkod', 'Barkod');
+  fact('koli', 'Koli içi adet');
+  fact('gr', 'Gramaj');
+  if (d.kdv) {
+    rows.push({ k: 'kdv', label: 'KDV oranı', v: `%${d.kdv.rate}` });
+    rows.push({ k: 'kdvh', label: 'KDV hariç fiyat', short: 'KDV hariç', v: `${fmtNum(d.kdv.haric)} ${d.kdv.sembol}`, per });
+    rows.push({ k: 'kdvd', label: 'KDV dahil fiyat', short: 'KDV dahil', v: `${fmtNum(d.kdv.withKdv)} ${d.kdv.sembol}`, per, strong: true });
+  }
+  fact('stok', 'Stok');
+  if (withDate) fact('tarih', 'Fiyat güncellendi');
+  return rows;
 }
 
 /**
