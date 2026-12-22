@@ -266,9 +266,9 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
               placeholder="Yok"
               ariaLabel="KDV Oranı"
             />
-            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
-              <button type="button" data-t="kdvd" disabled={d.kdv === ''} className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>Dahil</button>
-              <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>Hariç</button>
+            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-muted' : ''}`} role="group" aria-label="KDV Durumu">
+              <button type="button" data-t="kdvd" title="KDV Dahil" className={d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
+              <button type="button" title="KDV Hariç" className={!d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
             </div>
           </div>
         </div>
@@ -297,7 +297,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
       <td>
         <div className="pr-fl">
           <span className="pr-fl-lbl">Kategoriler</span>
-          <PopCell r={r} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}<I.chevDown size={14} /></span>}>
+          <PopCell r={r} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}</span><I.chevDown size={14} /></span>}>
             {() => (
               <div className="pr-catpanel is-add"><CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} startOpen /></div>
             )}

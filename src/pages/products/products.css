@@ -500,6 +500,8 @@
 .pr-igrp-seg button:hover:not(:disabled):not(.is-on) { background: var(--bx-paper); color: var(--bx-ink); }
 .pr-igrp-seg button.is-on { background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-weight: 700; }
 .pr-igrp-seg.is-disabled button { opacity: .42; cursor: default; }
+.pr-igrp-seg.is-muted button { opacity: .55; }
+.pr-igrp-seg.is-muted button.is-on { opacity: .75; }
 .pr-igrp-suf { display: grid; place-items: center; padding: 2px 10px 0; font-size: 13px; font-weight: 700; color: var(--bx-mute); background: var(--bx-paper); }
 .pr-igroup.is-sm { height: 36px; border-radius: 9px; }
 .pr-igroup.is-sm > input { padding: 2px 7px 0; font-size: 12.5px; }
