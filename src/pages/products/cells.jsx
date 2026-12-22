@@ -219,7 +219,7 @@ export function OptionList({ options, value, onPick, empty = 'Seçenek yok', sea
  * Seçimli hücre: tıkla / Enter / Boşluk / ↓ → hücrenin altında açılır panel.
  * children: ({ close }) => içerik
  */
-export function PopCell({ r, c, display, className = '', title, width = 260, maxHeight = 320, children, asButton = false }) {
+export function PopCell({ r, c, display, className = '', title, width = 260, maxHeight = 320, align = 'left', children, asButton = false }) {
   const [pos, setPos] = useState(null);
   const cellRef = useRef(null);
   const popRef = useRef(null);
@@ -235,11 +235,14 @@ export function PopCell({ r, c, display, className = '', title, width = 260, max
   const openPop = () => {
     const rect = cellRef.current.getBoundingClientRect();
     const w = Math.min(width, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
+    const rawLeft = align === 'right' ? rect.right - w : rect.left;
+    const left = Math.max(12, Math.min(rawLeft, window.innerWidth - w - 12));
     const below = window.innerHeight - rect.bottom;
-    setPos(below < 180 && rect.top > below
-      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(maxHeight, rect.top - 16) }
-      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(maxHeight, Math.max(180, below - 16)) });
+    const openUp = below < 180 && rect.top > below;
+    const transformOrigin = `${openUp ? 'bottom' : 'top'} ${align === 'right' ? 'right' : 'left'}`;
+    setPos(openUp
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(maxHeight, rect.top - 16), transformOrigin }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(maxHeight, Math.max(180, below - 16)), transformOrigin });
   };
 
   useEffect(() => {

@@ -185,7 +185,7 @@ export function PriceBreakdownContent({
 
       {showMultiSummary && multiPb && (
         <div className="pr-pbpop-sec">
-          <div className="pr-pbpop-cap">{unitLabel} Özeti</div>
+          <div className="pr-pbpop-cap">{unitLabel} × {fmtCarpan(c)}</div>
           <dl className="pr-pbpop-dl">
             <div>
               <dt>Liste Fiyatı</dt>
@@ -443,7 +443,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                   </button>
                 )}
                 <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => openEdit(f)}><I.pencil size={16} /></button>
-                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} maxHeight={520} asButton display={<I.info size={16} />} className="pr-infobtn">
+                <PopCell r={rowIndex} c={100 + idx} title="Fiyat Dökümü" width={290} maxHeight={520} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
                   {() => (
                     <PriceBreakdownContent
                       unitPrice={unitPrice}
