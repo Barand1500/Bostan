@@ -86,7 +86,7 @@ export function whatsappText({ no, siteName, customer, lines, sum, note }) {
   const ok = lines.filter(l => !l.missing);
   const rows = ok.map(l => {
     const u = l.unit.toLocaleLowerCase('tr-TR');
-    const deal = l.saving > 0 ? ' _(size özel)_' : '';
+    const deal = l.saving > 0 ? ' _(indirimli)_' : '';
     return `• ${l.p.name} — ${fmtQty(l.qty)} ${u} × ${fmtNum(l.price)} ${l.pr.sembol} = *${fmtNum(l.total)} ${l.pr.sembol}*${deal}`;
   });
   const who = [customer.name, customer.phone].filter(Boolean).join(' · ');
@@ -97,7 +97,7 @@ export function whatsappText({ no, siteName, customer, lines, sum, note }) {
     ...rows,
     '',
     sum.saving > 0.004 ? `Liste fiyatı: ~${fmtNum(sum.listTotal)} ₺~` : null,
-    sum.saving > 0.004 ? `Size özel indirim: −${fmtNum(sum.saving)} ₺` : null,
+    sum.saving > 0.004 ? `İndirim: −${fmtNum(sum.saving)} ₺` : null,
     `*Toplam: ${fmtNum(sum.total)} ₺*`,
     note ? `\n📝 Not: ${note}` : null,
   ].filter(x => x !== null).join('\n');

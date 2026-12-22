@@ -1,34 +1,11 @@
-import { computePricing, fmtNum, timeAgo } from './pricing';
+import { computePricing, timeAgo } from './pricing';
 import { unitKeyOf } from './cart';
 import { resolveGorselUrl } from '../../utils/gorselUrl';
 
 /*
- * Ürün künyesi yardımcıları: ad içindeki boyut bilgisini ayırma, ikonlu bilgi kalemleri, KDV metni.
- * Ürün adları olduğu gibi gösterilir; harf büyüklüğüne dokunulmaz (Türkçe küçültme "AYCICEK"i bozar).
+ * Ürün künyesi yardımcıları: bilgi kalemleri, fiyat satırları, KDV metni.
+ * Ürün adı yöneticinin yazdığı gibi, bölünmeden gösterilir ("10 KG" alt satıra ayrılmaz).
  */
-
-const UNITS = 'KG|KGR|GR|G|MG|LT|L|ML|CL|CC|CM|MM|MT|M|LI|Lİ|LU|LÜ|LIK|LİK|LUK|LÜK|ADET|AD|PK|PKT|PAKET|KOLI|KOLİ|YP|YAPRAK|MIKRON|MİKRON|W|V|AH|INC|İNÇ';
-const NUM = '\\d+(?:[.,]\\d+)?(?:[xX*]\\d+(?:[.,]\\d+)?)?';
-const SIZE_GLUED = new RegExp(`^${NUM}(?:${UNITS})\\.?$`);   // 150GR, 6X200ML
-const SIZE_NUM = new RegExp(`^${NUM}$`);                        // 5  (ardından LT gelirse)
-const UNIT_ONLY = new RegExp(`^(?:${UNITS})\\.?$`);
-
-/**
- * "ABALI AYCICEK YAGI 5 LT PET (4)" → { base: 'ABALI AYCICEK YAGI', size: '5 LT PET (4)' }
- * Yalnızca sayı + bilinen birim görürse böler; emin değilse adı olduğu gibi bırakır. Metin asla atılmaz.
- */
-export function splitName(name) {
-  const full = String(name || '').trim();
-  const words = full.split(/\s+/);
-  for (let i = 1; i < words.length; i++) {
-    const w = words[i].toLocaleUpperCase('tr-TR');
-    const next = i + 1 < words.length ? words[i + 1].toLocaleUpperCase('tr-TR') : '';
-    if (SIZE_GLUED.test(w) || (SIZE_NUM.test(w) && UNIT_ONLY.test(next))) {
-      return { base: words.slice(0, i).join(' '), size: words.slice(i).join(' ') };
-    }
-  }
-  return { base: full, size: '' };
-}
 
 // Tekli birim seçiliyken farklı paket boyları arasında tahmin yapma.
 function packCount(p, pr, selected, list) {
@@ -61,54 +38,46 @@ const fmtWeight = (gr) => {
 };
 
 /**
- * Yöneticinin açtığı alanlardan dolu olanlar. k: ikon anahtarı (CSS maskesi), v: kısa değer, label: tam ad.
- * Sıra, alıcının okuma sırasıdır: koli içi, stok, gramaj, kod, barkod, güncelleme.
+ * Yöneticinin açtığı alanlardan dolu olanlar, künyedeki sırayla:
+ * ürün kodu → barkod → koli içi adet → gramaj → (KDV satırları künyede) → stok → fiyat güncelleme.
+ * Gramaj her zaman tek ürünün (adetin) gramajıdır; yanında koli içi adet durur.
  */
-export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode = false, selected, list }) {
+export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, list }) {
   const out = [];
+  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün kodu', v: String(p.stokKodu), copy: true });
+  if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.koli_ici_adet) {
     const count = packCount(p, pr, selected, list) ?? 1;
-    if (count) out.push({ k: 'koli', label: 'Koli İçi Adet', v: `×${count}`, plain: `${count} adet` });
+    out.push({ k: 'koli', label: 'Koli içi adet', v: `${count} adet`, n: count });
   }
-  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok/Envanter', v: `${trimNum(p.stokMiktari)} stokta`, plain: trimNum(p.stokMiktari) });
-  if (gorunum.adet_gr && gramaj > 0) {
-    const grVal = (!showUnitMode && pr.carpan > 1) ? gramaj * pr.carpan : gramaj;
-    out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(grVal) });
-  }
-  if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün Kodu', v: String(p.stokKodu), copy: true });
-  if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
-  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat Güncellendi', v: updated });
+  if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(gramaj) });
+  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / envanter', v: trimNum(p.stokMiktari) });
+  if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat güncellendi', v: updated });
   return out;
 }
 
-/** Liste satırında sütun gibi hizalanan sabit yuvalar (alan açıksa, değer boş olsa da yer tutar) */
-export const LIST_SLOTS = [
-  { k: 'kod', on: 'stok_kodu' },
-  { k: 'barkod', on: 'barkod' },
-  { k: 'stok', on: 'stok_miktari' },
-];
-
 /**
- * KDV: fiyatın hemen altında kısa hali; karşı tutar (hariç / dahil) yalnızca listede ve künyede.
- * dahil → "KDV dahil (%1)" · hariç → "+ %20 KDV"
+ * KDV: fiyatın altında "%1 KDV dahil" / "%20 KDV hariç"; künyede oran, KDV hariç ve KDV dahil tutar ayrı satırlar.
  */
 export function kdvInfo(pr, on, baseAmount = pr.finalPrice) {
   if (!on || pr.kdvOrani == null || pr.kdvDahil == null) return null;
   const rate = parseFloat(pr.kdvOrani);
   if (Number.isNaN(rate)) return null;
   const r = trimNum(rate);
-  const short = pr.kdvDahil ? `KDV Dahil (%${r})` : `+ %${r} KDV`;
-  let other = '';
-  if (rate > 0 && baseAmount > 0) {
-    const n = pr.kdvDahil ? baseAmount / (1 + rate / 100) : baseAmount * (1 + rate / 100);
-    other = `${pr.kdvDahil ? 'hariç' : 'dahil'} ${fmtNum(n)} ${pr.sembol || '₺'}`;
-  }
-  return { short, other, rate: r, dahil: !!pr.kdvDahil };
+  const dahil = !!pr.kdvDahil;
+  const base = Number(baseAmount) || 0;
+  const haric = dahil ? base / (1 + rate / 100) : base;
+  const withKdv = dahil ? base : base * (1 + rate / 100);
+  return { short: `%${r} KDV ${dahil ? 'dahil' : 'hariç'}`, rate: r, dahil, haric, withKdv, sembol: pr.sembol || '₺' };
 }
 
 /**
- * Bir ürünün (seçili birimiyle) ekranda gösterilecek her şeyi: fiyat, künye kalemleri, KDV, sepet anahtarı.
- * Kart, liste satırı ve künye sayfası aynı hesabı kullanır.
+ * Bir ürünün (seçili birimiyle) ekranda gösterilecek her şeyi: fiyat satırları, künye kalemleri, KDV, sepet anahtarı.
+ * Kart, liste satırı ve künye aynı hesabı kullanır.
+ *
+ * Fiyat satırları (yukarıdan aşağı): adet fiyatı (sade) → eski fiyat (üstü çizili) → satış fiyatı (belirgin).
+ * Koli gibi çarpanlı birimde belirgin olan koli fiyatıdır; adet fiyatı üstte küçük durur.
+ * Ayarlar → Fiyat gösterimi "Koli" ise adet satırı hiç çıkmaz.
  */
 export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false, defaultList = null, discount, categories, markalar, order, gorunum, quietDeal }) {
   const list = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : null;
@@ -119,29 +88,42 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const barkod = ozelFiyat?.barkod || p.barkod;
   const gramaj = ozelFiyat?.adet_gr != null ? parseFloat(ozelFiyat.adet_gr) : p.adetGr;
   const updated = timeAgo(p.lastPriceChange);
-  const unitName = (multi ? (ozelFiyat?.birim_adi || pr.unit) : pr.unit) || 'Kg';
-  const showUnitMode = gorunum?.fiyat_gosterim !== 'koli' && pr.carpan > 1;
-  const dispFinal = showUnitMode ? pr.finalUnitPrice : pr.finalPrice;
-  const dispCrossed = showUnitMode ? pr.crossedUnitPrice : pr.crossed;
-  const dispUnitLabel = showUnitMode
-    ? (String(unitName || '').trim().toLocaleLowerCase('tr-TR') === 'koli' ? 'adet' : 'birim')
-    : unitName.toLocaleLowerCase('tr-TR');
-  const tl = pr.isTRY ? null : Math.round(dispFinal * pr.kur * 100) / 100;
-  const carpanInfo = pr.carpan > 1
-    ? (showUnitMode
-      ? `${unitName} (×${trimNum(pr.carpan)}) · ${fmtNum(pr.finalPrice)} ${pr.sembol}`
-      : `×${trimNum(pr.carpan)} · ${fmtNum(pr.finalUnitPrice)} ${pr.sembol}/birim`)
-    : '';
+  const unitName = (multi ? (ozelFiyat?.birim_adi || pr.unit) : pr.unit) || 'Adet';
+  const unitLow = String(unitName).trim().toLocaleLowerCase('tr-TR');
+  const packed = pr.carpan > 1;
+  const cp = trimNum(pr.carpan);
+  // "Adet" birimi çarpanlıysa (6'lı paket gibi) birim adının yanına içindeki adet yazılır
+  const mainUnit = packed && unitLow === 'adet' ? `${cp}'li adet` : unitLow;
+  const priceMain = { n: pr.finalPrice, crossed: pr.showCrossed ? pr.crossed : null, unit: mainUnit };
+  const priceAdet = packed && gorunum?.fiyat_gosterim !== 'koli' ? { n: pr.finalUnitPrice, unit: 'adet' } : null;
+  const tl = pr.isTRY ? null : Math.round(pr.finalPrice * pr.kur * 100) / 100;
+  // Sepette ve künyede: "1 koli = 20 adet"
+  const packInfo = packed ? `1 ${mainUnit} = ${cp} adet` : '';
   // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
   const loud = pr.showCrossed || (pr.hasDeal && !quietDeal);
-  const dealLabel = loud ? (pr.badgeLabel ? `−${pr.badgeLabel}` : 'Size Özel') : '';
+  // Hesabın tamamına tanımlı indirim (üstteki bantta yazıyor) her kartta rozet olarak tekrar etmez;
+  // ürüne, reyona ya da markaya özel daha farklı indirim varsa rozet çıkar
+  const accountOnly = quietDeal && !isCustomList && Math.abs((pr.badge || 0) - (Number(discount) || 0)) < 0.01;
+  const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? `−${pr.badgeLabel}` : '';
   return {
-    list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, carpanInfo, loud, dealLabel, unitName,
-    showUnitMode, dispFinal, dispCrossed, dispUnitLabel,
+    list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, loud, dealLabel, unitName,
+    priceMain, priceAdet, packInfo,
     unitKey: unitKeyOf(ozelFiyat),
-    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, showUnitMode, selected: ozelFiyat, list }),
-    kdv: kdvInfo(pr, gorunum.kdv, dispFinal),
+    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
+    kdv: kdvInfo(pr, gorunum.kdv, pr.finalPrice),
   };
+}
+
+/**
+ * Ürünün bütün birim satırları (Adet, Koli…) küçük çarpandan büyüğe: üstte sade adet, altta belirgin koli.
+ * Tek satırlı üründe tek eleman döner. Her elemanın idx'i özel listedeki sırasıdır (sepet anahtarı için).
+ */
+export function describeUnits(args) {
+  const list = Array.isArray(args.ozelList) && args.ozelList.length > 0 ? args.ozelList : null;
+  if (!list || list.length < 2) return [{ ...describeProduct({ ...args, unitIdx: 0 }), idx: 0 }];
+  return list
+    .map((_, i) => ({ ...describeProduct({ ...args, unitIdx: i }), idx: i }))
+    .sort((a, b) => a.pr.carpan - b.pr.carpan || a.idx - b.idx);
 }
 
 /**
@@ -153,6 +135,9 @@ export function defaultVisual(siteSettings) {
   if (tip === 'ozel' && siteSettings?.varsayilan_gorsel_url) return { url: resolveGorselUrl(siteSettings.varsayilan_gorsel_url) };
   return { kind: tip === 'elma' ? 'elma' : 'kutu' };
 }
+
+/** Ürün adı yöneticinin yazdığı gibi; yalnızca "AYCA&OZISIK" gibi bitişik adlar & ve / sonrasından kırılabilir */
+export const nameText = (name) => String(name || '').replace(/([&/])(?=\S)/g, '$1\u200b');
 
 /** Reyon adı için iki harfli monogram: "Golda & Ova" → "GO", "Fo" → "FO" */
 export function monogram(name) {

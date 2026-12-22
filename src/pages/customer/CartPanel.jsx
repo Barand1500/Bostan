@@ -1,55 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
-import { defaultVisual } from './facts';
-import { normalizeWhatsApp, whatsappText } from './cart';
+import { fmtQty, normalizeWhatsApp, whatsappText } from './cart';
+import { nameText } from './facts';
+import { Money } from './Items';
+import Packshot from './Packshot';
 import QtyControl from './QtyControl';
 
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
-// Resmi olmayan üründe yöneticinin seçtiği varsayılan görsel (özel resim / paket / elma)
-function Thumb({ p, dv }) {
-  const [stage, setStage] = useState(0); // 0: ürünün görseli → 1: varsayılan görsel → 2: çizim işareti
-  const own = stage === 0 && !!p.image;
-  const src = own ? p.image : (stage < 2 && dv.url) || '';
-  if (src) return <img key={own ? 'own' : 'def'} src={src} alt="" loading="lazy" decoding="async" onError={() => setStage(own && dv.url ? 1 : 2)} />;
-  const Glyph = dv.kind === 'elma' ? Ico.apple : Ico.box;
-  return <span className="cp-ph cp-ph-glyph"><Glyph size={26} stroke={1.5} /></span>;
-}
-
-function Money({ n, sym = '₺', className }) {
-  const s = fmtNum(n);
-  const i = s.lastIndexOf(',');
-  return <span className={className}>{s.slice(0, i)}<small>{s.slice(i)} {sym}</small></span>;
-}
-
 /*
- * Sepet: kazanç kartı + satırlar + size özel öneriler + not → "Siparişi yolla"
- * → kanal seçimi (WhatsApp / e-posta, yöneticinin ayarladıkları) → "Sipariş yolda" damgası.
+ * Sepet. Geniş ekranda sağda açık durur (alışverişe devam edilirken dolduğu görülür),
+ * telefonda alttan açılır ve aşağı çekilince kapanır.
+ * Satır: çerçeveli resim, ad, "Koli · 315,84 ₺", "1 koli = 12 adet", miktar, sağda eski tutar üstte / yeni altta.
+ * Gönder: yöneticinin açtığı kanallar (WhatsApp / e-posta) doğrudan düğme; ara adım yok.
  */
-export default function CartPanel({ customer, siteName, siteSettings, lines, sum, onQty, onClose, onSent, onBrowse, notify }) {
-  const dv = defaultVisual(siteSettings);
-  const [closing, setClosing] = useState(false);
-  const [step, setStep] = useState('cart'); // cart → send → done
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
+
+export default function CartPanel({ dock, customer, siteName, siteSettings, dv, lines, sum, onQty, onRemove, onClose, onSent, lastOrder, onReorder }) {
   const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState('');
-  const [done, setDone] = useState(null); // { no, total, saving, kanal, waUrl }
+  const [closing, setClosing] = useState(false);
   const panelRef = useRef(null);
+  const drag = useRef(null);
 
   const wa = normalizeWhatsApp(siteSettings?.siparis_whatsapp);
   const mail = (siteSettings?.siparis_eposta || '').trim();
-  const hasChannel = !!(wa || mail);
   const okLines = lines.filter(l => !l.missing);
   const gone = lines.filter(l => l.missing);
 
-  const close = () => { setClosing(true); setTimeout(onClose, 240); };
+  const close = () => {
+    if (dock) { onClose(); return; }
+    setClosing(true);
+    setTimeout(onClose, 260);
+  };
+
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { setClosing(true); setTimeout(onClose, 240); } };
+    if (dock) return undefined;
+    panelRef.current?.focus({ preventScroll: true });
+    const onKey = (e) => { if (e.key === 'Escape') { setClosing(true); setTimeout(onClose, 260); } };
     document.addEventListener('keydown', onKey);
-    panelRef.current?.focus();
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [dock, onClose]);
 
   const payload = (kanal) => ({
     musteriId: customer.id,
@@ -63,9 +56,10 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
   });
 
   const send = async (kanal) => {
+    if (!okLines.length || busy) return;
     setErr('');
     setBusy(kanal);
-    // WhatsApp sekmesini tıklamanın içinde aç (açılır pencere engeline takılmasın), adresi sonra ver
+    // WhatsApp sekmesi tıklamanın içinde açılır (açılır pencere engeline takılmasın), adresi sonra verilir
     const win = kanal === 'whatsapp' ? window.open('', '_blank') : null;
     try {
       const res = await post('/api/siparis', payload(kanal));
@@ -81,9 +75,11 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
         waUrl = `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
         if (win) win.location.replace(waUrl); else window.location.assign(waUrl);
       }
-      setDone({ no: data.no, total: sum.total, saving: sum.saving, kanal, waUrl, count: okLines.length });
-      setStep('done');
-      onSent();
+      onSent({
+        no: data.no, at: new Date().toISOString(), kanal, waUrl,
+        total: sum.total, saving: sum.saving, count: okLines.length,
+        items: okLines.map(l => ({ pid: l.pid, unitKey: l.unitKey, qty: l.qty })),
+      });
     } catch {
       win?.close();
       setErr('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
@@ -92,136 +88,137 @@ export default function CartPanel({ customer, siteName, siteSettings, lines, sum
     }
   };
 
-  const goSend = () => {
-    setErr('');
-    if (!hasChannel) { notify('err', 'Sipariş kanalı henüz ayarlanmamış. Lütfen yöneticinize haber verin.'); return; }
-    setStep('send');
+  // Telefonda tutamaktan aşağı çekince kapanır
+  const onDown = (e) => {
+    if (dock || e.button !== 0 || e.target.closest('button')) return;
+    const sheet = panelRef.current;
+    if (!sheet) return;
+    drag.current = { y0: e.clientY, t0: e.timeStamp, dy: 0 };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    sheet.style.transition = 'none';
+  };
+  const onMove = (e) => {
+    const g = drag.current;
+    if (!g) return;
+    g.dy = Math.max(0, e.clientY - g.y0);
+    panelRef.current.style.transform = `translateY(${g.dy}px)`;
+  };
+  const onUp = (e) => {
+    const g = drag.current;
+    drag.current = null;
+    const sheet = panelRef.current;
+    if (!g || !sheet) return;
+    sheet.style.transition = '';
+    const v = g.dy / Math.max(1, e.timeStamp - g.t0);
+    if (g.dy > sheet.offsetHeight * 0.3 || v > 0.6) { sheet.style.transform = 'translateY(100%)'; setTimeout(onClose, 220); }
+    else sheet.style.transform = '';
   };
 
-  /* ---------- Öneri şeridi ---------- */
-  let body;
-  let foot = null;
+  const empty = lines.length === 0;
+  const reorderable = lastOrder && Array.isArray(lastOrder.items) && lastOrder.items.length > 0;
 
-  if (step === 'done' && done) {
-    body = (
-      <div className="cp-done">
-        <div className="cp-done-stamp"><Ico.check size={44} stroke={2.6} /></div>
-        <span className="cp-done-no">Sipariş yolda · #{done.no}</span>
-        <h3>Teşekkürler{customer.name ? `, ${customer.name.split(' ')[0]}` : ''}!</h3>
-        {done.kanal === 'eposta'
-          ? <p>{done.count} kalemlik siparişiniz yöneticinin e-postasına ulaştı. En kısa sürede sizinle iletişime geçilecek.</p>
-          : <p>WhatsApp'ta mesajınız hazır. <b>Gönder</b>'e basmanız yeterli; sipariş numaranız mesajda yazıyor.</p>}
-        <div className="cp-done-sum">
-          <span>Toplam</span><Money className="cp-done-total" n={done.total} />
-          {done.saving > 0.004 && <span className="cp-done-save">Bu siparişte <b>{fmtNum(done.saving)} ₺</b> kazandınız</span>}
-        </div>
-        {done.waUrl && <a className="cp-link cp-center" href={done.waUrl} target="_blank" rel="noreferrer">WhatsApp açılmadıysa buraya dokunun</a>}
-      </div>
-    );
-    foot = <button type="button" className="cp-btn cp-btn-red cp-btn-wide" onClick={() => { onBrowse(); close(); }}>Alışverişe Devam Et</button>;
-  } else if (step === 'send') {
-    body = (
-      <div className="cp-send">
-        <button type="button" className="cp-link cp-send-back" onClick={() => setStep('cart')}><Ico.chev size={14} className="cp-flip" /> Sepete Dön</button>
-        <h3>Siparişiniz nasıl gitsin?</h3>
-        <p className="cp-send-sum">{okLines.length} kalem · <b>{fmtNum(sum.total)} ₺</b>{sum.saving > 0.004 && <> · <span>{fmtNum(sum.saving)} ₺ kazanç</span></>}</p>
-        {wa && (
-          <button type="button" className="cp-channel is-wa" disabled={!!busy} onClick={() => send('whatsapp')}>
-            <span className="cp-channel-ico"><Ico.whatsapp size={26} /></span>
-            <span className="cp-channel-txt"><b>WhatsApp ile Yolla</b><small>Sipariş listesi hazır mesaj olarak açılır, siz sadece Gönder'e basarsınız.</small></span>
-            {busy === 'whatsapp' ? <span className="cp-spin" /> : <Ico.chev />}
-          </button>
-        )}
-        {mail && (
-          <button type="button" className="cp-channel is-mail" disabled={!!busy} onClick={() => send('eposta')}>
-            <span className="cp-channel-ico"><Ico.mail size={24} /></span>
-            <span className="cp-channel-txt"><b>E-posta ile Yolla</b><small>Sipariş doğrudan yöneticinin e-postasına gider, başka bir şey yapmanız gerekmez.</small></span>
-            {busy === 'eposta' ? <span className="cp-spin" /> : <Ico.chev />}
-          </button>
-        )}
-        {err && <p className="cp-err"><Ico.alert /> {err}</p>}
-        {note.trim() && <p className="cp-send-note"><b>Notunuz:</b> {note.trim()}</p>}
-      </div>
-    );
-  } else if (okLines.length === 0) {
-    body = (
-      <>
+  const panel = (
+    <aside className={`cp-cart${dock ? ' is-dock' : ' is-sheet'}${closing ? ' is-closing' : ''}`} ref={panelRef} tabIndex={-1} aria-label="Sepet">
+      <header className="cp-cart-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        {!dock && <span className="cp-handle" aria-hidden="true" />}
+        <h2><Ico.basket size={20} /> Sepet {okLines.length > 0 && <em>{okLines.length}</em>}</h2>
+        <button type="button" className="cp-icon" onClick={close} aria-label="Sepeti kapat">{dock ? <Ico.x size={18} /> : <Ico.down size={20} />}</button>
+      </header>
+
+      {empty ? (
         <div className="cp-cart-empty">
-          <div className="cp-empty-bag"><Ico.basket size={40} stroke={1.6} /></div>
-          <h3>Sepetiniz boş</h3>
-          <p>Ürünlerdeki <b>Sepete ekle</b> düğmesiyle başlayın.</p>
-          <button type="button" className="cp-btn cp-btn-red" onClick={() => { onBrowse(); close(); }}>Ürünlere Göz At</button>
+          <span className="cp-empty-ico"><Ico.basket size={30} stroke={1.6} /></span>
+          <p>Sepetiniz boş</p>
+          {reorderable && (
+            <button type="button" className="cp-reorder" onClick={onReorder}>
+              <Ico.refresh size={16} />
+              <span><b>Son siparişi tekrarla</b><small>#{lastOrder.no} · {lastOrder.items.length} kalem</small></span>
+            </button>
+          )}
         </div>
-      </>
-    );
-  } else {
-    body = (
-      <>
-        {sum.saving > 0.004 ? (
-          <div className="cp-gain">
-            <span className="cp-hand">bu sepette</span>
-            <div className="cp-gain-num"><Money n={sum.saving} className="cp-gain-money" /> <span className="cp-gain-label">kazanıyorsunuz</span></div>
-            <small>Liste fiyatı <s>{fmtNum(sum.listTotal)} ₺</s> yerine size özel <b>{fmtNum(sum.total)} ₺</b></small>
-          </div>
-        ) : null}
+      ) : (
+        <div className="cp-cart-body">
+          <ul className="cp-lines">
+            {okLines.map(l => {
+              const u = String(l.unit || '').toLocaleLowerCase('tr-TR');
+              const pack = l.pr.carpan > 1 ? `1 ${u} = ${fmtQty(l.pr.carpan)} adet` : '';
+              return (
+                <li key={l.key} className="cp-line">
+                  <span className="cp-line-img"><Packshot src={l.p.image} dv={dv} name={l.p.name} /></span>
+                  <div className="cp-line-main">
+                    <b className="cp-line-name">{nameText(l.p.name)}</b>
+                    <span className="cp-line-unit">{cap(u)} · <Money n={l.price} sym={l.pr.sembol} /></span>
+                    {pack && <span className="cp-line-pack">{pack}</span>}
+                    <QtyControl qty={l.qty} unit={u} variant="line" onChange={(n, el) => onQty(l.pid, l.unitKey, n, el)} />
+                  </div>
+                  <div className="cp-line-sum">
+                    {l.saving > 0.004 && <s><Money n={l.listTotal} sym={l.pr.sembol} /></s>}
+                    <Money n={l.total} sym={l.pr.sembol} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
-        <ul className="cp-lines">
-          {okLines.map((l, i) => (
-            <li key={l.key} className={`cp-line${l.saving > 0 ? ' has-deal' : ''}`} style={{ '--i': Math.min(i, 10) }}>
-              <div className="cp-line-img"><Thumb p={l.p} dv={dv} /></div>
-              <div className="cp-line-main">
-                <b>{l.p.name}</b>
-                <span className="cp-line-unit">
-                  {fmtNum(l.price)} {l.pr.sembol} / {l.unit.toLocaleLowerCase('tr-TR')}
-                  {l.pr.carpan > 1 && ` (×${parseFloat(l.pr.carpan)} · ${fmtNum(l.pr.finalUnitPrice)} ${l.pr.sembol}/birim)`}
-                  {l.saving > 0 && <em> · size özel</em>}
-                </span>
-                <QtyControl qty={l.qty} unit={l.unit} onChange={(n, el) => onQty(l.pid, l.unitKey, n, el)} compact />
-              </div>
-              <div className="cp-line-total">
-                <Money key={l.total} n={l.total} sym={l.pr.sembol} className="cp-line-sum" />
-                {l.saving > 0 && <s>{fmtNum(l.listTotal)} {l.pr.sembol}</s>}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {gone.length > 0 && <p className="cp-cart-gone"><Ico.alert size={16} /> {gone.length} ürün artık satışta değil, siparişe eklenmeyecek.</p>}
+          {gone.length > 0 && (
+            <div className="cp-gone">
+              <p><Ico.alert size={15} /> {gone.length} ürün artık satışta değil</p>
+              <button type="button" className="cp-link" onClick={() => gone.forEach(l => onRemove(l.pid, l.unitKey))}>Kaldır</button>
+            </div>
+          )}
 
-
-        <label className="cp-in cp-note">
-          <span>Sipariş Notu <i>(İsteğe Bağlı)</i></span>
-          <textarea rows={2} value={note} onChange={e => setNote(e.target.value.slice(0, 500))} placeholder="Teslim saati, kasa tercihi, adres tarifi…" />
-        </label>
-        {siteSettings?.siparis_notu && <p className="cp-cart-info"><Ico.alert size={15} /> {siteSettings.siparis_notu}</p>}
-
-        <div className="cp-totals">
-          {sum.saving > 0.004 && <div><span>Liste Fiyatıyla</span><s>{fmtNum(sum.listTotal)} ₺</s></div>}
-          {sum.saving > 0.004 && <div className="is-save"><span>Size Özel İndirim</span><b>−{fmtNum(sum.saving)} ₺</b></div>}
-          <div className="is-total"><span>Toplam</span><Money key={sum.total} n={sum.total} className="cp-totals-num" /></div>
-          {sum.hasForeign && <p className="cp-totals-fx">Döviz fiyatlı ürünler güncel kurla TL'ye çevrildi.</p>}
+          {noteOpen || note ? (
+            <label className="cp-note">
+              <span>Not</span>
+              <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={noteOpen && !note} />
+            </label>
+          ) : (
+            <button type="button" className="cp-note-add" onClick={() => setNoteOpen(true)}><Ico.note size={16} /> Not ekle</button>
+          )}
+          {siteSettings?.siparis_notu && <p className="cp-cart-info"><Ico.alert size={14} /> {siteSettings.siparis_notu}</p>}
         </div>
-      </>
-    );
-    foot = (
-      <button type="button" className="cp-btn cp-btn-red cp-btn-wide cp-sendbtn" onClick={goSend} disabled={!hasChannel}>
-        <Ico.send size={18} /> {hasChannel ? <>Siparişi Yolla <em>{fmtNum(sum.total)} ₺</em></> : 'Sipariş Kanalı Ayarlanmamış'}
-      </button>
-    );
-  }
+      )}
 
+      {!empty && (
+        <footer className="cp-cart-foot">
+          <dl className="cp-sum">
+            {sum.saving > 0.004 && (
+              <>
+                <div><dt>Ara toplam</dt><dd><Money n={sum.listTotal} /></dd></div>
+                <div className="is-save"><dt>İndirim</dt><dd>−<Money n={sum.saving} /></dd></div>
+              </>
+            )}
+            <div className="is-total"><dt>Toplam</dt><dd><Money n={sum.total} /></dd></div>
+          </dl>
+          {err && <p className="cp-err"><Ico.alert size={15} /> {err}</p>}
+          {!wa && !mail ? (
+            <p className="cp-err"><Ico.alert size={15} /> Sipariş kanalı ayarlanmamış. Yöneticinize haber verin.</p>
+          ) : (
+            <div className={`cp-send${wa && mail ? ' is-two' : ''}`}>
+              {wa && (
+                <button type="button" className="cp-cta is-wa" disabled={!!busy || !okLines.length} onClick={() => send('whatsapp')}>
+                  {busy === 'whatsapp' ? <span className="cp-spin" /> : <Ico.whatsapp size={19} />}
+                  <span>{mail ? 'WhatsApp' : `WhatsApp ile gönder · ${fmtNum(sum.total)} ₺`}</span>
+                </button>
+              )}
+              {mail && (
+                <button type="button" className={`cp-cta${wa ? ' is-soft' : ''}`} disabled={!!busy || !okLines.length} onClick={() => send('eposta')}>
+                  {busy === 'eposta' ? <span className="cp-spin" /> : <Ico.mail size={18} />}
+                  <span>{wa ? 'E-posta' : `E-posta ile gönder · ${fmtNum(sum.total)} ₺`}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </footer>
+      )}
+    </aside>
+  );
+
+  if (dock) return panel;
   return (
-    <div className={`cp-layer${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Sepetim">
+    <div className={`cp-layer cp-layer-cart${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Sepet">
       <div className="cp-scrim" onClick={close} />
-      <aside className="cp-drawer cp-cart" ref={panelRef} tabIndex={-1}>
-        <span className="cp-sheet-handle" aria-hidden="true" />
-        <div className="cp-acc-top">
-          <h2>{step === 'done' ? 'Sipariş' : 'Sepetim'}{step === 'cart' && okLines.length > 0 && <em className="cp-cart-count">{okLines.length} kalem</em>}</h2>
-          <button type="button" className="cp-icon-btn" onClick={close} aria-label="Kapat"><Ico.x /></button>
-        </div>
-        <div className="cp-drawer-body">{body}</div>
-        {foot && <footer className="cp-drawer-foot">{foot}</footer>}
-      </aside>
+      {panel}
     </div>
   );
 }
-

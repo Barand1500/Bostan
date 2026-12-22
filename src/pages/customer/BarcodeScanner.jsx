@@ -44,7 +44,7 @@ export default function BarcodeScanner({ onRead, onManual }) {
     <>
       <div className="cp-camera"><video ref={video} muted playsInline /></div>
       <p className="cp-camera-msg" role="status">{message}</p>
-      <button type="button" className="cp-btn cp-btn-red cp-btn-block" onClick={onManual}>Barkodu elle gir</button>
+      <button type="button" className="cp-cta is-soft cp-block" onClick={onManual}>Barkodu elle gir</button>
     </>
   );
 }

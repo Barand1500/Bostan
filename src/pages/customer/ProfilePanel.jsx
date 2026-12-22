@@ -113,17 +113,17 @@ export default function ProfilePanel({ customer, discountText, updateCustomer, o
     || form.phone !== (customer.phone || '') || form.address !== (customer.address || customer.adres || '');
 
   return (
-    <div className={`cp-layer${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Hesabım">
+    <div className={`cp-layer cp-layer-drawer${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Hesabım">
       <div className="cp-scrim" onClick={close} />
       <aside className="cp-drawer" ref={panelRef} tabIndex={-1}>
-        <span className="cp-sheet-handle" aria-hidden="true" />
+        <span className="cp-handle" aria-hidden="true" />
         <div className="cp-acc-top">
           <h2>Hesabım</h2>
-          <button type="button" className="cp-icon-btn" onClick={close} aria-label="Kapat"><Ico.x /></button>
+          <button type="button" className="cp-icon" onClick={close} aria-label="Kapat"><Ico.x /></button>
         </div>
 
         <div className="cp-drawer-body">
-          {/* Kraft müşteri kartı */}
+          {/* Müşteri kartı */}
           <div className="cp-acc-card">
             <span className="cp-acc-hole" aria-hidden="true" />
             <div className="cp-acc-av">{initials}</div>
@@ -204,7 +204,7 @@ export default function ProfilePanel({ customer, discountText, updateCustomer, o
                   <button type="button" className="cp-link" onClick={() => setShowPw(v => !v)}>{showPw ? 'gizle' : 'göster'}</button>
                 </div>
                 {pwErr && <p className="cp-err"><Ico.alert /> {pwErr}</p>}
-                <button type="button" className="cp-btn cp-btn-red" disabled={pwBusy || (reset === 'code' ? code.length !== 6 : !pw.current) || !pw.next} onClick={changePassword}>
+                <button type="button" className="cp-cta" disabled={pwBusy || (reset === 'code' ? code.length !== 6 : !pw.current) || !pw.next} onClick={changePassword}>
                   {pwBusy ? 'Bir saniye…' : 'Şifreyi güncelle'}
                 </button>
                 {reset === 'code'
@@ -217,7 +217,7 @@ export default function ProfilePanel({ customer, discountText, updateCustomer, o
 
         <footer className="cp-drawer-foot">
           <button type="button" className="cp-acc-out" onClick={onLogout}><Ico.logout size={18} /> Çıkış yap</button>
-          <button type="button" className="cp-btn cp-btn-red" disabled={saving || !dirty} onClick={save}>
+          <button type="button" className="cp-cta" disabled={saving || !dirty} onClick={save}>
             {saving ? 'Kaydediliyor…' : dirty ? 'Değişiklikleri kaydet' : 'Kaydet'}
           </button>
         </footer>

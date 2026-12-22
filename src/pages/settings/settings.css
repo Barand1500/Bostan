@@ -12,7 +12,8 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
   color: var(--bx-ink);
   line-height: 1.45;
 }
-.st-page :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+/* Müşteri ekranı önizlemesi kendi düğme stillerini taşır */
+.st-page :where(button:not(.cp-root *)) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .st-page :where(input, select, textarea) { font-family: inherit; }
 .st-page :where(button, a, [tabindex]):focus-visible { outline: 2.5px solid var(--bx-accent); outline-offset: 2px; }
 .st-page :where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd) { margin: 0; }
@@ -656,12 +657,8 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
   .st-ld.is-lg .st-ld-zone:not(.has-img) { flex: 1; width: auto; }
   .st-tr-edit .st-picker { flex-basis: 100%; }
 }
-.st-designs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); gap: 12px; }
-.st-designs label { border-radius: 16px; padding: 12px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--bx-line-2); }
-.st-designs label.is-selected { background: var(--bx-accent-tint); box-shadow: inset 0 0 0 2px var(--bx-accent); }
-.st-designs input { accent-color: var(--bx-accent); vertical-align: middle; margin: 0 7px 2px 0; }
-.st-designs small { display: block; font-size: 12px; margin-top: 5px; color: var(--bx-mute); }
-.st-mini { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; height: 82px; padding: 9px; background: #f3f7fe; border-radius: 10px; margin-bottom: 10px; }
-.st-mini i { background: linear-gradient(#c6d9fa 68%,white 68%); border-radius: 4px; }
-.st-mini-vitrin i:first-child { grid-column: 1/-1; background: linear-gradient(120deg,#334ace,#75a6ff); }
-.st-mini-vitrin i:nth-child(n+5) { display: none; }
+/* Ayarlar → Müşteri Ekranı önizlemesi (müşteri ekranı stilleri cp-*.css'te) */
+.cp-root.cp-preview { min-height: 0; padding: 16px; border-radius: 20px; }
+.cp-root.cp-preview .cp-shelf { grid-template-columns: minmax(0, 240px); justify-content: center; }
+.cp-preview-detail { position: relative; margin-top: 14px; padding: 16px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line, #e1e6f4); }
+.cp-preview-close { position: absolute; top: 8px; right: 10px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; background: var(--tint, #eef2fe); font-size: 18px; line-height: 1; color: var(--ink, #121a3e); }

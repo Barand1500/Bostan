@@ -5,8 +5,13 @@ import { I } from './icons';
 import { useSection, useNotify } from './registry';
 import { Card, SectionHead, Switch } from './ui';
 
-import ProductCard from '../customer/ProductCard';
-import { Barcode } from '../customer/Kunye';
+import { ShelfItem } from '../customer/Items';
+import ProductPage from '../customer/ProductPage';
+import { defaultVisual } from '../customer/facts';
+import '../../styles/cp-base.css';
+import '../../styles/cp-catalog.css';
+import '../../styles/cp-product.css';
+import '../../styles/cp-cart.css';
 
 const ALAN = {
   stok_kodu: 'hash', barkod: 'barcode', koli_ici_adet: 'package', adet_gr: 'scale',
@@ -20,23 +25,30 @@ const example = {
 };
 
 function CardPreview({ settings, values }) {
-  const [flipped, flip] = useState(false);
+  const [open, setOpen] = useState(false);
   const [cart, setCart] = useState({});
-  const [zoom, setZoom] = useState(null);
   const [sample] = useState(() => ({ ...example, lastPriceChange: new Date().toISOString() }));
+  const ctx = {
+    discount: 10, categories: [], markalar: [], order: undefined, gorunum: values, dv: defaultVisual(settings),
+    quietDeal: false, hitQ: '',
+    onQty: (_, key, qty) => setCart(qty ? { [key]: qty } : {}),
+    onOpen: () => setOpen(true),
+  };
   return (
-    <div className="cp-root cp-v cp-preview" data-design={values.tasarim}
+    <div className="cp-root cp-preview"
       onClick={e => {
         const copy = e.target.closest('[data-copy]');
         if (copy) navigator.clipboard?.writeText(copy.dataset.copy).catch(() => {});
       }}>
-      <ProductCard p={sample} view="grid" index={0} discount={10} categories={[]} markalar={[]}
-        siteSettings={settings} gorunum={values} flipped={flipped} cartQ={cart}
-        onQty={(_, key, qty) => setCart(qty ? { [key]: qty } : {})}
-        onDetail={id => { flip(id != null); setZoom(null); }} onZoom={setZoom} />
-      {zoom && <button type="button" className="cp-preview-code" onClick={() => setZoom(null)} aria-label="Barkodu kapat">
-        <Barcode code={zoom} />
-      </button>}
+      <div className="cp-shelf">
+        <ShelfItem p={sample} ozelList={null} isCustomList={false} cartQ={cart} ctx={ctx} eager />
+      </div>
+      {open && (
+        <div className="cp-preview-detail">
+          <button type="button" className="cp-preview-close" onClick={() => setOpen(false)} aria-label="Ürün sayfasını kapat">×</button>
+          <ProductPage inline p={sample} ozelList={null} isCustomList={false} cartQ={cart} ctx={ctx} onZoom={() => {}} />
+        </div>
+      )}
     </div>
   );
 }
@@ -50,7 +62,6 @@ export default function MusteriSection() {
   const [saving, setSaving] = useState(false);
   const v = edit || base;
   const dirty = !!edit && (
-    edit.tasarim !== base.tasarim ||
     MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]) ||
     (edit.fiyat_gosterim || 'birim') !== (base.fiyat_gosterim || 'birim')
   );
@@ -64,7 +75,7 @@ export default function MusteriSection() {
     MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; });
     setEdit(all);
   };
-  const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM, tasarim: v.tasarim });
+  const defaults = () => setEdit({ ...DEFAULT_MUSTERI_GORUNUM });
 
   const save = async () => {
     setSaving(true);
@@ -82,26 +93,9 @@ export default function MusteriSection() {
 
   return (
     <>
-      <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Mağazanızın tasarımını ve ürün kartlarında gösterilecek bilgileri seçin." />
+      <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Müşteri ürün kartlarında gösterilecek bilgileri seçin." />
       <div className="st-split">
         <div className="st-stack" style={{ minWidth: 0 }}>
-          <Card title="Mağaza Tasarımı" sub="Kaydettiğiniz tasarım tüm müşterileriniz için geçerli olur.">
-            <div className="st-designs">
-              {[
-                ['mevcut', 'Mevcut', 'Sade ürün ızgarası'],
-                ['vitrin', 'Vitrin', 'Öne çıkan ürünler ve kartlar'],
-              ].map(([id, name, desc]) => (
-                <label key={id} className={v.tasarim === id ? 'is-selected' : ''}>
-                  <span aria-hidden="true" className={`st-mini st-mini-${id}`}>
-                    <i /><i /><i /><i /><i /><i />
-                  </span>
-                  <input type="radio" name="tasarim" checked={v.tasarim === id} disabled={saving}
-                    onChange={() => setEdit({ ...v, tasarim: id })} />
-                  <b>{name}</b><small>{desc}</small>
-                </label>
-              ))}
-            </div>
-          </Card>
           <Card title="Fiyat Gösterim Şekli" sub="Müşteri ürün kartında hangi fiyatın büyük yazılacağını seçin. Sepet her zaman koli/çarpanlı tutarı hesaplar.">
             <div className="st-opts is-wide" role="radiogroup" aria-label="Fiyat Gösterim Şekli">
               <button
@@ -161,7 +155,7 @@ export default function MusteriSection() {
         <aside className="st-pvcol" aria-label="Önizleme">
           <span className="st-bp-cap">Müşteri Ürün Kartı · {openCount} Bilgi Açık</span>
           <CardPreview settings={siteSettings} values={v} />
-          <small>Görsele dokunarak kartı çevirin. Buradaki miktar değişiklikleri örnektir.</small>
+          <small>Görsele dokunarak ürün sayfasını açın. Buradaki miktar değişiklikleri örnektir.</small>
         </aside>
       </div>
     </>

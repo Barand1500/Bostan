@@ -3,18 +3,22 @@ import { Ico } from './icons';
 import { fmtQty, parseQty } from './cart';
 
 /*
- * Sepete ekle düğmesi → eklenince "− 2 kg +" ayarlayıcıya dönüşür.
- * Miktar elle de yazılabilir (2,5 kg gibi). compact: liste satırı için küçük hali.
+ * Sepete ekleme → eklenince "− 3 koli +" ayarlayıcısı. Miktar elle de yazılabilir (2,5 gibi).
+ *   variant="dot":  rafın kenarındaki yuvarlak + düğmesi
+ *   variant="bar":  şerit kartındaki "Ekle" düğmesi
+ *   variant="line": sepet satırı (hep ayarlayıcı; 1'de eksi çöp kutusu olur)
+ *   variant="big":  ürün sayfası (hep ayarlayıcı, 1'in altına inmez)
  */
-export default function QtyControl({ qty, unit, onChange, compact, separateRemove = false }) {
+export default function QtyControl({ qty, unit, onChange, variant = 'dot', min = 0 }) {
   const [draft, setDraft] = useState(null);
-  const u = (unit || 'Kg').toLocaleLowerCase('tr-TR');
+  const u = String(unit || 'adet').toLocaleLowerCase('tr-TR');
+  const always = variant === 'line' || variant === 'big';
 
-  if (!qty && !separateRemove) {
+  if (!qty && !always) {
     return (
-      <button type="button" className={`cp-addbtn${compact ? ' is-compact' : ''}`} onClick={(e) => onChange(1, e.currentTarget)} aria-label="Sepete ekle">
-        <Ico.plus size={compact ? 18 : 17} stroke={2.4} />
-        {!compact && <span>Sepete ekle</span>}
+      <button type="button" className={`cp-add is-${variant}`} data-act="inc" onClick={(e) => onChange(1, e.currentTarget)} aria-label={`Sepete ekle (1 ${u})`}>
+        <Ico.plus size={variant === 'dot' ? 18 : 16} stroke={2.4} />
+        {variant === 'bar' && <span>Ekle</span>}
       </button>
     );
   }
@@ -24,29 +28,33 @@ export default function QtyControl({ qty, unit, onChange, compact, separateRemov
     if (draft == null) return;
     const n = parseQty(draft);
     setDraft(null);
-    if (Number.isFinite(n)) onChange(Math.max(0, n));
+    if (Number.isFinite(n)) onChange(Math.max(min, n));
   };
+  const trash = variant !== 'big' && qty <= 1;
 
   return (
-    <div className={`cp-stepper${compact ? ' is-compact' : ''}`}>
-      <button type="button" disabled={!qty} onClick={() => onChange(Math.max(0, qty - 1))} aria-label={!separateRemove && qty <= 1 ? 'Sepetten çıkar' : 'Azalt'}>
-        {!separateRemove && qty <= 1 ? <Ico.trash size={16} /> : <Ico.minus size={16} stroke={2.4} />}
+    <div className={`cp-step is-${variant}`}>
+      <button type="button" data-act="dec" disabled={qty <= min} onClick={(e) => onChange(Math.max(min, qty - 1), e.currentTarget)} aria-label={trash ? 'Sepetten çıkar' : 'Azalt'}>
+        {trash ? <Ico.trash size={15} /> : <Ico.minus size={15} stroke={2.4} />}
       </button>
       <label>
         <input
           value={shown}
-          style={{ width: `${Math.max(1, shown.length) + 0.6}ch` }}
+          style={{ width: `${Math.max(1, shown.length) + 0.4}ch` }}
           inputMode="decimal"
           onFocus={(e) => { setDraft(fmtQty(qty)); e.currentTarget.select(); }}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur(); } }}
-          aria-label="Miktar"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur(); }
+          }}
+          aria-label={`Miktar (${u})`}
         />
         <span>{u}</span>
       </label>
-      <button type="button" onClick={(e) => onChange(qty + 1, e.currentTarget)} aria-label="Arttır">
-        <Ico.plus size={16} stroke={2.4} />
+      <button type="button" data-act="inc" onClick={(e) => onChange(qty + 1, e.currentTarget)} aria-label="Arttır">
+        <Ico.plus size={15} stroke={2.4} />
       </button>
     </div>
   );
