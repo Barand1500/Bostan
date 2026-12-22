@@ -33,6 +33,13 @@
 .cp-deal.is-big { top: 20px; left: 20px; z-index: 3; padding: 7px 13px; border-radius: 11px; font-size: 15px; }
 
 /* Koli seçilince: resim çoğalmaz, köşede koli içini gösteren kutu çıkar (her kare bir adet, sırayla dolar) */
+.cp-pdp-stage.is-out .cp-hero { filter: grayscale(.9); opacity: .55; }
+.cp-out.is-big { position: absolute; top: 20px; left: 20px; z-index: 3; height: 36px; padding: 0 15px 0 12px; font-size: 14px; }
+.cp-buy-out { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 16px; border-radius: 15px; background: #fdf1f0; color: var(--bad); box-shadow: inset 0 0 0 1px rgb(217 45 32 / .16); }
+.cp-buy-out svg { flex: none; }
+.cp-buy-out span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cp-buy-out b { font-size: 15px; font-weight: 800; }
+.cp-buy-out small { font-size: 12.5px; font-weight: 600; color: var(--mute); }
 .cp-pack { position: absolute; top: 20px; right: 20px; z-index: 3; display: flex; align-items: center; gap: 11px; padding: 8px 15px 8px 8px; border-radius: 16px; background: rgb(255 255 255 / .92); border: 1px solid var(--line); box-shadow: var(--sh-2); animation: cp-pop .3s var(--ease); }
 .cp-pack-box { width: 50px; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; padding: 6px; border-radius: 11px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--acc-soft); }
 .cp-pack-box i { aspect-ratio: 1; border-radius: 2.5px; background: var(--acc); animation: cp-cell .34s var(--ease) calc(.08s + var(--i) * 28ms) backwards; }
@@ -154,6 +161,7 @@
   .cp-buy { position: sticky; bottom: 0; z-index: 5; margin: 0 -14px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgb(255 255 255 / .96); backdrop-filter: blur(12px); border-top: 1px solid var(--line); order: 9; }
   .cp-spec { padding: 2px 14px; }
   .cp-deal.is-big { top: 14px; left: 14px; padding: 6px 11px; font-size: 14px; }
+  .cp-out.is-big { top: 14px; left: 14px; height: 32px; font-size: 13px; }
   .cp-pack { top: 12px; right: 12px; gap: 9px; padding: 6px 12px 6px 6px; border-radius: 14px; }
   .cp-pack-box { width: 42px; padding: 5px; gap: 2.5px; }
   .cp-pack-txt b { font-size: 15px; }

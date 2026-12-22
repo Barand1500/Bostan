@@ -51,7 +51,8 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, 
     out.push({ k: 'koli', label: 'Koli İçi Adet', v: `${count} adet`, n: count });
   }
   if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(gramaj) });
-  if (gorunum.stok_miktari && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / Envanter', v: trimNum(p.stokMiktari) });
+  // "Stokta Yok" işaretli üründe stok sayısı yazılmaz (çelişmesin)
+  if (gorunum.stok_miktari && p.inStock !== false && p.stokMiktari > 0) out.push({ k: 'stok', label: 'Stok / Envanter', v: trimNum(p.stokMiktari) });
   if (gorunum.son_guncelleme && updated) out.push({ k: 'tarih', label: 'Fiyat Güncellendi', v: updated });
   return out;
 }

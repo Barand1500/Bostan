@@ -65,13 +65,16 @@ export default function MusteriSection() {
   const v = edit || base;
   const dirty = !!edit && (
     MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]) ||
-    (edit.fiyat_gosterim || 'birim') !== (base.fiyat_gosterim || 'birim')
+    (edit.fiyat_gosterim || 'birim') !== (base.fiyat_gosterim || 'birim') ||
+    (edit.stoksuz || 'goster') !== (base.stoksuz || 'goster')
   );
   const openCount = MUSTERI_GORUNUM_FIELDS.filter(f => v[f.key]).length;
   const priceMode = v.fiyat_gosterim === 'koli' ? 'koli' : 'birim';
 
   const toggle = (key) => setEdit(prev => ({ ...(prev || base), [key]: !(prev || base)[key] }));
   const setPriceMode = (mode) => setEdit(prev => ({ ...(prev || base), fiyat_gosterim: mode }));
+  const outMode = v.stoksuz === 'gizle' ? 'gizle' : 'goster';
+  const setOutMode = (mode) => setEdit(prev => ({ ...(prev || base), stoksuz: mode }));
   const allOn = () => {
     const all = { ...v };
     MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; });
@@ -127,6 +130,39 @@ export default function MusteriSection() {
                   <small>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
                 </span>
                 {priceMode === 'koli' && <i className="st-opt-check"><I.check size={14} /></i>}
+              </button>
+            </div>
+          </Card>
+
+          <Card title="Stokta Olmayan Ürünler" sub="Ürünler sayfasında Stokta Yok yapılan ürünler müşteri ekranında nasıl görünsün?">
+            <div className="st-opts is-wide" role="radiogroup" aria-label="Stokta Olmayan Ürünler">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={outMode === 'goster'}
+                className={`st-opt is-row${outMode === 'goster' ? ' is-on' : ''}`}
+                onClick={() => setOutMode('goster')}
+              >
+                <span className="st-opt-ico"><I.box size={22} /></span>
+                <span className="st-opt-txt">
+                  <b>Göster</b>
+                  <small>Soluk görünür, "Stokta Yok" etiketi taşır ve reyonun en sonunda durur; sepete eklenemez.</small>
+                </span>
+                {outMode === 'goster' && <i className="st-opt-check"><I.check size={14} /></i>}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={outMode === 'gizle'}
+                className={`st-opt is-row${outMode === 'gizle' ? ' is-on' : ''}`}
+                onClick={() => setOutMode('gizle')}
+              >
+                <span className="st-opt-ico"><I.lock size={22} /></span>
+                <span className="st-opt-txt">
+                  <b>Gizle</b>
+                  <small>Stoğa girene kadar müşteri ekranında hiç görünmez.</small>
+                </span>
+                {outMode === 'gizle' && <i className="st-opt-check"><I.check size={14} /></i>}
               </button>
             </div>
           </Card>

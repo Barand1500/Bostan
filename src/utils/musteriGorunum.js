@@ -9,6 +9,7 @@ export const DEFAULT_MUSTERI_GORUNUM = {
   kdv: true,
   son_guncelleme: true,
   fiyat_gosterim: 'birim', // 'birim' (adet fiyatı, sepette çarpanlı) | 'koli' (çarpanlı koli fiyatı)
+  stoksuz: 'goster',        // 'goster' (soluk, "Stokta Yok" etiketiyle, en sonda) | 'gizle' (hiç görünmez)
 };
 
 export const MUSTERI_GORUNUM_FIELDS = [
@@ -31,6 +32,8 @@ export function parseMusteriGorunum(raw) {
       for (const key of Object.keys(DEFAULT_MUSTERI_GORUNUM)) {
         if (key === 'fiyat_gosterim') {
           if (parsed.fiyat_gosterim === 'koli' || parsed.fiyat_gosterim === 'birim') merged.fiyat_gosterim = parsed.fiyat_gosterim;
+        } else if (key === 'stoksuz') {
+          if (parsed.stoksuz === 'goster' || parsed.stoksuz === 'gizle') merged.stoksuz = parsed.stoksuz;
         } else if (typeof parsed[key] === 'boolean') {
           merged[key] = parsed[key];
         }

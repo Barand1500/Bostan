@@ -105,6 +105,11 @@ function Tag({ p, d, ds, ctx, onSel, onOpen }) {
   );
 }
 
+/** Stokta yok: ekle düğmesinin yerinde duran kırmızı etiket */
+export function OutTag({ className = '' }) {
+  return <span className={`cp-out${className ? ` ${className}` : ''}`}><Ico.ban size={13} stroke={2.4} />Stokta Yok</span>;
+}
+
 function IdChip({ f, hit, icon = false }) {
   const isHit = hit && f.v.toLocaleLowerCase('tr-TR').includes(hit);
   return (
@@ -185,7 +190,7 @@ const KUNYE_ICON = { kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.
 const KUNYE_SHORT = { koli: 'Koli İçi' };
 
 /** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
-function Rear({ p, d, ctx, qty, flipped, onFlip }) {
+function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
   const rows = specRows(d);
   const barkod = d.facts.find(f => f.k === 'barkod')?.v;
   const openPage = () => ctx.onOpen(p.id, d.idx, null);
@@ -219,7 +224,9 @@ function Rear({ p, d, ctx, qty, flipped, onFlip }) {
         </div>
       )}
       <footer className="cp-rear-foot">
-        <QtyControl qty={qty} unit={d.priceMain.unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+        {out
+          ? <OutTag />
+          : <QtyControl qty={qty} unit={d.priceMain.unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         <button type="button" className="cp-rear-open" onClick={openPage} aria-label="Ürün sayfası" title="Ürün sayfası"><Ico.open size={17} /></button>
       </footer>
     </div>
@@ -231,23 +238,26 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
   const { ref, rearOn } = useCardTurn(flipped);
   const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
   const flip = ctx.onFlip ? () => ctx.onFlip(p.id) : null;
+  const out = p.inStock === false;
   return (
-    <article ref={ref} className={`cp-item${inCart ? ' is-in' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
+    <article ref={ref} className={`cp-item${inCart && !out ? ' is-in' : ''}${out ? ' is-out' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
       <div className="cp-front" inert={flipped || undefined}>
         <div className="cp-bay">
           <button type="button" className="cp-bay-btn" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
             <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
           </button>
-          {d.dealLabel && <span className="cp-deal">{d.dealLabel}</span>}
+          {d.dealLabel && !out && <span className="cp-deal">{d.dealLabel}</span>}
           {flip && <TurnButton onClick={flip} />}
         </div>
         <div className="cp-plank" aria-hidden="true" />
         <div className="cp-clip">
-          <QtyControl qty={qty} unit={d.priceMain.unit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+          {out
+            ? <OutTag />
+            : <QtyControl qty={qty} unit={d.priceMain.unit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         </div>
         <Tag p={p} d={d} ds={ds} ctx={ctx} onSel={setSel} onOpen={open} />
       </div>
-      {flip && rearOn && <Rear p={p} d={d} ctx={ctx} qty={qty} flipped={flipped} onFlip={flip} />}
+      {flip && rearOn && <Rear p={p} d={d} ctx={ctx} qty={qty} flipped={flipped} onFlip={flip} out={out} />}
     </article>
   );
 });
@@ -294,8 +304,9 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
     else if (f && c.k === 'koli') body = <><i>Koli İçi</i> <b>{f.n}</b> adet</>;
     return <span key={c.k} className={`cp-row-c is-${c.k}${f ? '' : ' is-empty'}`}>{body}</span>;
   };
+  const out = p.inStock === false;
   return (
-    <article className={`cp-row${inCart ? ' is-in' : ''}`} data-pid={p.id} style={{ '--i': index }}>
+    <article className={`cp-row${inCart && !out ? ' is-in' : ''}${out ? ' is-out' : ''}`} data-pid={p.id} style={{ '--i': index }}>
       <button type="button" className="cp-row-img" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
         <Packshot src={p.image} dv={ctx.dv} name={p.name} eager={eager} />
       </button>
@@ -306,7 +317,9 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
       <div className="cp-row-meta">{listCols(ctx.gorunum).map(cell)}</div>
       <div className="cp-row-price"><PriceStack ds={ds} d={d} onSel={setSel} /></div>
       <div className="cp-row-buy">
-        <QtyControl qty={qty} unit={d.priceMain.unit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+        {out
+          ? <OutTag />
+          : <QtyControl qty={qty} unit={d.priceMain.unit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
       </div>
     </article>
   );

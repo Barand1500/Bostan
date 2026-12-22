@@ -228,7 +228,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, [refetchProducts]);
 
   /* ---------- Katalog ---------- */
-  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery });
+  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut: gorunum.stoksuz !== 'gizle' });
   const { kids, catById, base, productById, catCount, catPhotos, activeCat, activeCatId, dealIds, dealsEverywhere, dealsOn, q, filtered, grouped, sections, brandList } = cat;
 
   const cartLines = useMemo(
@@ -284,6 +284,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const onQty = useCallback((pid, unitKey, n, el) => {
     const prev = cartRef.current[pid]?.[unitKey] || 0;
+    if (n > prev && productById.get(pid)?.inStock === false) return; // stokta olmayan artırılamaz
     if (n > prev) {
       navigator.vibrate?.(8);
       if (el) {
@@ -301,7 +302,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       }
     }
     setCart(c => setQty(c, pid, unitKey, n));
-  }, [flyToCart]);
+  }, [flyToCart, productById]);
   const onRemove = useCallback((pid, unitKey) => setCart(c => setQty(c, pid, unitKey, 0)), []);
 
   /* ---------- Ürün sayfası: raftaki ürün yerinden kalkıp sayfaya uçar, kapanınca aynı yere döner ---------- */
@@ -433,6 +434,12 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     setSheet(null);
     if (!code) { requestAnimationFrame(() => searchRef.current?.focus()); return; }
     const hit = findBarcode(code);
+    if (hit && hit.p.inStock === false) {
+      // Stokta olmayan ürün sepete girmez; kartı görünsün diye aramaya yazılır
+      setCatId(null); setBrands([]); setOnlyDeals(false); setSearch(code);
+      notify('err', `${hit.p.name} şu an stokta yok`);
+      return;
+    }
     if (hit) {
       const prev = cartRef.current[hit.p.id]?.[hit.unitKey] || 0;
       setCart(c => setQty(c, hit.p.id, hit.unitKey, prev + 1));

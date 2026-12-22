@@ -3,7 +3,7 @@ import { Ico } from './icons';
 import { fmtNum } from './pricing';
 import { fmtQty } from './cart';
 import { describeUnits, nameText, specRows } from './facts';
-import { Money, Off } from './Items';
+import { Money, Off, OutTag } from './Items';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
 import Barcode from './Barcode';
@@ -128,6 +128,7 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
   const { ref: turnRef, handlers } = useTurn(!inline && !reduced);
   const packed = d.pr.carpan > 1;
   const unit = d.priceMain.unit;
+  const out = p.inStock === false;
 
   useEffect(() => {
     if (!added) return undefined;
@@ -148,12 +149,12 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
     <div className={`cp-pdp-in${dir ? ` is-nav${dir < 0 ? ' is-prev' : ''}` : ''}`}>
       <div className="cp-pdp-media">
         {trail.length > 0 && <p className="cp-trail">{trail.join(' › ')}</p>}
-        <section className="cp-pdp-stage" {...handlers}>
+        <section className={`cp-pdp-stage${out ? ' is-out' : ''}`} {...handlers}>
           <div className="cp-turn" ref={turnRef}>
             <Packshot src={p.image} dv={ctx.dv} name={p.name} className="cp-hero" eager />
           </div>
           <div className="cp-plinth" aria-hidden="true" />
-          {d.dealLabel && <span className="cp-deal is-big">{d.dealLabel}</span>}
+          {out ? <OutTag className="is-big" /> : d.dealLabel && <span className="cp-deal is-big">{d.dealLabel}</span>}
           {packed && <PackBadge key={d.idx} n={d.pr.carpan} unit={d.priceMain.unit} />}
         </section>
       </div>
@@ -187,6 +188,14 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
           {(d.kdv || d.tl) && <p className="cp-pdp-kdv">{d.kdv?.short}{d.tl ? <span>≈ {fmtNum(d.tl)} ₺</span> : null}</p>}
         </div>
 
+        {out ? (
+          <div className="cp-buy">
+            <p className="cp-buy-out" role="status">
+              <Ico.ban size={22} stroke={2.1} />
+              <span><b>Bu ürün şu an stokta yok</b><small>Stoğa girdiğinde buradan sepete ekleyebilirsiniz.</small></span>
+            </p>
+          </div>
+        ) : (
         <div className="cp-buy">
           {inCart > 0
             ? <QtyControl qty={inCart} unit={unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
@@ -195,6 +204,7 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
             ? <button type="button" className={`cp-cta is-soft${added ? ' is-done' : ''}`} onClick={onCart}>{added ? <><Ico.check size={16} /> Eklendi</> : <>Sepete git <Ico.chev size={16} /></>}</button>
             : <button type="button" className="cp-cta" onClick={(e) => add(e.currentTarget)}>Sepete ekle</button>}
         </div>
+        )}
 
         {rows.length > 0 && (
           <dl className="cp-spec">

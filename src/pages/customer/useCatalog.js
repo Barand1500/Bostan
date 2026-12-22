@@ -23,7 +23,7 @@ export const descendantsOf = (kids, id) => {
   return out;
 };
 
-export default function useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery }) {
+export default function useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut = false }) {
   const hasList = !!fiyatId;
 
   const { kids, catById } = useMemo(() => {
@@ -38,7 +38,9 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
     return { kids: k, catById: byId };
   }, [categories]);
 
-  const base = useMemo(() => products.filter(p => p.inStock !== false), [products]);
+  // Stokta olmayanlar ayara göre ya hiç görünmez ya da soluk ve en sonda listelenir (indirim süzgecine girmez)
+  const avail = useMemo(() => products.filter(p => p.inStock !== false), [products]);
+  const base = showOut ? products : avail;
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
   // Her reyonun (alt reyonları dahil) ürün sayısı ve ilk üç fotoğrafı
@@ -82,16 +84,16 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
   // İndirimli (üstü çizili fiyatı olan) ürünler
   const dealIds = useMemo(() => {
     const out = new Set();
-    for (const p of base) {
+    for (const p of avail) {
       const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, hasList);
       const ozelFiyat = Array.isArray(list) && list.length > 0 ? list[0] : null;
       const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
       if (pr.hasDeal && pr.showCrossed) out.add(p.id);
     }
     return out;
-  }, [base, ozelFiyatlar, hasList, discount, categories, markalar, order]);
+  }, [avail, ozelFiyatlar, hasList, discount, categories, markalar, order]);
   // Hesabın tamamına indirim varsa (neredeyse her ürün indirimli) rozet ve süzgeç anlamsız: sessiz kal
-  const dealsEverywhere = base.length > 0 && dealIds.size >= base.length * 0.8;
+  const dealsEverywhere = avail.length > 0 && dealIds.size >= avail.length * 0.8;
   const dealsOn = onlyDeals && dealIds.size > 0 && !dealsEverywhere;
 
   const q = fold(search.trim());
@@ -114,8 +116,7 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
   }, [base, q, activeCatId, brands, kids, dealsOn, dealIds, ozelFiyatlar, hasList]);
 
   const sorted = useMemo(() => {
-    if (sortBy === 'default') return filtered;
-    const arr = [...filtered];
+    const arr = sortBy === 'default' ? filtered : [...filtered];
     const tl = (p) => {
       const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, hasList);
       return sortPriceTL({ p, ozelList: list, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, hasFiyatTanimi: hasList });
@@ -127,7 +128,9 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
     else if (sortBy === 'price-desc') arr.sort((a, b) => tl(b) - tl(a));
     else if (sortBy === 'newest') arr.sort((a, b) => t(b.createdAt) - t(a.createdAt));
     else if (sortBy === 'updated') arr.sort((a, b) => t(b.lastPriceChange || b.updatedAt) - t(a.lastPriceChange || a.updatedAt));
-    return arr;
+    // Stokta olmayanlar her sıralamada en sona
+    const outs = arr.filter(p => p.inStock === false);
+    return outs.length ? [...arr.filter(p => p.inStock !== false), ...outs] : arr;
   }, [filtered, sortBy, ozelFiyatlar, discount, categories, markalar, order, hasList]);
 
   // Bölümler: ana sayfada kök reyonlar; alt reyonlu bir reyon seçiliyken alt reyonlar; arama / süzgeç / sıralamada tek liste
@@ -158,7 +161,7 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
     });
     const out = kidsOf(kids, groupParent)
       .filter(c => buckets.has(c.id))
-      .map(c => ({ key: c.id, cat: c, items: buckets.get(c.id).sort((a, b) => a.o - b.o).map(x => x.p) }));
+      .map(c => ({ key: c.id, cat: c, items: buckets.get(c.id).sort((a, b) => (a.p.inStock === false) - (b.p.inStock === false) || a.o - b.o).map(x => x.p) }));
     if (loose.length) {
       const parent = groupParent != null ? catById.get(groupParent) : null;
       out.push({ key: 'other', cat: null, title: parent ? `Diğer ${parent.name}` : 'Diğer ürünler', items: loose });

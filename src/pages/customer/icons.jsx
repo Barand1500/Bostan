@@ -7,6 +7,7 @@ const S = ({ children, size = 20, className, stroke = 2 }) => (
 export const Ico = {
   search: (p) => <S {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></S>,
   x: (p) => <S {...p}><path d="M18 6 6 18M6 6l12 12" /></S>,
+  ban: (p) => <S {...p}><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></S>,
   grid: (p) => <S {...p}><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></S>,
   list: (p) => <S {...p}><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3.5" cy="6" r=".6" fill="currentColor" /><circle cx="3.5" cy="12" r=".6" fill="currentColor" /><circle cx="3.5" cy="18" r=".6" fill="currentColor" /></S>,
   layers: (p) => <S {...p}><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></S>,
