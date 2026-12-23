@@ -60,6 +60,9 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, 
 /**
  * Künye satırları, patronun sırasıyla: ürün kodu → barkod → koli içi adet → gramaj → KDV oranı →
  * KDV hariç → KDV dahil → stok (→ fiyat güncelleme). Kartın arka yüzü ve ürün sayfası aynı listeyi gösterir.
+ * İskonto varsa fiyat bölümü fiş gibi akar: KDV hariç / dahil (iskontosuz fiyat) → İskontonuz (oran ve tutar)
+ * → İskontolu Fiyat (KDV dahil, belirgin). Müşterinin kendi iskontosu "İskontonuz", ürün / reyon / marka
+ * kampanyası "İskonto" diye yazılır.
  */
 export function specRows(d, { withDate = false } = {}) {
   const by = new Map(d.facts.map(f => [f.k, f]));
@@ -71,10 +74,27 @@ export function specRows(d, { withDate = false } = {}) {
   fact('barkod', 'Barkod');
   fact('koli', 'Koli İçi Adet');
   fact('gr', 'Gramaj');
-  if (d.kdv) {
-    rows.push({ k: 'kdv', label: 'KDV Oranı', v: `%${d.kdv.rate}` });
-    rows.push({ k: 'kdvh', label: 'KDV Hariç Fiyat', short: 'KDV Hariç', v: `${fmtNum(d.kdv.haric)} ${d.kdv.sembol}`, per });
-    rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: `${fmtNum(d.kdv.withKdv)} ${d.kdv.sembol}`, per, strong: true });
+  const sym = d.pr.sembol || '₺';
+  const money = (n) => `${fmtNum(n)} ${sym}`;
+  const deal = d.priceMain.crossed != null;
+  if (d.kdv) rows.push({ k: 'kdv', label: 'KDV Oranı', v: `%${d.kdv.rate}` });
+  if (deal) {
+    const list = d.kdvList;
+    if (list) {
+      rows.push({ k: 'kdvh', label: 'KDV Hariç Fiyat', short: 'KDV Hariç', v: money(list.haric), per });
+      rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: money(list.withKdv), per });
+    } else {
+      rows.push({ k: 'liste', label: 'Liste Fiyatı', v: money(d.priceMain.crossed), per });
+    }
+    const before = list ? list.withKdv : d.priceMain.crossed;
+    const after = d.kdv ? d.kdv.withKdv : d.priceMain.n;
+    const own = d.pr.dealFrom === 'musteri' || d.pr.dealFrom === 'liste';
+    const pct = String(d.pr.badgeLabel || '').startsWith('%') ? d.pr.badgeLabel : '';
+    rows.push({ k: 'isk', label: own ? 'İskontonuz' : 'İskonto', pct, v: money(Math.max(0, before - after)), per, deal: true });
+    rows.push({ k: 'iskf', label: 'İskontolu Fiyat', v: money(after), per, strong: true, final: true });
+  } else if (d.kdv) {
+    rows.push({ k: 'kdvh', label: 'KDV Hariç Fiyat', short: 'KDV Hariç', v: money(d.kdv.haric), per });
+    rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: money(d.kdv.withKdv), per, strong: true });
   }
   fact('stok', 'Stok');
   if (withDate) fact('tarih', 'Fiyat Güncellendi');
@@ -141,6 +161,8 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
     unitKey: unitKeyOf(ozelFiyat),
     facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
     kdv: kdvInfo(pr, gorunum.kdv, displayAmt),
+    // İskontosuz (liste) fiyatın KDV dökümü: künyede iskontodan önceki satırlar; gösterilen fiyatla aynı tabanda (adet ya da koli)
+    kdvList: priceMain.crossed != null ? kdvInfo(pr, gorunum.kdv, priceMain.crossed) : null,
   };
 }
 

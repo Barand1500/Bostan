@@ -149,6 +149,17 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-kunye .is-strong dt { color: var(--ink); font-weight: 700; }
 .cp-kunye .is-strong dt svg { color: var(--acc); }
 .cp-kunye .is-strong dd { font-size: 13.5px; font-weight: 800; color: var(--acc-deep); }
+/* İskonto: turuncu satır (oran rozeti + tutar); altında iskontolu fiyat açık mavi bir bantta */
+.cp-kunye .is-deal dt { color: var(--deal-deep); font-weight: 650; }
+.cp-kunye .is-deal dt svg { color: var(--deal); }
+.cp-kunye .is-deal dd { color: var(--deal-deep); }
+/* Rozet ve tutar sığmazsa rozet üste, tutar alta (ikisi de sağa yaslı); fiyatın ₺'si ayrı satıra düşmez */
+.cp-kunye .is-deal dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; white-space: nowrap; }
+.cp-kunye .is-deal .cp-off { padding: 1px 6px 1px 4px; font-size: 10.5px; }
+.cp-kunye .is-final dt { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.25; }
+.cp-kunye .is-final dd { flex: none; white-space: nowrap; }
+.cp-kunye > div.is-final { margin-top: 3px; padding: 5px 8px; border-top-color: transparent; border-radius: 10px; background: var(--tint); }
+.cp-kunye > div.is-final + div { border-top-color: transparent; }
 /* Barkod, satırlarla miktar arasındaki boşluğun ortasında durur */
 /* Bilet koçanı: kart kenarından kenarına delikli çizgi, iki yanda yarım ay oyuk, altında barkod */
 .cp-rear-stub { --nb: 7px; position: relative; flex: none; display: grid; justify-items: center; margin: auto -12px 0 -14px; padding: 9px 12px 0 14px; border-top: 1.5px dashed var(--line-2); }
@@ -477,6 +488,7 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-kunye dd { font-size: 11.5px; }
   .cp-kunye dd button svg { display: none; }
   .cp-kunye .is-strong dd { font-size: 12.5px; }
+  .cp-kunye > div.is-final { padding: 4px 6px; }
   .cp-rear-stub { --nb: 6px; margin: auto -9px 0 -11px; padding: 7px 9px 0 11px; }
   .cp-rear-ean svg { width: 118px; }
   .cp-rear-foot { gap: 6px; margin-top: 6px; }
@@ -504,4 +516,17 @@ button.cp-twist:hover { color: var(--ink); }
 @media (max-width: 360px) {
   .cp-pl.is-main .cp-pl-row .cp-m { font-size: 16.5px; }
   .cp-pl-u small { display: none; }
+}
+/* Dar telefonlar: künye satırları ve arka yüzün alt çubuğu kartın içine sığsın (barkod bölünmesin; miktar üstte, birimi altında: çok haneli adet de düğmelere binmez) */
+@media (max-width: 380px) {
+  .cp-kunye > div { min-height: 25px; }
+  .cp-kunye dd { font-size: 11px; }
+  .cp-kunye dd button { letter-spacing: 0; }
+  .cp-kunye .is-strong dd { font-size: 12px; }
+  .cp-rear-foot .cp-step.is-line { height: 36px; padding: 0 3px; }
+  .cp-rear-foot .cp-step.is-line > button { width: 28px; height: 28px; }
+  .cp-rear-foot .cp-step.is-line label { flex-direction: column; align-items: center; gap: 0; padding: 0; line-height: 1.1; }
+  .cp-rear-foot .cp-step.is-line input { font-size: 14px; }
+  .cp-rear-foot .cp-step.is-line label span { font-size: 9.5px; }
+  .cp-rear-open { width: 36px; height: 36px; }
 }

@@ -96,6 +96,10 @@
 .cp-spec dd button:hover svg { color: var(--acc); }
 .cp-spec .is-strong dt { color: var(--ink); font-weight: 750; }
 .cp-spec .is-strong dd { font-size: 17px; font-weight: 800; color: var(--acc-deep); }
+.cp-spec .is-deal dt { color: var(--deal-deep); font-weight: 700; }
+.cp-spec .is-deal dd { color: var(--deal-deep); }
+.cp-spec .is-deal .cp-off { margin-right: 8px; vertical-align: 2px; }
+.cp-spec > div.is-final { margin: 6px -10px 4px; padding: 12px 10px; border-bottom: 0; border-radius: 14px; background: var(--tint); }
 
 /* Barkod: dört köşesi okuyucu vizörü gibi işaretli; üstüne gelince köşeler maviye döner, ışık geçer */
 .cp-ean { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 18px; padding: 16px 18px; border-radius: 22px; background: #fff; border: 1px solid var(--line); }

@@ -206,12 +206,12 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
         {rows.length > 0 && (
           <dl className="cp-spec">
             {rows.map(r => (
-              <div key={r.k} className={r.strong ? 'is-strong' : ''}>
+              <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final'].filter(Boolean).join(' ')}>
                 <dt>{r.label}</dt>
                 <dd>
                   {r.copy
                     ? <button type="button" data-copy={r.v} title="Kopyalamak için tıklayın">{r.v}<Ico.copy size={13} /></button>
-                    : <>{r.v}{r.per && <small> / {r.per}</small>}</>}
+                    : <>{r.pct && <Off label={r.pct} />}{r.v}{r.per && <small> / {r.per}</small>}</>}
                 </dd>
               </div>
             ))}

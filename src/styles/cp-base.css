@@ -55,6 +55,8 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 /* Yazı kutularının kendi odak çerçevesi var (dış kutuda); içteki kutuya ikinci bir çerçeve çizilmez */
 .cp-root :focus-visible:not(input, textarea) { outline: 2px solid var(--acc); outline-offset: 2px; }
 .cp-root :is(input, textarea):focus-visible { outline: none; }
+/* Açılınca odak verilen paneller (Hesabım, Sepet) kenarında halka çıkarmaz */
+.cp-root :is(.cp-drawer, .cp-cart):focus-visible { outline: none; }
 .cp-flip { transform: scaleX(-1); }
 .cp-block { width: 100%; }
 
@@ -201,6 +203,8 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-acc-top { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 8px 22px; }
 .cp-acc-top h2 { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
 .cp-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 22px 24px; display: flex; flex-direction: column; gap: 20px; }
+/* Bölümler küçülmez, gövde kayar (yoksa sığmayınca mavi hesap kartı ezilip kırpılıyordu) */
+.cp-drawer-body > * { flex-shrink: 0; }
 .cp-acc-card { position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; padding: 22px 20px 16px; border-radius: 20px; background: var(--acc); color: #fff; }
 .cp-acc-card::after { content: ''; position: absolute; right: -54px; top: -70px; width: 190px; height: 190px; border-radius: 50%; border: 30px solid rgb(255 255 255 / .07); pointer-events: none; }
 .cp-acc-av { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: rgb(255 255 255 / .16); font-weight: 800; font-size: 19px; }

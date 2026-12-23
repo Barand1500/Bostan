@@ -184,7 +184,10 @@ function TurnButton({ onClick }) {
   );
 }
 
-const KUNYE_ICON = { kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.scale, kdv: Ico.percent, kdvh: Ico.percent, kdvd: Ico.percent, stok: Ico.layers, tarih: Ico.clock };
+const KUNYE_ICON = {
+  kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.scale, kdv: Ico.percent,
+  kdvh: Ico.tagOut, kdvd: Ico.tagIn, liste: Ico.tagOut, isk: Ico.sale, iskf: Ico.tagIn, stok: Ico.layers, tarih: Ico.clock,
+};
 const KUNYE_SHORT = { koli: 'Koli İçi' };
 
 /** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
@@ -202,12 +205,12 @@ function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
         {rows.map(r => {
           const Ic = KUNYE_ICON[r.k] || Ico.tag;
           return (
-            <div key={r.k} className={r.strong ? 'is-strong' : undefined}>
+            <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final'].filter(Boolean).join(' ') || undefined}>
               <dt><Ic size={14} stroke={1.9} />{KUNYE_SHORT[r.k] || r.short || r.label}</dt>
               <dd>
                 {r.copy
                   ? <button type="button" data-copy={r.v} title="Kopyalamak için tıklayın">{r.v}<Ico.copy size={12} /></button>
-                  : <>{r.v}{r.per && r.per !== 'adet' && <small> /{r.per}</small>}</>}
+                  : <>{r.pct && <Off label={r.pct} />}{r.v}{r.per && r.per !== 'adet' && <small> /{r.per}</small>}</>}
               </dd>
             </div>
           );

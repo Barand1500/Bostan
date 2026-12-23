@@ -22,6 +22,10 @@ export const Ico = {
   lock: (p) => <S size={17} {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 1 1 8 0v3" /></S>,
   logout: (p) => <S size={17} {...p}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" /></S>,
   tag: (p) => <S {...p}><path d="M3 12V4h8l10 10-8 8L3 12Z" /><circle cx="7.5" cy="8.5" r="1.5" /></S>,
+  // Künye fiyat etiketleri: KDV hariç (delikli boş etiket), KDV dahil (dolu, onaylı), iskonto (% etiket)
+  tagOut: (p) => <S {...p}><path d="M3 12V4.8C3 3.8 3.8 3 4.8 3H12l9 9-9 9-9-9Z" /><circle cx="8" cy="8" r="1.4" /></S>,
+  tagIn: (p) => <S {...p}><path fill="currentColor" fillOpacity=".14" d="M3 12V4.8C3 3.8 3.8 3 4.8 3H12l9 9-9 9-9-9Z" /><path d="M9.6 12.9l2.3 2.3 4.1-4.1" /></S>,
+  sale: (p) => <S {...p}><path d="M3 12V4.8C3 3.8 3.8 3 4.8 3H12l9 9-9 9-9-9Z" /><path d="M14.5 9.5l-5 5" /><circle cx="9.6" cy="9.8" r="1.1" /><circle cx="14.4" cy="14.2" r="1.1" /></S>,
   coin: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M10 8v8M10 12h3a2 2 0 0 0 0-4h-3" /></S>,
   sort: (p) => <S {...p}><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></S>,
   building: (p) => <S {...p}><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3" /></S>,

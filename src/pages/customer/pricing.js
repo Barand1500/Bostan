@@ -88,11 +88,13 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
   // Kademeli iskonto (Varsayılan listede): ürün → kategori → marka → müşteri (sıra ayarlanabilir)
   let cascade = 0;
   let cascadeTipi = 'oran';
+  let cascadeFrom = null; // iskontonun geldiği yer: 'urun' | 'kategori' | 'marka' | 'musteri'
   if (!isCustomList) {
     for (const level of order || DEFAULT_ORDER) {
       if (level === 'urun' && rowIskEff > 0) {
         cascade = rowIskEff;
         cascadeTipi = rowIskTipi;
+        cascadeFrom = 'urun';
         break;
       } else if (level === 'kategori') {
         const catId = p.categoryIds?.[0];
@@ -100,6 +102,7 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
         if (calcIskontoEfektif(cat?.iskontoOrani, cat?.iskontoTipi || 'oran') > 0) {
           cascade = calcIskontoEfektif(cat.iskontoOrani, cat.iskontoTipi || 'oran');
           cascadeTipi = cat.iskontoTipi || 'oran';
+          cascadeFrom = 'kategori';
           break;
         }
       } else if (level === 'marka') {
@@ -107,11 +110,13 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
         if (calcIskontoEfektif(marka?.iskontoOrani, marka?.iskontoTipi || 'oran') > 0) {
           cascade = calcIskontoEfektif(marka.iskontoOrani, marka.iskontoTipi || 'oran');
           cascadeTipi = marka.iskontoTipi || 'oran';
+          cascadeFrom = 'marka';
           break;
         }
       } else if (level === 'musteri' && discount > 0) {
         cascade = discount;
         cascadeTipi = 'oran';
+        cascadeFrom = 'musteri';
         break;
       }
     }
@@ -156,6 +161,7 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
     crossedUnitPrice: carpan > 0 ? crossed / carpan : crossed,
     finalPrice, crossed, showCrossed: (isCustomList || effDiscount > 0) && crossed > finalPrice + 0.0049,
     isOzel: isCustomList, hasDeal: isCustomList || effDiscount > 0, badge, badgeLabel,
+    dealFrom: isCustomList ? 'liste' : cascadeFrom,
   };
 }
 
