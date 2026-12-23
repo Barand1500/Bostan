@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { kartAyarlari } from '../utils/kart';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
-import { computePricing, fmtNum, resolveIskontoOrder, swatch } from './customer/pricing';
+import { computePricing, fmtNum, pickDefaultUnitRow, resolveIskontoOrder, shouldShowUnitAsMain, swatch } from './customer/pricing';
 import { fold } from './settings/helpers';
 import { I as SI } from './settings/icons';
 import { waLink } from './orders/helpers';
@@ -26,7 +26,6 @@ export default function CardPage() {
   const { products, categories, markalar, siteSettings } = useData();
   const k = kartAyarlari(siteSettings);
   const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
-  const showUnitMode = gorunum.fiyat_gosterim !== 'koli';
   const ad = siteSettings?.site_adi || 'Firma';
   const logo = siteSettings?.logo;
   const [q, setQ] = useState('');
@@ -45,8 +44,15 @@ export default function CardPage() {
   // Genel fiyat: ürün → kategori → marka iskontosu uygulanır; müşteriye özel hiçbir şey yok (discount = 0)
   const rows = useMemo(() => products
     .filter(p => !(k.stokGizle && !p.inStock))
-    .map(p => ({ p, pr: computePricing({ p, ozelFiyat: null, discount: 0, categories, markalar, order }), top: p.categoryIds?.[0] ? topOf(p.categoryIds[0]) : null })),
-  [products, categories, markalar, order, topOf, k.stokGizle]);
+    .map(p => {
+      const ozelFiyat = Array.isArray(p.fiyatlar) && p.fiyatlar.length > 0
+        ? pickDefaultUnitRow(p.fiyatlar, gorunum.fiyat_gosterim)
+        : null;
+      const pr = computePricing({ p, ozelFiyat, discount: 0, categories, markalar, order });
+      const uMode = shouldShowUnitAsMain(p.fiyatlar, pr, gorunum.fiyat_gosterim);
+      return { p, pr, uMode, top: p.categoryIds?.[0] ? topOf(p.categoryIds[0]) : null };
+    }),
+  [products, categories, markalar, order, topOf, k.stokGizle, gorunum.fiyat_gosterim]);
 
   const groups = useMemo(() => {
     const needle = fold(q);
@@ -140,18 +146,17 @@ export default function CardPage() {
         <section key={g.id} className="kp-group">
           <h3>{g.name}<span>{g.items.length}</span></h3>
           <ul className="kp-card kp-items">
-            {g.items.map(({ p, pr }) => (
+            {g.items.map(({ p, pr, uMode }) => (
               <li key={p.id} className={p.inStock ? '' : 'is-out'}>
                 <span className="kp-img"><Thumb p={p} fallback={fallbackImg} /></span>
                 <div className="kp-main">
                   <b>{p.name}</b>
                   <span className="kp-meta">
-                    {[p.markaAd, showUnitMode && pr.carpan > 1 ? `Adet (${pr.unit} ×${parseFloat(pr.carpan)})` : pr.unit].filter(Boolean).join(' · ')}
+                    {[p.markaAd, uMode ? `Adet (${pr.unit} ×${parseFloat(pr.carpan)})` : pr.unit].filter(Boolean).join(' · ')}
                     {!p.inStock && <em className="kp-out">Stokta yok</em>}
                   </span>
                 </div>
                 {k.fiyatGoster && (() => {
-                  const uMode = showUnitMode && pr.carpan > 1;
                   const fVal = uMode ? pr.finalUnitPrice : pr.finalPrice;
                   const cVal = uMode ? pr.crossedUnitPrice : pr.crossed;
                   return (

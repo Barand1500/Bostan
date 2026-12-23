@@ -1,4 +1,4 @@
-import { computePricing, fmtNum, timeAgo } from './pricing';
+import { computePricing, fmtNum, foldUnitKey, isBaseUnitMode, shouldShowUnitAsMain, timeAgo } from './pricing';
 import { unitKeyOf } from './cart';
 import { resolveGorselUrl } from '../../utils/gorselUrl';
 
@@ -140,7 +140,7 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   // "Adet" birimi çarpanlıysa (6'lı paket gibi) birim adının yanına içindeki adet yazılır
   const mainUnit = packed && unitLow === 'adet' ? `${cp}'li adet` : unitLow;
   const cartUnit = mainUnit;
-  const showUnitAsMain = !multi && packed && gorunum?.fiyat_gosterim !== 'koli';
+  const showUnitAsMain = !multi && packed && shouldShowUnitAsMain(list, pr, gorunum?.fiyat_gosterim);
   const priceMain = showUnitAsMain
     ? { n: pr.finalUnitPrice, crossed: pr.showCrossed ? pr.crossedUnitPrice : null, unit: 'adet', packed: false }
     : { n: pr.finalPrice, crossed: pr.showCrossed ? pr.crossed : null, unit: mainUnit, packed };
@@ -163,20 +163,20 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
 }
 
 /**
- * describeUnits() çıktısından Ayarlar → Fiyat Gösterim Şekli'ne ('birim' | 'koli') göre varsayılan birimi seçer.
- * Koli seçiliyse ama üründe koli/çarpanlı paket yoksa otomatik Adet/birim satırına düşer.
+ * describeUnits() çıktısından Ayarlar → Fiyat Gösterim Şekli'ne göre varsayılan birimi seçer.
+ * Seçilen birim üründe yoksa otomatik Adet/birim satırına düşer.
  */
 export function pickDefaultUnit(ds, mode = 'birim') {
   if (!Array.isArray(ds) || ds.length === 0) return null;
   if (ds.length === 1) return ds[0];
-  if (mode === 'koli') {
-    return ds.find(x => fold(x.unitName).trim() === 'koli' && x.pr.carpan > 1)
-      || ds.find(x => x.pr.carpan > 1)
-      || ds.find(x => x.pr.carpan <= 1 && fold(x.unitName).trim() === 'adet')
-      || ds.find(x => x.pr.carpan <= 1)
-      || ds[0];
+  if (!isBaseUnitMode(mode)) {
+    const target = foldUnitKey(mode);
+    const exactPack = ds.find(x => foldUnitKey(x.unitName) === target && x.pr.carpan > 1);
+    if (exactPack) return exactPack;
+    const exactAny = ds.find(x => foldUnitKey(x.unitName) === target);
+    if (exactAny) return exactAny;
   }
-  return ds.find(x => x.pr.carpan <= 1 && fold(x.unitName).trim() === 'adet')
+  return ds.find(x => x.pr.carpan <= 1 && foldUnitKey(x.unitName) === 'adet')
     || ds.find(x => x.pr.carpan <= 1)
     || ds[0];
 }

@@ -117,3 +117,42 @@ test('pickDefaultUnitRow ve sortPriceTL: Adet/Koli modu ve kolisiz urunde Adet f
   assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'birim' }) - 7.6) < 0.001);
   assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'koli' }) - 152) < 0.001);
 });
+
+test('Dinamik birim secimi: Paket/Poset/Koli/Adet eslesmesi ve eksik birimde Adet fallback', async () => {
+  const { pickDefaultUnitRow, shouldShowUnitAsMain, sortPriceTL } = await loadModules();
+  const { parseMusteriGorunum } = await import(pathToFileURL(path.resolve(__dirname, '../../src/utils/musteriGorunum.js')).href);
+
+  const adet = { id: 70, birim_id: 1, birim_adi: 'Adet', carpan: 1, fiyat: 10, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  const paket = { id: 71, birim_id: 3, birim_adi: 'Paket', carpan: 6, fiyat: 9.5, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  const poset = { id: 72, birim_id: 4, birim_adi: 'Poşet', carpan: 10, fiyat: 9, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  const koli = { id: 73, birim_id: 2, birim_adi: 'Koli', carpan: 20, fiyat: 8.5, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+
+  const all = [adet, paket, poset, koli];
+  assert.equal(pickDefaultUnitRow(all, 'Paket').id, 71);
+  assert.equal(pickDefaultUnitRow(all, 'Poşet').id, 72);
+  assert.equal(pickDefaultUnitRow(all, 'poset').id, 72);
+  assert.equal(pickDefaultUnitRow(all, 'Koli').id, 73);
+  assert.equal(pickDefaultUnitRow(all, 'Adet').id, 70);
+  assert.equal(pickDefaultUnitRow(all, 'birim').id, 70);
+
+  // Eksik birim -> Adet fallback
+  assert.equal(pickDefaultUnitRow([adet, koli], 'Paket').id, 70);
+  assert.equal(pickDefaultUnitRow([koli, adet], 'Poşet').id, 70);
+
+  // Tek satirli Paket (x6, fiyat=10): 'Paket' seciliyse 60 TL, 'Koli' veya 'birim' seciliyse birim fiyat 10 TL
+  const tekPaket = { id: 7, name: 'TEST', price: 10, carpan: 6, unit: 'Paket', fiyatlar: [paket], categoryIds: [], pbSembol: '₺', pbKisaAd: 'TRY', pbKur: 1 };
+  assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'Paket'), false);
+  assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'Koli'), true);
+  assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'birim'), true);
+  assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'Paket' }) - 57) < 0.001);
+  assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'Koli' }) - 9.5) < 0.001);
+  assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'birim' }) - 9.5) < 0.001);
+
+  // parseMusteriGorunum dinamik birim adlarini korur
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: 'Paket' }).fiyat_gosterim, 'Paket');
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: 'Poşet' }).fiyat_gosterim, 'Poşet');
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: 'koli' }).fiyat_gosterim, 'koli');
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: 'birim' }).fiyat_gosterim, 'birim');
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: '' }).fiyat_gosterim, 'birim');
+  assert.equal(parseMusteriGorunum({ fiyat_gosterim: null }).fiyat_gosterim, 'birim');
+});

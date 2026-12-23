@@ -165,27 +165,49 @@ export function computePricing({ p, ozelFiyat, isCustomList = false, defaultList
   };
 }
 
+export const foldUnitKey = (s) =>
+  String(s || '')
+    .trim()
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
+    .replace(/ş/g, 's')
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .replace(/â/g, 'a')
+    .replace(/î/g, 'i')
+    .replace(/û/g, 'u');
+
+export const isBaseUnitMode = (mode) => {
+  const k = foldUnitKey(mode);
+  return !k || k === 'birim' || k === 'adet';
+};
+
+export const shouldShowUnitAsMain = (rows, pr, mode = 'birim') => {
+  const single = !Array.isArray(rows) || rows.length <= 1;
+  if (!single || !(pr?.carpan > 1)) return false;
+  if (isBaseUnitMode(mode)) return true;
+  return foldUnitKey(pr?.unit) !== foldUnitKey(mode);
+};
+
 /**
- * Ayarlar → Fiyat Gösterim Şekli ('birim' | 'koli') göre varsayılan fiyat satırını seçer.
- * Koli seçiliyse ama üründe koli/çarpanlı paket yoksa otomatik Adet/birim satırına düşer.
+ * Ayarlar → Fiyat Gösterim Şekli ('birim' | 'Adet' | 'Koli' | 'Paket' | 'Poşet'...) göre varsayılan fiyat satırını seçer.
+ * Seçilen birim üründe yoksa otomatik Adet/birim satırına (veya en düşük çarpanlı satıra) düşer.
  */
 export function pickDefaultUnitRow(rows, mode = 'birim') {
   if (!Array.isArray(rows) || rows.length === 0) return null;
-  const unitKey = (r) => String(r?.birim_adi || '').trim().toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
   const carpanOf = (r) => (parseFloat(r?.carpan) > 0 ? parseFloat(r.carpan) : 1);
 
-  if (mode === 'koli') {
-    const exactKoli = rows.find((r) => unitKey(r) === 'koli' && carpanOf(r) > 1);
-    if (exactKoli) return exactKoli;
-    const anyPack = rows.find((r) => carpanOf(r) > 1);
-    if (anyPack) return anyPack;
-    const adet = rows.find((r) => carpanOf(r) <= 1 && unitKey(r) === 'adet');
-    if (adet) return adet;
-    const base = rows.find((r) => carpanOf(r) <= 1);
-    return base || rows[0];
+  if (!isBaseUnitMode(mode)) {
+    const target = foldUnitKey(mode);
+    const exactPack = rows.find((r) => foldUnitKey(r?.birim_adi) === target && carpanOf(r) > 1);
+    if (exactPack) return exactPack;
+    const exactAny = rows.find((r) => foldUnitKey(r?.birim_adi) === target);
+    if (exactAny) return exactAny;
   }
 
-  const adet = rows.find((r) => carpanOf(r) <= 1 && unitKey(r) === 'adet');
+  const adet = rows.find((r) => carpanOf(r) <= 1 && foldUnitKey(r?.birim_adi) === 'adet');
   if (adet) return adet;
   const base = rows.find((r) => carpanOf(r) <= 1);
   if (base) return base;
@@ -202,7 +224,7 @@ export function sortPriceTL({ p, ozelList, isCustomList = false, defaultList = n
   const ozelFiyat = activeList ? (fiyatGosterim ? pickDefaultUnitRow(activeList, fiyatGosterim) : activeList[0]) : null;
   const customFlag = isCustomList || (!!hasFiyatTanimi && Array.isArray(ozelList) && ozelList.length > 0 && ozelList !== p?.fiyatlar);
   const pr = computePricing({ p, ozelFiyat, isCustomList: customFlag, defaultList: defaultList || p?.fiyatlar, discount, categories, markalar, order });
-  if (fiyatGosterim === 'birim' && (!activeList || activeList.length <= 1) && pr.carpan > 1) {
+  if (fiyatGosterim && shouldShowUnitAsMain(activeList, pr, fiyatGosterim)) {
     return pr.finalUnitPrice * (pr.kur || 1);
   }
   return pr.finalPrice * (pr.kur || 1);

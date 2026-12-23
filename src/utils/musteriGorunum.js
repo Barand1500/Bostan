@@ -8,7 +8,7 @@ export const DEFAULT_MUSTERI_GORUNUM = {
   stok_miktari: false,
   kdv: true,
   son_guncelleme: true,
-  fiyat_gosterim: 'birim', // 'birim' (adet fiyatı, sepette çarpanlı) | 'koli' (çarpanlı koli fiyatı)
+  fiyat_gosterim: 'birim', // 'birim' (Adet fiyatı, sepette çarpanlı) veya dinamik birim adı ('Koli', 'Paket', 'Poşet'...)
   stoksuz: 'goster',        // 'goster' (soluk, "Stokta Yok" etiketiyle, en sonda) | 'gizle' (hiç görünmez)
 };
 
@@ -31,7 +31,9 @@ export function parseMusteriGorunum(raw) {
       const merged = { ...DEFAULT_MUSTERI_GORUNUM };
       for (const key of Object.keys(DEFAULT_MUSTERI_GORUNUM)) {
         if (key === 'fiyat_gosterim') {
-          if (parsed.fiyat_gosterim === 'koli' || parsed.fiyat_gosterim === 'birim') merged.fiyat_gosterim = parsed.fiyat_gosterim;
+          if (typeof parsed.fiyat_gosterim === 'string' && parsed.fiyat_gosterim.trim()) {
+            merged.fiyat_gosterim = parsed.fiyat_gosterim.trim();
+          }
         } else if (key === 'stoksuz') {
           if (parsed.stoksuz === 'goster' || parsed.stoksuz === 'gizle') merged.stoksuz = parsed.stoksuz;
         } else if (typeof parsed[key] === 'boolean') {
