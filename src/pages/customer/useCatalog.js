@@ -23,7 +23,7 @@ export const descendantsOf = (kids, id) => {
   return out;
 };
 
-export default function useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut = false }) {
+export default function useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut = false, fiyatGosterim = 'birim' }) {
   const hasList = !!fiyatId;
 
   const { kids, catById } = useMemo(() => {
@@ -119,7 +119,7 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
     const arr = sortBy === 'default' ? filtered : [...filtered];
     const tl = (p) => {
       const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, hasList);
-      return sortPriceTL({ p, ozelList: list, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, hasFiyatTanimi: hasList });
+      return sortPriceTL({ p, ozelList: list, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, hasFiyatTanimi: hasList, fiyatGosterim });
     };
     const t = (d) => new Date(d || 0).getTime();
     if (sortBy === 'a-z') arr.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
@@ -131,7 +131,7 @@ export default function useCatalog({ categories, products, markalar, ozelFiyatla
     // Stokta olmayanlar her sıralamada en sona
     const outs = arr.filter(p => p.inStock === false);
     return outs.length ? [...arr.filter(p => p.inStock !== false), ...outs] : arr;
-  }, [filtered, sortBy, ozelFiyatlar, discount, categories, markalar, order, hasList]);
+  }, [filtered, sortBy, ozelFiyatlar, discount, categories, markalar, order, hasList, fiyatGosterim]);
 
   // Bölümler: ana sayfada kök reyonlar; alt reyonlu bir reyon seçiliyken alt reyonlar; arama / süzgeç / sıralamada tek liste
   const plain = !q && brands.length === 0 && sortBy === 'default' && !dealsOn && categories.length > 0;

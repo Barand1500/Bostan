@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
 import { fmtQty } from './cart';
-import { describeUnits, nameText, specRows } from './facts';
+import { describeUnits, nameText, pickDefaultUnit, specRows } from './facts';
 import { Money, Off, OutTag } from './Items';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
@@ -113,21 +113,23 @@ function useReduced() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail = [], onCart, onZoom, inline = false, dir = 0 }) {
+function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, trail = [], onCart, onZoom, inline = false, dir = 0 }) {
   const { discount, categories, markalar, order, gorunum, quietDeal } = ctx;
   const ds = useMemo(
     () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum, quietDeal }),
     [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum, quietDeal],
   );
-  const [sel, setSel] = useState(() => (ds.some(x => x.idx === unitIdx) ? unitIdx : ds[0].idx));
-  const d = ds.find(x => x.idx === sel) || ds[0];
+  const [userSel, setUserSel] = useState(null);
+  const initial = unitIdx != null ? ds.find(x => x.idx === unitIdx) : null;
+  const auto = initial || ds.find(x => cartQ?.[x.unitKey] > 0) || pickDefaultUnit(ds, gorunum?.fiyat_gosterim) || ds[0];
+  const d = (userSel != null ? ds.find(x => x.idx === userSel) : null) || auto;
   const inCart = cartQ?.[d.unitKey] || 0;
   const [draft, setDraft] = useState(1);
   const [added, setAdded] = useState(0);
   const reduced = useReduced();
   const { ref: turnRef, handlers } = useTurn(!inline && !reduced);
   const packed = d.pr.carpan > 1;
-  const unit = d.priceMain.unit;
+  const unit = d.cartUnit;
   const out = p.inStock === false;
 
   useEffect(() => {
@@ -155,7 +157,7 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
           </div>
           <div className="cp-plinth" aria-hidden="true" />
           {out ? <OutTag className="is-big" /> : d.dealLabel && <span className="cp-deal is-big">{d.dealLabel}</span>}
-          {packed && <PackBadge key={d.idx} n={d.pr.carpan} unit={d.priceMain.unit} />}
+          {packed && <PackBadge key={d.idx} n={d.pr.carpan} unit={unit} />}
         </section>
       </div>
 
@@ -166,7 +168,7 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
         {ds.length > 1 && (
           <div className="cp-units" role="radiogroup" aria-label="Birim">
             {ds.map(x => (
-              <button key={x.idx} type="button" role="radio" aria-checked={x.idx === d.idx} className={`cp-unit${x.idx === d.idx ? ' is-on' : ''}`} onClick={() => setSel(x.idx)}>
+              <button key={x.idx} type="button" role="radio" aria-checked={x.idx === d.idx} className={`cp-unit${x.idx === d.idx ? ' is-on' : ''}`} onClick={() => setUserSel(x.idx)}>
                 <b>{x.unitName}{x.pr.carpan > 1 && <small> ×{fmtQty(x.pr.carpan)}</small>}</b>
                 <Money n={x.priceMain.n} sym={x.pr.sembol} />
               </button>
@@ -178,11 +180,11 @@ function ProductBody({ p, unitIdx = 0, ozelList, isCustomList, cartQ, ctx, trail
           {d.priceMain.crossed != null && (
             <p className="cp-pdp-old"><Off label={d.dealLabel} /><s><Money n={d.priceMain.crossed} sym={d.pr.sembol} /></s></p>
           )}
-          <p className="cp-pdp-now"><Money n={d.priceMain.n} sym={d.pr.sembol} /><span>/ {unit}</span></p>
-          {(d.packInfo || d.priceAdet) && (
+          <p className="cp-pdp-now"><Money n={d.priceMain.n} sym={d.pr.sembol} /><span>/ {d.priceMain.unit}</span></p>
+          {(d.packInfo || d.priceSub) && (
             <p className="cp-pdp-sub">
               {d.packInfo}
-              {d.priceAdet && <> · adet <Money n={d.priceAdet.n} sym={d.pr.sembol} /></>}
+              {d.priceSub && <> · {d.priceSub.unit} <Money n={d.priceSub.n} sym={d.pr.sembol} /></>}
             </p>
           )}
           {(d.kdv || d.tl) && <p className="cp-pdp-kdv">{d.kdv?.short}{d.tl ? <span>≈ {fmtNum(d.tl)} ₺</span> : null}</p>}

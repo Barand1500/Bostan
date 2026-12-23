@@ -113,7 +113,7 @@ export default function MusteriSection() {
                 <span className="st-opt-ico"><I.tag size={22} /></span>
                 <span className="st-opt-txt">
                   <b>Adet (Birim) Fiyatı</b>
-                  <small>Kartta tekli fiyat (ör. 7,60 ₺ / adet) görünür; sepette koli tutarı hesaplanır.</small>
+                  <small>Kartta tekli fiyat (ör. 7,60 ₺ / adet) büyük görünür; çok birimli ürünlerde Adet seçili açılır, sepette koli tutarı hesaplanır.</small>
                 </span>
                 {priceMode === 'birim' && <i className="st-opt-check"><I.check size={14} /></i>}
               </button>
@@ -127,7 +127,7 @@ export default function MusteriSection() {
                 <span className="st-opt-ico"><I.package size={22} /></span>
                 <span className="st-opt-txt">
                   <b>Koli (Çarpanlı) Fiyatı</b>
-                  <small>Kartta doğrudan çarpılmış koli fiyatı (ör. 152,00 ₺ / koli) görünür.</small>
+                  <small>Kartta koli/çarpanlı fiyat (ör. 152,00 ₺ / koli) büyük görünür; kolisi olmayan ürünlerde otomatik Adet gösterilir.</small>
                 </span>
                 {priceMode === 'koli' && <i className="st-opt-check"><I.check size={14} /></i>}
               </button>

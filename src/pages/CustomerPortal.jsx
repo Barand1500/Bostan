@@ -228,7 +228,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, [refetchProducts]);
 
   /* ---------- Katalog ---------- */
-  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut: gorunum.stoksuz !== 'gizle' });
+  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut: gorunum.stoksuz !== 'gizle', fiyatGosterim: gorunum.fiyat_gosterim });
   const { kids, catById, base, productById, catCount, catPhotos, activeCat, activeCatId, dealIds, dealsEverywhere, dealsOn, q, filtered, grouped, sections, brandList } = cat;
 
   const cartLines = useMemo(
@@ -314,7 +314,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     t.finished.then(clean, clean);
   }, [reduced]);
 
-  const openProduct = useCallback((id, unitIdx = 0, el) => {
+  const openProduct = useCallback((id, unitIdx = null, el) => {
     const shot = el?.closest('[data-pid]')?.querySelector('.cp-shot');
     if (!window.history.state?.cpPdp) window.history.pushState({ ...(window.history.state || {}), cpPdp: true }, '');
     transition(
@@ -361,7 +361,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const navProduct = useCallback((dir) => {
     const next = flatIds[detailPos + dir];
     if (next == null) return;
-    setDetail({ id: next, unitIdx: 0, dir });
+    setDetail({ id: next, unitIdx: null, dir });
   }, [flatIds, detailPos]);
 
   const onZoom = useCallback((code, name) => setZoom({ code, name }), []);

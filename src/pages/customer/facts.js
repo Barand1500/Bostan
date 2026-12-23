@@ -119,9 +119,14 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const cp = trimNum(pr.carpan);
   // "Adet" birimi çarpanlıysa (6'lı paket gibi) birim adının yanına içindeki adet yazılır
   const mainUnit = packed && unitLow === 'adet' ? `${cp}'li adet` : unitLow;
-  const priceMain = { n: pr.finalPrice, crossed: pr.showCrossed ? pr.crossed : null, unit: mainUnit };
-  const priceAdet = packed && gorunum?.fiyat_gosterim !== 'koli' ? { n: pr.finalUnitPrice, unit: 'adet' } : null;
-  const tl = pr.isTRY ? null : Math.round(pr.finalPrice * pr.kur * 100) / 100;
+  const cartUnit = mainUnit;
+  const showUnitAsMain = !multi && packed && gorunum?.fiyat_gosterim !== 'koli';
+  const priceMain = showUnitAsMain
+    ? { n: pr.finalUnitPrice, crossed: pr.showCrossed ? pr.crossedUnitPrice : null, unit: 'adet', packed: false }
+    : { n: pr.finalPrice, crossed: pr.showCrossed ? pr.crossed : null, unit: mainUnit, packed };
+  const priceSub = showUnitAsMain ? { n: pr.finalPrice, unit: mainUnit } : null;
+  const displayAmt = showUnitAsMain ? pr.finalUnitPrice : pr.finalPrice;
+  const tl = pr.isTRY ? null : Math.round(displayAmt * pr.kur * 100) / 100;
   // Sepette ve künyede: "1 koli = 20 adet"
   const packInfo = packed ? `1 ${mainUnit} = ${cp} adet` : '';
   // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
@@ -133,11 +138,30 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? pr.badgeLabel : '';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, loud, dealLabel, unitName,
-    priceMain, priceAdet, packInfo,
+    cartUnit, priceMain, priceSub, packInfo,
     unitKey: unitKeyOf(ozelFiyat),
     facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
-    kdv: kdvInfo(pr, gorunum.kdv, pr.finalPrice),
+    kdv: kdvInfo(pr, gorunum.kdv, displayAmt),
   };
+}
+
+/**
+ * describeUnits() çıktısından Ayarlar → Fiyat Gösterim Şekli'ne ('birim' | 'koli') göre varsayılan birimi seçer.
+ * Koli seçiliyse ama üründe koli/çarpanlı paket yoksa otomatik Adet/birim satırına düşer.
+ */
+export function pickDefaultUnit(ds, mode = 'birim') {
+  if (!Array.isArray(ds) || ds.length === 0) return null;
+  if (ds.length === 1) return ds[0];
+  if (mode === 'koli') {
+    return ds.find(x => fold(x.unitName).trim() === 'koli' && x.pr.carpan > 1)
+      || ds.find(x => x.pr.carpan > 1)
+      || ds.find(x => x.pr.carpan <= 1 && fold(x.unitName).trim() === 'adet')
+      || ds.find(x => x.pr.carpan <= 1)
+      || ds[0];
+  }
+  return ds.find(x => x.pr.carpan <= 1 && fold(x.unitName).trim() === 'adet')
+    || ds.find(x => x.pr.carpan <= 1)
+    || ds[0];
 }
 
 /**

@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
-import { describeUnits, nameText, specRows } from './facts';
+import { describeUnits, nameText, pickDefaultUnit, specRows } from './facts';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
 import Barcode from './Barcode';
@@ -41,8 +41,8 @@ export function PriceStack({ ds, d, onSel, kdv = true }) {
   const lines = multi
     ? ds.map(x => ({ key: x.idx, idx: x.idx, unit: unitLabel(x), mark: packMark(x), n: x.priceMain.n, sym: x.pr.sembol, crossed: x.idx === d.idx ? x.priceMain.crossed : null, strong: x.idx === d.idx }))
     : [
-      d.priceAdet && { key: 'adet', unit: 'Adet', mark: '', n: d.priceAdet.n, sym: d.pr.sembol, crossed: null, strong: false },
-      { key: 'main', unit: unitLabel(d), mark: packMark(d), n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true },
+      { key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true },
+      d.priceSub && { key: 'sub', unit: cap(d.priceSub.unit), mark: packMark(d), n: d.priceSub.n, sym: d.pr.sembol, crossed: null, strong: false },
     ].filter(Boolean);
   return (
     <div className={`cp-prices${multi ? ' is-multi' : ''}`} role={multi ? 'radiogroup' : undefined} aria-label={multi ? 'Birim seçin' : undefined}>
@@ -126,12 +126,13 @@ function useUnits({ p, ozelList, isCustomList, cartQ, ctx }) {
     () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum, quietDeal }),
     [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum, quietDeal],
   );
-  // Sepette olan birim seçili başlar; yoksa yöneticinin ilk satırı
-  const [sel, setSel] = useState(() => (ds.find(x => cartQ?.[x.unitKey] > 0) || ds.find(x => x.idx === 0) || ds[0]).idx);
-  const d = ds.find(x => x.idx === sel) || ds[0];
+  // Sepette olan birim seçili başlar; yoksa panel ayarındaki (Adet / Koli) varsayılan birim
+  const [userSel, setUserSel] = useState(null);
+  const auto = ds.find(x => cartQ?.[x.unitKey] > 0) || pickDefaultUnit(ds, gorunum?.fiyat_gosterim) || ds[0];
+  const d = (userSel != null ? ds.find(x => x.idx === userSel) : null) || auto;
   const qty = cartQ?.[d.unitKey] || 0;
   const inCart = !!cartQ && Object.values(cartQ).some(v => v > 0);
-  return { ds, d, setSel, qty, inCart };
+  return { ds, d, setSel: setUserSel, qty, inCart };
 }
 
 /*
@@ -226,7 +227,7 @@ function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
       <footer className="cp-rear-foot">
         {out
           ? <OutTag />
-          : <QtyControl qty={qty} unit={d.priceMain.unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+          : <QtyControl qty={qty} unit={d.cartUnit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         <button type="button" className="cp-rear-open" onClick={openPage} aria-label="Ürün sayfası" title="Ürün sayfası"><Ico.open size={17} /></button>
       </footer>
     </div>
@@ -253,7 +254,7 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
         <div className="cp-clip">
           {out
             ? <OutTag />
-            : <QtyControl qty={qty} unit={d.priceMain.unit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+            : <QtyControl qty={qty} unit={d.cartUnit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         </div>
         <Tag p={p} d={d} ds={ds} ctx={ctx} onSel={setSel} onOpen={open} />
       </div>
@@ -319,7 +320,7 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
       <div className="cp-row-buy">
         {out
           ? <OutTag />
-          : <QtyControl qty={qty} unit={d.priceMain.unit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+          : <QtyControl qty={qty} unit={d.cartUnit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
       </div>
     </article>
   );

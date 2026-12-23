@@ -97,3 +97,23 @@ test('Ozel liste (BAYI) ayni birim+carpandaki Varsayilan fiyatla karsilastirilir
   assert.equal(pr.badge, 25);
   assert.equal(sortPriceTL({ p, ozelList: [bayiKoli], isCustomList: true, defaultList: [defKoli] }), 120);
 });
+
+test('pickDefaultUnitRow ve sortPriceTL: Adet/Koli modu ve kolisiz urunde Adet fallback', async () => {
+  const { pickDefaultUnitRow, sortPriceTL } = await loadModules();
+  const adetRow = { id: 60, birim_id: 1, birim_adi: 'Adet', carpan: 1, fiyat: 8, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  const koliRow = { id: 61, birim_id: 2, birim_adi: 'Koli', carpan: 20, fiyat: 8, iskonto_tipi: 'oran', iskonto_orani: '5', para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+
+  // Iki satirli urun: birim -> Adet, koli -> Koli
+  assert.equal(pickDefaultUnitRow([koliRow, adetRow], 'birim').id, 60);
+  assert.equal(pickDefaultUnitRow([adetRow, koliRow], 'koli').id, 61);
+
+  // Kolisi olmayan urun (sadece Adet veya Kg): koli modunda bile mevcut birime duser
+  const kgRow = { id: 62, birim_id: 3, birim_adi: 'Kg', carpan: 1, fiyat: 63, para_birimi_id: 1, sembol: '₺', kisa_ad: 'TRY', kur: 1 };
+  assert.equal(pickDefaultUnitRow([adetRow], 'koli').id, 60);
+  assert.equal(pickDefaultUnitRow([kgRow], 'koli').id, 62);
+
+  // Tek satir Koli (x20, 8 TL, %5 iskonto): birim modunda 7.60, koli modunda 152.00 ile siralanir
+  const ayran = { id: 6, name: 'Y.O AYRAN', price: 8, carpan: 20, unit: 'Koli', fiyatlar: [koliRow], categoryIds: [], pbSembol: '₺', pbKisaAd: 'TRY', pbKur: 1 };
+  assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'birim' }) - 7.6) < 0.001);
+  assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'koli' }) - 152) < 0.001);
+});
