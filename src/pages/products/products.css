@@ -286,7 +286,7 @@
 .pr-in.is-tiny { width: 54px; flex: none; padding-left: 8px; height: 32px; border-radius: 9px; font-size: 12.5px; }
 .pr-in[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .pr-in[type=number]::-webkit-inner-spin-button, .pr-in[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.pr-add-sub { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 6px; margin-top: 6px; }
+.pr-add-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .pr-add-price { display: flex; flex-direction: column; gap: 4px; }
 .pr-add-price .pr-in, .pr-add-price .pr-igroup > input { text-align: right; font-weight: 700; font-size: 14.5px; }
 .pr-add-price .pr-price-sub { padding: 0 4px 0 0; margin-top: 2px; }
@@ -328,14 +328,35 @@
 .pr-addbtn:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); box-shadow: 0 16px 26px -10px var(--bx-accent-glow); }
 .pr-addbtn:active:not(:disabled) { transform: scale(.94); }
 .pr-addbtn:disabled { opacity: .7; }
-.pr-edit-acts { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 7px; }
-.pr-editbtn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; transition: transform .3s var(--bx-spring), background .2s, box-shadow .2s, color .2s; }
+.pr-edit-acts { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; }
+.pr-editbtn { width: 38px; height: 40px; display: grid; place-items: center; border-radius: 11px; transition: transform .3s var(--bx-spring), background .2s, box-shadow .2s, color .2s; }
 .pr-editbtn.is-save { background: var(--bx-accent); color: var(--bx-on-accent); box-shadow: 0 8px 18px -8px var(--bx-accent-glow); }
 .pr-editbtn.is-save:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px) scale(1.05); }
 .pr-editbtn.is-cancel { background: #fff; color: var(--bx-mute); border: 1px solid var(--bx-line-2); }
 .pr-editbtn.is-cancel:hover:not(:disabled) { background: var(--bx-bad-soft); color: var(--bx-bad); border-color: rgb(217 45 32 / .28); transform: scale(1.05); }
 .pr-editbtn:disabled { opacity: .65; cursor: default; }
 .pr-enterhint { display: block; margin-top: 8px; font: 600 11px var(--bx-display); color: var(--bx-accent-deep); opacity: .8; white-space: nowrap; }
+.pr-act-desc { position: relative; display: flex; align-items: flex-end; justify-content: center; margin-top: 6px; height: 40px; }
+.pr-descbtn {
+  position: relative; width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 9px; background: #fff; border: 1px solid var(--bx-line-2); color: var(--bx-mute);
+  transition: border-color .2s, background .2s, color .2s, box-shadow .2s, transform .25s var(--bx-spring);
+}
+.pr-descbtn:hover { border-color: var(--bx-accent); color: var(--bx-accent-deep); background: var(--bx-accent-tint); }
+.pr-descbtn.is-open { border-color: var(--bx-accent); background: var(--bx-accent); color: #fff; box-shadow: 0 0 0 3px var(--bx-accent-soft); }
+.pr-descbtn.has-val:not(.is-open) { border-color: var(--bx-accent); background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
+.pr-descbtn.has-val:not(.is-open)::after {
+  content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--bx-accent); box-shadow: 0 0 0 2px var(--bx-notch-out, #fff);
+}
+.pr-desc-fly {
+  position: absolute; right: calc(50% + 23px); bottom: 0; width: 260px; z-index: 8;
+  padding: 0; border-radius: 10px; background: var(--bx-notch-out, var(--bx-accent-tint));
+  box-shadow: 0 8px 24px -8px rgb(20 22 26 / .24);
+  transform-origin: right center; animation: pr-desc-in .2s var(--bx-ease) both;
+}
+.pr-desc-fly .pr-in { border-color: var(--bx-accent); }
+@keyframes pr-desc-in { from { opacity: 0; transform: translateX(12px) scaleX(.92); } to { opacity: 1; transform: none; } }
 .pr-spin { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid rgb(255 255 255 / .4); border-top-color: #fff; animation: pr-spin .7s linear infinite; }
 
 /* Açılır paneller (gövdeye taşınır) */

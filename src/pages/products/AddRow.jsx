@@ -21,7 +21,9 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
   const [d, setD] = useState(() => blank(units));
   const [bad, setBad] = useState({});
   const [saving, setSaving] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
   const nameRef = useRef(null);
+  const descRef = useRef(null);
   const fileRef = useRef(null);
   const blobRef = useRef(null);
 
@@ -33,6 +35,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
   };
 
   useEffect(() => () => revokeBlob(), []);
+  useEffect(() => { if (descOpen) descRef.current?.focus(); }, [descOpen]);
 
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setBad((b) => (b[k] ? { ...b, [k]: false } : b)); };
   const birimId = d.birim_id ?? units[0]?.id ?? '';
@@ -54,7 +57,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
     setD((prev) => ({ ...prev, stok_modu: next, stok_miktari: nextVal }));
   };
 
-  const reset = () => { revokeBlob(); setD(blank(units)); setBad({}); requestAnimationFrame(() => nameRef.current?.focus()); };
+  const reset = () => { revokeBlob(); setD(blank(units)); setBad({}); setDescOpen(false); requestAnimationFrame(() => nameRef.current?.focus()); };
 
   const add = async () => {
     if (saving) return;
@@ -175,7 +178,6 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         <div className="pr-add-sub">
           <div className="pr-fl"><span className="pr-fl-lbl">Stok Kodu</span><input data-t="kod" className="pr-in is-mini" value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok Kodu" aria-label="Stok Kodu" /></div>
           <div className="pr-fl"><span className="pr-fl-lbl">Barkod</span><input data-t="barkod" className="pr-in is-mini" value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="Barkod" aria-label="Barkod" /></div>
-          <div className="pr-fl"><span className="pr-fl-lbl">Açıklama</span><input data-t="acik" className="pr-in is-mini" value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Açıklama" aria-label="Açıklama" /></div>
         </div>
       </td>
 
@@ -323,7 +325,35 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         <button type="button" data-t="addbtn" className="pr-addbtn" onClick={add} disabled={saving} title="Ürünü ekle (Enter)" aria-label="Ürünü ekle">
           {saving ? <i className="pr-spin" /> : <I.plus size={22} stroke={2.4} />}
         </button>
-        <kbd className="pr-enterhint" aria-hidden="true">Enter ↵</kbd>
+        <div className="pr-act-desc">
+          {descOpen && (
+            <div className="pr-desc-fly">
+              <div className="pr-fl">
+                <span className="pr-fl-lbl">Açıklama</span>
+                <input
+                  ref={descRef}
+                  data-t="acik"
+                  className="pr-in is-mini"
+                  value={d.aciklama}
+                  onChange={(e) => set('aciklama', e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDescOpen(false); } }}
+                  placeholder="Kısa ürün açıklaması…"
+                  aria-label="Açıklama"
+                />
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className={`pr-descbtn${descOpen ? ' is-open' : ''}${d.aciklama.trim() ? ' has-val' : ''}`}
+            onClick={() => setDescOpen((o) => !o)}
+            aria-expanded={descOpen}
+            title={descOpen ? 'Açıklamayı Kapat' : (d.aciklama.trim() ? `Açıklama: ${d.aciklama}` : 'Açıklama Ekle')}
+            aria-label="Açıklama"
+          >
+            <I.alert size={16} />
+          </button>
+        </div>
       </td>
     </tr>
   );

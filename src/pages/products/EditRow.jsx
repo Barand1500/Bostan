@@ -47,7 +47,9 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
   const [imgChanged, setImgChanged] = useState(false);
   const [bad, setBad] = useState({});
   const [saving, setSaving] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
   const nameRef = useRef(null);
+  const descRef = useRef(null);
   const fileRef = useRef(null);
   const blobRef = useRef(null);
 
@@ -63,6 +65,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
     nameRef.current?.select();
     return () => revokeBlob();
   }, []);
+  useEffect(() => { if (descOpen) descRef.current?.focus(); }, [descOpen]);
 
   const set = (k, v) => {
     setD((prev) => ({ ...prev, [k]: v }));
@@ -224,7 +227,6 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
         <div className="pr-add-sub">
           <div className="pr-fl"><span className="pr-fl-lbl">Stok Kodu</span><input data-t="kod" className="pr-in is-mini" value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok Kodu" aria-label="Stok Kodu" /></div>
           <div className="pr-fl"><span className="pr-fl-lbl">Barkod</span><input data-t="barkod" className="pr-in is-mini" value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="Barkod" aria-label="Barkod" /></div>
-          <div className="pr-fl"><span className="pr-fl-lbl">Açıklama</span><input data-t="acik" className="pr-in is-mini" value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Açıklama" aria-label="Açıklama" /></div>
         </div>
       </td>
 
@@ -368,7 +370,35 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
             <I.x size={17} stroke={2.4} />
           </button>
         </div>
-        <kbd className="pr-enterhint" aria-hidden="true">Enter ↵ · Esc</kbd>
+        <div className="pr-act-desc">
+          {descOpen && (
+            <div className="pr-desc-fly">
+              <div className="pr-fl">
+                <span className="pr-fl-lbl">Açıklama</span>
+                <input
+                  ref={descRef}
+                  data-t="acik"
+                  className="pr-in is-mini"
+                  value={d.aciklama}
+                  onChange={(e) => set('aciklama', e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDescOpen(false); } }}
+                  placeholder="Kısa ürün açıklaması…"
+                  aria-label="Açıklama"
+                />
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className={`pr-descbtn${descOpen ? ' is-open' : ''}${d.aciklama.trim() ? ' has-val' : ''}`}
+            onClick={() => setDescOpen((o) => !o)}
+            aria-expanded={descOpen}
+            title={descOpen ? 'Açıklamayı Kapat' : (d.aciklama.trim() ? `Açıklama: ${d.aciklama}` : 'Açıklama Ekle')}
+            aria-label="Açıklama"
+          >
+            <I.alert size={16} />
+          </button>
+        </div>
       </td>
     </tr>
   );
