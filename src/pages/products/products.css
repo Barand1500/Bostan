@@ -496,7 +496,6 @@
   font-size: 13px; font-weight: 600; gap: 4px;
 }
 .pr-igroup > .pr-selbtn.is-grp.is-grow { flex: 1 1 0; min-width: 66px; }
-.pr-igroup > .pr-selbtn.is-grp:hover { background: var(--bx-paper); }
 .pr-igrp-seg { display: inline-flex; flex: none; align-items: stretch; height: 100%; }
 .pr-igrp-seg button {
   padding: 2px 9px 0; font-size: 12px; font-weight: 650;
