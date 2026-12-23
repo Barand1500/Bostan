@@ -150,6 +150,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
             listId={defaultListId}
             rowIndex={r}
             rows={p.fiyatlar || []}
+            product={p}
             paraBirimleri={paraBirimleri}
             onChanged={onPriceRowsChanged}
             onAskDelete={onAskDelete}
@@ -339,6 +340,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         listId={defaultListId}
         rowIndex={r}
         rows={p.fiyatlar || []}
+        product={p}
         paraBirimleri={paraBirimleri}
         onChanged={onPriceRowsChanged}
         onAskDelete={onAskDelete}

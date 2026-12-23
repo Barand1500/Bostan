@@ -340,6 +340,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               urunId={product.id}
               listId={defaultListId || 'varsayilan'}
               rows={product.fiyatlar || []}
+              product={product}
               paraBirimleri={paraBirimleri}
               onChanged={onPriceRowsChanged || refetchProducts}
               onAskDelete={onAskDelete}

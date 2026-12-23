@@ -4,7 +4,7 @@ import Thumb from './Thumb';
 import { Skeleton } from './ListStates';
 import { PriceRowForm, PriceRowDisplay } from './PriceRowEditor';
 import { I } from './icons';
-import { blankPriceForm, fmtMoney, formFromPriceRow } from './helpers';
+import { blankPriceForm, fmtMoney, formFromPriceRow, getBaseUnitDefaults, priceFormToUnitPayload } from './helpers';
 
 // Varsayılan dışındaki fiyat listeleri: ürün başına birim/çarpan/fiyat satırları
 export default function PriceListView({ products, listId, listName, state, paraBirimleri, settings, onAskDelete, notify, onZoom }) {
@@ -15,15 +15,22 @@ export default function PriceListView({ products, listId, listName, state, paraB
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  const openNew = (urunId) => { setEdit({ urunId, fiyatId: null }); setForm(blankPriceForm(units)); };
-  const openEdit = (f) => { setEdit({ urunId: f.urun_id, fiyatId: f.id }); setForm(formFromPriceRow(f)); };
+  const openNew = (p) => {
+    const base = getBaseUnitDefaults(map[p.id] || [], p);
+    setEdit({ urunId: p.id, fiyatId: null });
+    setForm(blankPriceForm(units, base));
+  };
+  const openEdit = (f, p) => {
+    const base = getBaseUnitDefaults(map[p.id] || [], p);
+    setEdit({ urunId: f.urun_id, fiyatId: f.id });
+    setForm(formFromPriceRow(f, base));
+  };
   const cancel = () => { setEdit(null); setForm({}); };
 
   const save = async () => {
     if (!edit) return;
-    const fiyat = parseFloat(String(form.fiyat).replace(',', '.'));
-    if (isNaN(fiyat) || fiyat < 0) { notify('Lütfen geçerli bir birim fiyatı girin (0 veya daha büyük).', 'err'); return; }
-    const carpan = parseFloat(String(form.carpan).replace(',', '.'));
+    const { carpan, totalFiyat, unitFiyat, unitGr } = priceFormToUnitPayload(form);
+    if (isNaN(totalFiyat) || totalFiyat < 0) { notify('Lütfen geçerli bir fiyat girin (0 veya daha büyük).', 'err'); return; }
     if (isNaN(carpan) || carpan <= 0) { notify('Çarpan 0\'dan büyük olmalıdır.', 'err'); return; }
     const birimId = parseInt(form.birim_id, 10) || units[0]?.id || 1;
     const existing = map[edit.urunId] || [];
@@ -37,14 +44,14 @@ export default function PriceListView({ products, listId, listName, state, paraB
       urun_id: edit.urunId,
       birim_id: birimId,
       carpan,
-      fiyat,
+      fiyat: unitFiyat,
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
       iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
       iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
-      adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
+      adet_gr: unitGr,
     };
     setSaving(true);
     try {
@@ -76,7 +83,7 @@ export default function PriceListView({ products, listId, listName, state, paraB
 
   return (
     <div className="pr-pl">
-      <div className="pr-pl-note"><I.layers size={17} /> <span><b>{listName}</b> fiyat listesini düzenliyorsunuz. Birim fiyatını girin; çarpan girildiğinde müşteri çarpanlı tutarı görür.</span></div>
+      <div className="pr-pl-note"><I.layers size={17} /> <span><b>{listName}</b> fiyat listesini düzenliyorsunuz. Çarpan girildiğinde fiyat ve gramaj otomatik çarpılır; her satıra bağımsız özel fiyat girebilirsiniz.</span></div>
       {products.map((p, idx) => {
         const rows = map[p.id] || [];
         const addingNew = edit?.urunId === p.id && edit.fiyatId == null;
@@ -91,7 +98,7 @@ export default function PriceListView({ products, listId, listName, state, paraB
                 <span>{[p.stokKodu, p.markaAd, defLabel].filter(Boolean).join(' · ') || 'Fiyat listesi satırları'}</span>
               </div>
               {!addingNew && (
-                <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={() => openNew(p.id)}><I.plus size={16} stroke={2.2} /> Fiyat Ekle</button>
+                <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={() => openNew(p)}><I.plus size={16} stroke={2.2} /> Fiyat Ekle</button>
               )}
             </header>
 
@@ -100,7 +107,7 @@ export default function PriceListView({ products, listId, listName, state, paraB
             {rows.map((f) => (
               edit?.fiyatId === f.id
                 ? <PriceRowForm key={f.id} {...formProps} />
-                : <PriceRowDisplay key={f.id} f={f} onEdit={openEdit} onRemove={remove} />
+                : <PriceRowDisplay key={f.id} f={f} onEdit={(row) => openEdit(row, p)} onRemove={remove} />
             ))}
 
             {addingNew && <PriceRowForm {...formProps} />}

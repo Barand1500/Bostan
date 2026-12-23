@@ -12,8 +12,17 @@ export const fmtMoney = (n, sembol) =>
 export const fmtWeight = (gr) => {
   const n = Number(gr);
   if (!Number.isFinite(n) || n <= 0) return '';
-  if (n >= 1000) return `${(n / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg`;
-  return `${n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr`;
+  const rounded = Math.round(n * 100) / 100;
+  if (rounded >= 1000) return `${(rounded / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} kg`;
+  return `${rounded.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr`;
+};
+
+export const fmtInputNum = (n, maxDecimals = 2) => {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return '';
+  const factor = 10 ** maxDecimals;
+  const rounded = Math.round(num * factor) / factor;
+  return String(rounded);
 };
 
 // kdv_dahil alanı sunucudan 1/0, yerelde true/false gelebilir
@@ -229,28 +238,98 @@ export function resolveStockQty(rawVal, mode, packCarpan) {
   return n;
 }
 
-export const blankPriceForm = (units) => ({
+export function getBaseUnitDefaults(rows = [], product = null) {
+  const list = Array.isArray(rows) ? rows : [];
+  const refRow = list.find((r) => Math.abs((parseFloat(r?.carpan) || 1) - 1) < 0.0001) || list[0] || null;
+  const refPrice = refRow != null ? parseFloat(refRow.fiyat) : NaN;
+  const prodPrice = product != null ? parseFloat(product.price) : NaN;
+  const unitPrice = Number.isFinite(refPrice) && refPrice >= 0
+    ? refPrice
+    : (Number.isFinite(prodPrice) && prodPrice >= 0 ? prodPrice : null);
+
+  const refGr = refRow != null ? parseFloat(refRow.adet_gr) : NaN;
+  const prodGr = product != null ? parseFloat(product.adetGr) : NaN;
+  const unitGr = Number.isFinite(refGr) && refGr > 0
+    ? refGr
+    : (Number.isFinite(prodGr) && prodGr > 0 ? prodGr : null);
+
+  const kdvOranId = refRow?.kdv_oran_id || product?.kdvOranId || '';
+  const kdvDahil = refRow?.kdv_oran_id
+    ? (refRow.kdv_dahil != null ? Number(refRow.kdv_dahil) : 1)
+    : (product?.kdvOranId ? (isDahil(product.kdvDahil) ? 1 : 0) : null);
+
+  return {
+    unitPrice,
+    unitGr,
+    para_birimi_id: refRow?.para_birimi_id || product?.paraBirimiId || 1,
+    kdv_oran_id: kdvOranId,
+    kdv_dahil: kdvDahil,
+  };
+}
+
+export const blankPriceForm = (units, base = null) => ({
   birim_id: units[0]?.id || 1,
   carpan: '1',
-  fiyat: '',
-  para_birimi_id: 1,
-  kdv_oran_id: '',
-  kdv_dahil: null,
+  fiyat: base?.unitPrice != null ? fmtInputNum(base.unitPrice, 2) : '',
+  para_birimi_id: base?.para_birimi_id || 1,
+  kdv_oran_id: base?.kdv_oran_id || '',
+  kdv_dahil: base?.kdv_dahil ?? null,
   iskonto_tipi: 'oran',
   iskonto_orani: '',
   barkod: '',
-  adet_gr: '',
+  adet_gr: base?.unitGr != null && base.unitGr > 0 ? fmtInputNum(base.unitGr, 2) : '',
+  _refUnitPrice: base?.unitPrice != null ? base.unitPrice : null,
+  _refUnitGr: base?.unitGr != null && base.unitGr > 0 ? base.unitGr : null,
+  _priceManual: false,
+  _grManual: false,
 });
 
-export const formFromPriceRow = (f) => ({
-  birim_id: f.birim_id,
-  carpan: String(parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1),
-  fiyat: String(f.fiyat ?? ''),
-  para_birimi_id: f.para_birimi_id || 1,
-  kdv_oran_id: f.kdv_oran_id || '',
-  kdv_dahil: f.kdv_dahil != null ? Number(f.kdv_dahil) : (f.kdv_oran_id ? 1 : null),
-  iskonto_tipi: f.iskonto_tipi || 'oran',
-  iskonto_orani: f.iskonto_orani != null ? String(f.iskonto_orani) : '',
-  barkod: f.barkod || '',
-  adet_gr: f.adet_gr != null ? String(parseFloat(f.adet_gr)) : '',
-});
+export const formFromPriceRow = (f, base = null) => {
+  const carpan = parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1;
+  const rowUnitPrice = parseFloat(f.fiyat);
+  const rowUnitGr = parseFloat(f.adet_gr);
+  return {
+    birim_id: f.birim_id,
+    carpan: String(carpan),
+    fiyat: Number.isFinite(rowUnitPrice) ? fmtInputNum(rowUnitPrice * carpan, 2) : '',
+    para_birimi_id: f.para_birimi_id || 1,
+    kdv_oran_id: f.kdv_oran_id || '',
+    kdv_dahil: f.kdv_dahil != null ? Number(f.kdv_dahil) : (f.kdv_oran_id ? 1 : null),
+    iskonto_tipi: f.iskonto_tipi || 'oran',
+    iskonto_orani: f.iskonto_orani != null ? String(f.iskonto_orani) : '',
+    barkod: f.barkod || '',
+    adet_gr: Number.isFinite(rowUnitGr) && rowUnitGr > 0 ? fmtInputNum(rowUnitGr * carpan, 2) : '',
+    _refUnitPrice: Number.isFinite(rowUnitPrice) && rowUnitPrice > 0 ? rowUnitPrice : (base?.unitPrice ?? null),
+    _refUnitGr: Number.isFinite(rowUnitGr) && rowUnitGr > 0 ? rowUnitGr : (base?.unitGr ?? null),
+    _priceManual: false,
+    _grManual: false,
+  };
+};
+
+export const applyCarpanToPriceForm = (prevForm, rawCarpan) => {
+  const next = { ...prevForm, carpan: rawCarpan };
+  const nextCarpan = parseFloat(String(rawCarpan).replace(',', '.'));
+  if (!Number.isFinite(nextCarpan) || nextCarpan <= 0) return next;
+  if (!prevForm._priceManual && prevForm._refUnitPrice != null) {
+    next.fiyat = fmtInputNum(prevForm._refUnitPrice * nextCarpan, 2);
+  }
+  if (!prevForm._grManual && prevForm._refUnitGr != null && prevForm._refUnitGr > 0) {
+    next.adet_gr = fmtInputNum(prevForm._refUnitGr * nextCarpan, 2);
+  }
+  return next;
+};
+
+export const priceFormToUnitPayload = (form) => {
+  const carpan = parseFloat(String(form.carpan).replace(',', '.'));
+  const totalFiyat = parseFloat(String(form.fiyat).replace(',', '.'));
+  const validCarpan = Number.isFinite(carpan) && carpan > 0;
+  const unitFiyat = validCarpan && Number.isFinite(totalFiyat)
+    ? Math.round((totalFiyat / carpan) * 1e6) / 1e6
+    : NaN;
+  const hasGr = form.adet_gr !== '' && form.adet_gr != null;
+  const totalGr = hasGr ? parseFloat(String(form.adet_gr).replace(',', '.')) : null;
+  const unitGr = totalGr != null && Number.isFinite(totalGr) && validCarpan
+    ? Math.round((totalGr / carpan) * 1e4) / 1e4
+    : null;
+  return { carpan, totalFiyat, unitFiyat, totalGr, unitGr };
+};

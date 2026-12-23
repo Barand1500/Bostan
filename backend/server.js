@@ -705,8 +705,8 @@ function expandCategoryIds(selectedIds, callback) {
 db.query(`CREATE TABLE IF NOT EXISTS fiyat_gecmisi (
   id INT PRIMARY KEY AUTO_INCREMENT,
   urun_id INT NOT NULL,
-  eski_fiyat DECIMAL(10,2) NOT NULL,
-  yeni_fiyat DECIMAL(10,2) NOT NULL,
+  eski_fiyat DECIMAL(14,6) NOT NULL,
+  yeni_fiyat DECIMAL(14,6) NOT NULL,
   degisim_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (urun_id) REFERENCES urunler(id) ON DELETE CASCADE
 )`, (err) => {
@@ -996,14 +996,14 @@ async function runPricingSchemaMigration() {
     urun_id INT NOT NULL,
     birim_id INT NOT NULL,
     carpan DECIMAL(10,4) NOT NULL DEFAULT 1,
-    fiyat DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    fiyat DECIMAL(14,6) NOT NULL DEFAULT 0.000000,
     para_birimi_id INT NOT NULL DEFAULT 1,
     kdv_oran_id INT DEFAULT NULL,
     kdv_dahil TINYINT(1) NULL DEFAULT NULL,
     iskonto_tipi ENUM('oran','tutar') DEFAULT NULL,
     iskonto_orani VARCHAR(100) DEFAULT NULL,
     barkod VARCHAR(100) DEFAULT NULL,
-    adet_gr DECIMAL(10,2) DEFAULT NULL,
+    adet_gr DECIMAL(12,4) DEFAULT NULL,
     olusturma_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     guncelleme_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (urun_id) REFERENCES urunler(id) ON DELETE CASCADE,
@@ -1016,7 +1016,7 @@ async function runPricingSchemaMigration() {
   const fiyatlarAlters = [
     ['kdv_dahil', 'ADD COLUMN kdv_dahil TINYINT(1) NULL DEFAULT NULL'],
     ['fiyat_tanimi_id', 'ADD COLUMN fiyat_tanimi_id INT NULL DEFAULT NULL'],
-    ['adet_gr', 'ADD COLUMN adet_gr DECIMAL(10,2) NULL DEFAULT NULL'],
+    ['adet_gr', 'ADD COLUMN adet_gr DECIMAL(12,4) NULL DEFAULT NULL'],
   ];
   for (const [col, sql] of fiyatlarAlters) {
     try {
@@ -1029,6 +1029,15 @@ async function runPricingSchemaMigration() {
   try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN fiyat_adi VARCHAR(100) NULL DEFAULT NULL'); } catch {}
   try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN iskonto_orani VARCHAR(100) NULL DEFAULT NULL'); } catch (err) {
     console.warn('Migration (fiyatlar.iskonto_orani VARCHAR):', err.message);
+  }
+  try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN fiyat DECIMAL(14,6) NOT NULL DEFAULT 0.000000'); } catch (err) {
+    console.warn('Migration (fiyatlar.fiyat DECIMAL(14,6)):', err.message);
+  }
+  try { await pdb.query('ALTER TABLE fiyatlar MODIFY COLUMN adet_gr DECIMAL(12,4) NULL DEFAULT NULL'); } catch (err) {
+    console.warn('Migration (fiyatlar.adet_gr DECIMAL(12,4)):', err.message);
+  }
+  try { await pdb.query('ALTER TABLE fiyat_gecmisi MODIFY COLUMN eski_fiyat DECIMAL(14,6) NOT NULL, MODIFY COLUMN yeni_fiyat DECIMAL(14,6) NOT NULL'); } catch (err) {
+    console.warn('Migration (fiyat_gecmisi DECIMAL(14,6)):', err.message);
   }
 
   // 2) Eski restart'lardan kalan mükerrer fiyat tanımlarını birleştir

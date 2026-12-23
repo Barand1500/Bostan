@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { blankPriceForm, calcPriceBreakdown, fmtDateTime, fmtMoney, fmtWeight, formFromPriceRow, isDahil, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
+import { applyCarpanToPriceForm, blankPriceForm, calcPriceBreakdown, fmtDateTime, fmtInputNum, fmtMoney, fmtWeight, formFromPriceRow, getBaseUnitDefaults, isDahil, iskontoLabel, priceFormToUnitPayload, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const fmtCarpan = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 
@@ -11,6 +11,16 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
   const pb = (paraBirimleri || []).find((x) => Number(x.id) === Number(form.para_birimi_id || 1));
   const sembol = pb?.sembol || '₺';
   const iskTip = form.iskonto_tipi || 'oran';
+  const selectedUnit = (units || []).find((u) => Number(u.id) === Number(form.birim_id));
+  const carpanNum = parseFloat(String(form.carpan ?? '').replace(',', '.'));
+  const isMulti = Number.isFinite(carpanNum) && carpanNum > 1;
+  const priceLabel = isMulti && selectedUnit?.name ? `${selectedUnit.name} Fiyatı` : 'Birim Fiyatı';
+  const totalNum = parseFloat(String(form.fiyat ?? '').replace(',', '.'));
+  const priceTitle = isMulti && Number.isFinite(totalNum) ? `Birim Başı: ${fmtMoney(totalNum / carpanNum, sembol)}` : undefined;
+  const grNum = parseFloat(String(form.adet_gr ?? '').replace(',', '.'));
+  const grTitle = isMulti && Number.isFinite(grNum) && grNum > 0
+    ? `Toplam Gramaj (${fmtInputNum(grNum / carpanNum, 2)} gr × ${fmtCarpan(carpanNum)})`
+    : undefined;
 
   return (
     <form className="pr-plform" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
@@ -27,11 +37,11 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
         />
       </div>
       <label className="pr-field is-carpan"><span>Çarpan</span>
-        <input className="is-num" type="number" min="0.0001" step="any" value={form.carpan} onChange={(e) => upd('carpan', e.target.value)} placeholder="1" />
+        <input className="is-num" type="number" min="0.0001" step="any" value={form.carpan} onChange={(e) => setForm((p) => applyCarpanToPriceForm(p, e.target.value))} placeholder="1" />
       </label>
-      <div className="pr-field is-price"><span>Birim Fiyatı</span>
-        <div className="pr-igroup">
-          <input autoFocus className="is-num" inputMode="decimal" value={form.fiyat} onChange={(e) => upd('fiyat', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+      <div className="pr-field is-price"><span>{priceLabel}</span>
+        <div className="pr-igroup" title={priceTitle}>
+          <input autoFocus className="is-num" inputMode="decimal" value={form.fiyat} onChange={(e) => setForm((p) => ({ ...p, fiyat: sanitizeDecimal(e.target.value), _priceManual: true }))} placeholder="0,00" aria-label={priceLabel} />
           {paraBirimleri.length > 1 ? (
             <SelectDropdown
               className="is-grp"
@@ -73,7 +83,7 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
         </div>
       </div>
       <label className="pr-field is-gr"><span>Gramaj (gr)</span>
-        <input className="is-num" type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => upd('adet_gr', e.target.value)} placeholder="0" />
+        <input className="is-num" type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => setForm((p) => ({ ...p, adet_gr: e.target.value, _grManual: true }))} placeholder="0" title={grTitle} />
       </label>
       <div className="pr-plform-act">
         <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
@@ -241,9 +251,10 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
       {f.adet_gr != null && parseFloat(f.adet_gr) > 0 && (() => {
         const gr = parseFloat(f.adet_gr);
         const totalGr = gr * carpan;
+        const grTxt = Number(gr).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
         return carpan !== 1 ? (
-          <span className="pr-pack" title={`${gr} gr × ${fmtCarpan(carpan)} = ${totalGr.toLocaleString('tr-TR')} gr`}>
-            {fmtWeight(totalGr)} ({gr} gr × {fmtCarpan(carpan)})
+          <span className="pr-pack" title={`${grTxt} gr × ${fmtCarpan(carpan)} = ${totalGr.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr`}>
+            {fmtWeight(totalGr)} ({grTxt} gr × {fmtCarpan(carpan)})
           </span>
         ) : (
           <span className="pr-pack">{fmtWeight(gr)}</span>
@@ -263,21 +274,21 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true }) {
 /**
  * Stok Listesi tablosunda satır açıldığında sütunlara birebir hizalı alt <tr> satırları çizer.
  */
-export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false }) {
+export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], product = null, paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false }) {
   const { units, kdvOranlari } = useData();
   const [edit, setEdit] = useState(null); // null | { fiyatId: number|null }
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  const openNew = () => { setEdit({ fiyatId: null }); setForm(blankPriceForm(units)); };
-  const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f)); };
+  const base = getBaseUnitDefaults(rows, product);
+  const openNew = () => { setEdit({ fiyatId: null }); setForm(blankPriceForm(units, base)); };
+  const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f, base)); };
   const cancel = () => { setEdit(null); setForm({}); };
 
   const save = async () => {
     if (!edit) return;
-    const fiyat = parseFloat(String(form.fiyat).replace(',', '.'));
-    if (isNaN(fiyat) || fiyat < 0) { notify?.('Lütfen geçerli bir birim fiyatı girin (0 veya daha büyük).', 'err'); return; }
-    const carpan = parseFloat(String(form.carpan).replace(',', '.'));
+    const { carpan, totalFiyat, unitFiyat, unitGr } = priceFormToUnitPayload(form);
+    if (isNaN(totalFiyat) || totalFiyat < 0) { notify?.('Lütfen geçerli bir fiyat girin (0 veya daha büyük).', 'err'); return; }
     if (isNaN(carpan) || carpan <= 0) { notify?.('Çarpan 0\'dan büyük olmalıdır.', 'err'); return; }
     const birimId = parseInt(form.birim_id, 10) || units[0]?.id || 1;
     const dup = rows.some((r) => r.id !== edit.fiyatId && Number(r.birim_id) === birimId && Math.abs((parseFloat(r.carpan) || 1) - carpan) < 0.0001);
@@ -291,14 +302,14 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
       urun_id: urunId,
       birim_id: birimId,
       carpan,
-      fiyat,
+      fiyat: unitFiyat,
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
       iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
       iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
-      adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
+      adet_gr: unitGr,
     };
     setSaving(true);
     try {
@@ -401,7 +412,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                   ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span>
                   : <span className="pr-dash">—</span>}
                 {hasGr
-                  ? <small title={carpan !== 1 ? `${gr} gr × ${fmtCarpan(carpan)}` : undefined}>{fmtWeight(gr * carpan)}</small>
+                  ? <small title={carpan !== 1 ? `${Number(gr).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr × ${fmtCarpan(carpan)}` : undefined}>{fmtWeight(gr * carpan)}</small>
                   : <small className="pr-dash">—</small>}
               </div>
             </td>
@@ -452,21 +463,21 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
 /**
  * Tek bir ürünün belirli bir fiyat listesindeki (ör. Varsayılan) birim + çarpan satırlarını yönetir.
  */
-export default function PriceRowEditor({ urunId, listId, rows = [], paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false, title }) {
+export default function PriceRowEditor({ urunId, listId, rows = [], product = null, paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false, title }) {
   const { units, kdvOranlari } = useData();
   const [edit, setEdit] = useState(null); // null | { fiyatId: number|null }
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
 
-  const openNew = () => { setEdit({ fiyatId: null }); setForm(blankPriceForm(units)); };
-  const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f)); };
+  const base = getBaseUnitDefaults(rows, product);
+  const openNew = () => { setEdit({ fiyatId: null }); setForm(blankPriceForm(units, base)); };
+  const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f, base)); };
   const cancel = () => { setEdit(null); setForm({}); };
 
   const save = async () => {
     if (!edit) return;
-    const fiyat = parseFloat(String(form.fiyat).replace(',', '.'));
-    if (isNaN(fiyat) || fiyat < 0) { notify?.('Lütfen geçerli bir birim fiyatı girin (0 veya daha büyük).', 'err'); return; }
-    const carpan = parseFloat(String(form.carpan).replace(',', '.'));
+    const { carpan, totalFiyat, unitFiyat, unitGr } = priceFormToUnitPayload(form);
+    if (isNaN(totalFiyat) || totalFiyat < 0) { notify?.('Lütfen geçerli bir fiyat girin (0 veya daha büyük).', 'err'); return; }
     if (isNaN(carpan) || carpan <= 0) { notify?.('Çarpan 0\'dan büyük olmalıdır.', 'err'); return; }
     const birimId = parseInt(form.birim_id, 10) || units[0]?.id || 1;
     const dup = rows.some((r) => r.id !== edit.fiyatId && Number(r.birim_id) === birimId && Math.abs((parseFloat(r.carpan) || 1) - carpan) < 0.0001);
@@ -480,14 +491,14 @@ export default function PriceRowEditor({ urunId, listId, rows = [], paraBirimler
       urun_id: urunId,
       birim_id: birimId,
       carpan,
-      fiyat,
+      fiyat: unitFiyat,
       para_birimi_id: parseInt(form.para_birimi_id, 10) || 1,
       kdv_oran_id: form.kdv_oran_id ? parseInt(form.kdv_oran_id, 10) : null,
       kdv_dahil: form.kdv_oran_id ? (form.kdv_dahil != null && form.kdv_dahil !== '' ? parseInt(form.kdv_dahil, 10) : 1) : null,
       iskonto_tipi: iskStr ? (form.iskonto_tipi || 'oran') : null,
       iskonto_orani: iskStr || null,
       barkod: form.barkod?.trim() || null,
-      adet_gr: form.adet_gr !== '' && form.adet_gr != null ? parseFloat(String(form.adet_gr).replace(',', '.')) : null,
+      adet_gr: unitGr,
     };
     setSaving(true);
     try {
