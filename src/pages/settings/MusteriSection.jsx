@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext';
 import { DEFAULT_MUSTERI_GORUNUM, MUSTERI_GORUNUM_FIELDS, parseMusteriGorunum } from '../../utils/musteriGorunum';
 import { I } from './icons';
 import { useSection, useNotify } from './registry';
-import { Card, SectionHead, Switch } from './ui';
+import { Card, Field, SectionHead, Select, Switch } from './ui';
 
 import { ShelfItem } from '../customer/Items';
 import ProductPage from '../customer/ProductPage';
@@ -26,12 +26,6 @@ const example = {
 };
 
 const WEIGHT_UNITS = new Set(['kg', 'gr', 'gram', 'lt', 'litre', 'ml']);
-const unitIcon = (name) => {
-  const k = foldUnitKey(name);
-  if (k === 'adet') return I.tag;
-  if (WEIGHT_UNITS.has(k)) return I.scale;
-  return I.package;
-};
 const unitModeKey = (mode) => (isBaseUnitMode(mode) ? 'adet' : foldUnitKey(mode));
 
 function CardPreview({ settings, values }) {
@@ -93,6 +87,19 @@ export default function MusteriSection() {
   const activeUnitKey = unitModeKey(v.fiyat_gosterim);
   const matchedUnit = unitOptions.find(u => foldUnitKey(u.name) === activeUnitKey);
   const selectedUnitName = matchedUnit?.name || (isBaseUnitMode(v.fiyat_gosterim) ? 'Adet' : v.fiyat_gosterim);
+  const selectOptions = unitOptions.map((u) => ({
+    value: foldUnitKey(u.name) === 'adet' ? 'birim' : u.name,
+    label: u.name,
+  }));
+  if (!isBaseUnitMode(v.fiyat_gosterim) && !matchedUnit && v.fiyat_gosterim) {
+    selectOptions.push({ value: v.fiyat_gosterim, label: v.fiyat_gosterim });
+  }
+  const selectValue = isBaseUnitMode(v.fiyat_gosterim)
+    ? 'birim'
+    : (matchedUnit ? matchedUnit.name : v.fiyat_gosterim);
+  const priceSub = isBaseUnitMode(v.fiyat_gosterim)
+    ? 'Kartta tekli Adet fiyatı (ör. 7,60 ₺ / adet) büyük görünür; çok birimli ürünlerde Adet seçili açılır, sepette seçili paketin tutarı hesaplanır.'
+    : `Kartta ${selectedUnitName} fiyatı büyük görünür; bu birimi olmayan ürünlerde otomatik olarak Adet (veya ürünün varsayılan birimi) gösterilir.`;
 
   const toggle = (key) => setEdit(prev => ({ ...(prev || base), [key]: !(prev || base)[key] }));
   const setPriceMode = (mode) => setEdit(prev => ({ ...(prev || base), fiyat_gosterim: mode }));
@@ -124,35 +131,24 @@ export default function MusteriSection() {
       <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Müşteri ürün kartlarında gösterilecek bilgileri seçin." />
       <div className="st-split">
         <div className="st-stack" style={{ minWidth: 0 }}>
-          <Card title="Fiyat Gösterim Şekli" sub="Müşteri ürün kartında varsayılan olarak hangi birimin fiyatının öne çıkacağını seçin. Sepet her zaman seçili paketin tutarını hesaplar.">
-            <div className="st-unit-opts" role="radiogroup" aria-label="Fiyat Gösterim Şekli">
-              {unitOptions.map((u) => {
-                const key = foldUnitKey(u.name);
-                const on = activeUnitKey === key;
-                const Ic = unitIcon(u.name);
-                const nextMode = key === 'adet' ? 'birim' : u.name;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    className={`st-unit-opt${on ? ' is-on' : ''}`}
-                    onClick={() => setPriceMode(nextMode)}
-                  >
-                    <span className="st-opt-ico"><Ic size={18} /></span>
-                    <b>{u.name}</b>
-                    {on && <i className="st-opt-check"><I.check size={13} /></i>}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="st-unit-hint">
-              {isBaseUnitMode(v.fiyat_gosterim)
-                ? 'Kartta tekli Adet fiyatı (ör. 7,60 ₺ / adet) büyük görünür; çok birimli ürünlerde Adet seçili açılır, sepette seçili paketin tutarı hesaplanır.'
-                : `Kartta ${selectedUnitName} fiyatı büyük görünür; bu birimi olmayan ürünlerde otomatik olarak Adet (veya ürünün varsayılan birimi) gösterilir.`}
-            </p>
-          </Card>
+          <Card
+            className="is-inline"
+            title="Fiyat Gösterim Şekli"
+            sub={priceSub}
+            right={(
+              <Field label="Varsayılan Birim" className="st-unit-field">
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={selectValue}
+                    onChange={setPriceMode}
+                    options={selectOptions}
+                    ariaLabel="Varsayılan Birim"
+                  />
+                )}
+              </Field>
+            )}
+          />
 
           <Card title="Stokta Olmayan Ürünler" sub="Ürünler sayfasında Stokta Yok yapılan ürünler müşteri ekranında nasıl görünsün?">
             <div className="st-opts is-wide" role="radiogroup" aria-label="Stokta Olmayan Ürünler">
