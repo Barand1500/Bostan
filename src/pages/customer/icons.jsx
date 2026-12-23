@@ -46,6 +46,8 @@ export const Ico = {
   hash: (p) => <S {...p}><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></S>,
   barcode: (p) => <S {...p}><path d="M4 6v12M7.5 6v12M11 6v12M13.5 6v12M17 6v12M20 6v12" /></S>,
   box: (p) => <S {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></S>,
+  // Tek parça (adet): üstten görünen silindir; koli ise kutu (box)
+  piece: (p) => <S {...p}><ellipse cx="12" cy="6" rx="6" ry="2.6" /><path d="M6 6v11.4c0 1.5 2.7 2.6 6 2.6s6-1.1 6-2.6V6" /></S>,
   scale: (p) => <S {...p}><path d="M12 4v16M7 20h10M5 8h14" /><path d="m5 8-2.5 6a2.5 2.5 0 0 0 5 0L5 8ZM19 8l-2.5 6a2.5 2.5 0 0 0 5 0L19 8Z" /></S>,
   percent: (p) => <S {...p}><path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.4" /><circle cx="17" cy="17" r="2.4" /></S>,
   clock: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></S>,

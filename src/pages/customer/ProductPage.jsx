@@ -206,7 +206,7 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
         {rows.length > 0 && (
           <dl className="cp-spec">
             {rows.map(r => (
-              <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final'].filter(Boolean).join(' ')}>
+              <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final', r.stock && 'is-stock'].filter(Boolean).join(' ')}>
                 <dt>{r.label}</dt>
                 <dd>
                   {r.copy

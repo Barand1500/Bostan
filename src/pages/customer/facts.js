@@ -48,7 +48,7 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, 
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.koli_ici_adet) {
     const count = packCount(p, pr, selected, list) ?? 1;
-    out.push({ k: 'koli', label: 'Koli İçi Adet', v: `${count} adet`, n: count });
+    out.push({ k: 'koli', label: 'Koli Çarpanı', v: `${count} adet`, n: count });
   }
   if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(gramaj) });
   // "Stokta Yok" işaretli üründe stok sayısı yazılmaz (çelişmesin)
@@ -58,11 +58,11 @@ export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, 
 }
 
 /**
- * Künye satırları, patronun sırasıyla: ürün kodu → barkod → koli içi adet → gramaj → KDV oranı →
+ * Künye satırları, patronun sırasıyla: ürün kodu → barkod → koli çarpanı → gramaj → KDV oranı →
  * KDV hariç → KDV dahil → stok (→ fiyat güncelleme). Kartın arka yüzü ve ürün sayfası aynı listeyi gösterir.
- * İskonto varsa fiyat bölümü fiş gibi akar: KDV hariç / dahil (iskontosuz fiyat) → İskontonuz (oran ve tutar)
- * → İskontolu Fiyat (KDV dahil, belirgin). Müşterinin kendi iskontosu "İskontonuz", ürün / reyon / marka
- * kampanyası "İskonto" diye yazılır.
+ * İskonto varsa fiyat bölümü fiş gibi akar: KDV hariç / dahil (iskontosuz fiyat) → İndirim (oran ve tutar, koyu turuncu)
+ * → Net Fiyat (KDV dahil, yeşil bant). İndirim yoksa KDV dahil fiyat yeşil bantta durur; stok mavi bantta.
+ * Adlar patronun (2026-12-23): "İskontolu Fiyat değil Net Fiyat", "İskontonuz yerine İndirim", "Koli İçi yerine Koli Çarpanı".
  */
 export function specRows(d, { withDate = false } = {}) {
   const by = new Map(d.facts.map(f => [f.k, f]));
@@ -72,7 +72,7 @@ export function specRows(d, { withDate = false } = {}) {
   // Etiketler Baş Harfleri Büyük (uygulamanın genel yazım kuralı)
   fact('kod', 'Ürün Kodu');
   fact('barkod', 'Barkod');
-  fact('koli', 'Koli İçi Adet');
+  fact('koli', 'Koli Çarpanı');
   fact('gr', 'Gramaj');
   const sym = d.pr.sembol || '₺';
   const money = (n) => `${fmtNum(n)} ${sym}`;
@@ -88,15 +88,16 @@ export function specRows(d, { withDate = false } = {}) {
     }
     const before = list ? list.withKdv : d.priceMain.crossed;
     const after = d.kdv ? d.kdv.withKdv : d.priceMain.n;
-    const own = d.pr.dealFrom === 'musteri' || d.pr.dealFrom === 'liste';
     const pct = String(d.pr.badgeLabel || '').startsWith('%') ? d.pr.badgeLabel : '';
-    rows.push({ k: 'isk', label: own ? 'İskontonuz' : 'İskonto', pct, v: money(Math.max(0, before - after)), per, deal: true });
-    rows.push({ k: 'iskf', label: 'İskontolu Fiyat', v: money(after), per, strong: true, final: true });
+    rows.push({ k: 'isk', label: 'İndirim', pct, v: money(Math.max(0, before - after)), per, deal: true });
+    rows.push({ k: 'iskf', label: 'Net Fiyat', v: money(after), per, strong: true, final: true });
   } else if (d.kdv) {
     rows.push({ k: 'kdvh', label: 'KDV Hariç Fiyat', short: 'KDV Hariç', v: money(d.kdv.haric), per });
-    rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: money(d.kdv.withKdv), per, strong: true });
+    rows.push({ k: 'kdvd', label: 'KDV Dahil Fiyat', short: 'KDV Dahil', v: money(d.kdv.withKdv), per, strong: true, final: true });
   }
   fact('stok', 'Stok');
+  const st = rows.find(r => r.k === 'stok');
+  if (st) st.stock = true;
   if (withDate) fact('tarih', 'Fiyat Güncellendi');
   return rows;
 }

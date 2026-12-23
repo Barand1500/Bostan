@@ -22,6 +22,9 @@
   --deal: #ea580c;
   --deal-deep: #c2410c;
   --deal-soft: #fff1e7;
+  --ok: #16a34a;
+  --ok-deep: #15803d;
+  --ok-soft: #e7f7ed;
   /* Ahşap damarı: yatay uzanan gürültü, açık meşe tonunda (raf tahtaları) */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='48'%3E%3Cfilter id='w' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .38' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .09 1.1 0 0 0 -.44'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
   --sh-1: 0 1px 2px rgb(18 26 62 / .06);
@@ -69,7 +72,7 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-top { position: sticky; top: 0; z-index: 40; background: rgb(255 255 255 / .94); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); transition: box-shadow .25s; }
 .cp-top.is-scrolled { box-shadow: 0 10px 24px -22px rgb(18 26 62 / .5); }
 .cp-top-in { height: 68px; padding: 0 var(--pad); display: flex; align-items: center; gap: 16px; }
-.cp-brandmark { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 11px; text-align: left; }
+.cp-brandmark { flex: 1 1 0; min-width: 40px; display: flex; align-items: center; gap: 11px; text-align: left; }
 .cp-logo { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; background: var(--acc); color: #fff; font-weight: 800; font-size: 17px; }
 .cp-logo:has(img) { background: #fff; border: 1px solid var(--line); }
 .cp-logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
@@ -88,20 +91,21 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-scan:hover { color: var(--acc); border-color: var(--acc-ring); }
 
 .cp-top-act { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.cp-round { position: relative; width: 44px; height: 44px; border-radius: 14px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; color: var(--ink-2); font-size: 17px; transition: border-color .15s; }
-.cp-round:hover, .cp-fx.is-open .cp-round { border-color: var(--acc-ring); color: var(--acc); }
-.cp-round b { font-weight: 800; }
-.cp-live { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px #fff; }
-.cp-fx { position: relative; }
-.cp-fxpop { right: 0; width: 270px; }
-.cp-fxpop ul { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
-.cp-fxpop li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 10px; font-weight: 600; }
-.cp-fxpop li:nth-child(odd) { background: var(--wall); }
-.cp-fxpop li b { color: var(--acc); margin-right: 4px; }
-.cp-fxfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 6px 4px 10px; font-size: 12px; color: var(--mute); }
-.cp-fxfoot b { color: var(--ink); }
-.cp-fxfoot button { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: var(--acc); background: var(--tint); }
-.cp-fxfoot button.is-busy svg { animation: cp-spin .8s linear infinite; }
+/* Döviz kurları: arama kutusunun yanında açık şerit (sembol, kod, değer); en sonda fiyatların güncellik saati ve yenile */
+.cp-rates { flex: none; display: flex; align-items: center; height: 46px; padding: 0 4px 0 6px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.cp-rate { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; }
+.cp-rate + .cp-rate { padding-left: 12px; border-left: 1px solid var(--line); }
+.cp-rate > i { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--acc-soft); color: var(--acc-deep); font-style: normal; font-size: 14px; font-weight: 800; }
+.cp-rate > span, .cp-rates-sync > span { display: flex; flex-direction: column; line-height: 1.15; }
+.cp-rate small, .cp-rates-sync small { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--mute-2); }
+.cp-rate b { font-size: 14px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-rates-sync { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px 0 9px; border-radius: 10px; background: var(--wall); color: var(--acc); text-align: left; transition: background .15s, color .15s; }
+.cp-rate + .cp-rates-sync { margin-left: 2px; }
+.cp-rates-sync b { font-size: 13px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cp-rates-sync:hover { background: var(--tint); color: var(--acc-deep); }
+.cp-rates-sync.is-busy svg { animation: cp-spin .8s linear infinite; }
+@media (max-width: 1180px) { .cp-rate > i { display: none; } .cp-rate { padding-right: 10px; } }
+@media (max-width: 1360px) { .cp-top-in .cp-sitename { display: none; } .cp-brandmark { flex: none; } }
 
 .cp-cartpill { position: relative; height: 44px; padding: 0 16px 0 14px; border-radius: 14px; display: inline-flex; align-items: center; gap: 9px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 700; font-size: 14px; transition: background .2s, border-color .2s, box-shadow .2s; }
 .cp-cartpill:hover { border-color: var(--acc-ring); }
@@ -195,6 +199,34 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 /* ---------- Telefon: alt menü ---------- */
 .cp-dock { display: none; }
 
+/* ---------- Telefon: Filtre paneli (görünüm, sıralama, döviz kurları) ---------- */
+.cp-filt { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+.cp-filt section { display: flex; flex-direction: column; gap: 9px; }
+.cp-filt h3 { font-size: 12.5px; font-weight: 800; letter-spacing: .02em; color: var(--mute); }
+.cp-filt-views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cp-filt-views button { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--wall); border: 1.5px solid transparent; color: var(--mute); text-align: left; transition: background .15s, border-color .15s, color .15s; }
+.cp-filt-views button span { display: flex; flex-direction: column; line-height: 1.25; }
+.cp-filt-views b { font-size: 14.5px; font-weight: 800; color: var(--ink); }
+.cp-filt-views small { font-size: 11.5px; font-weight: 600; color: var(--mute); }
+.cp-filt-views button.is-on { background: var(--tint); border-color: var(--acc); color: var(--acc); }
+.cp-filt-views button.is-on b { color: var(--acc-deep); }
+.cp-filt-sorts { display: flex; flex-direction: column; padding: 4px; border-radius: 14px; background: var(--wall); }
+.cp-filt-sorts button { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 650; color: var(--ink-2); text-align: left; }
+.cp-filt-sorts button i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-2); background: #fff; transition: border-color .15s, box-shadow .15s; }
+.cp-filt-sorts button.is-on { background: #fff; color: var(--acc-deep); font-weight: 750; box-shadow: var(--sh-1); }
+.cp-filt-sorts button.is-on i { border-color: var(--acc); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 9px var(--acc); }
+.cp-rates.is-sheet { height: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; background: none; }
+.cp-rates.is-sheet .cp-rate { gap: 10px; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--wall); }
+.cp-rates.is-sheet .cp-rate > i { display: grid; }
+.cp-rates.is-sheet .cp-rate > span { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; }
+.cp-rates.is-sheet .cp-rate small { font-size: 13px; color: var(--ink-2); letter-spacing: 0; }
+.cp-rates.is-sheet .cp-rate b { font-size: 15.5px; }
+.cp-rates.is-sheet .cp-rates-sync { height: 46px; margin: 0; padding: 0 12px; justify-content: flex-start; background: var(--tint); }
+.cp-rates.is-sheet .cp-rates-sync .is-long { display: block; flex: 1; font-size: 13px; font-weight: 600; color: var(--mute); }
+.cp-rates.is-sheet .cp-rates-sync .is-long b { font-size: 13px; color: var(--ink); }
+.cp-rates.is-sheet .cp-rates-sync em { font-style: normal; font-size: 13px; font-weight: 800; color: var(--acc-deep); }
+.cp-filt-done { width: 100%; margin-top: 2px; }
+
 /* ---------- Hesap paneli ---------- */
 .cp-layer-drawer { justify-content: flex-end; }
 .cp-drawer { position: relative; width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: #fff; box-shadow: var(--sh-3); outline: none; animation: cp-from-right .34s var(--ease); }
@@ -213,11 +245,9 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-acc-who span { display: flex; align-items: center; gap: 6px; font-size: 12.5px; opacity: .86; overflow: hidden; text-overflow: ellipsis; }
 .cp-acc-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px dashed rgb(255 255 255 / .32); }
 .cp-acc-no { font-size: 11px; font-weight: 700; letter-spacing: .14em; opacity: .8; }
-.cp-acc-deal { position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 6px 16px -8px rgb(18 26 62 / .45); }
-.cp-acc-deal b { flex: none; min-width: 58px; height: 46px; padding: 0 8px; display: grid; place-items: center; border-radius: 10px; background: var(--acc-soft); color: var(--acc-deep); font-size: 22px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.cp-acc-deal span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cp-acc-deal strong { font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
-.cp-acc-deal small { font-size: 12px; font-weight: 600; color: var(--mute); }
+.cp-acc-card .cp-acc-coupon { grid-column: 1 / -1; width: 100%; margin: 0; padding: 12px 20px 12px 22px; box-shadow: 0 12px 22px -14px rgb(18 26 62 / .55); }
+.cp-acc-card .cp-acc-coupon b { font-size: 28px; }
+.cp-acc-card .cp-acc-coupon span { font-size: 14px; }
 .cp-acc-sec { display: flex; flex-direction: column; gap: 10px; }
 .cp-acc-sec h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--mute); }
 .cp-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -251,11 +281,11 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
   .cp-root { --hdr: 60px; }
   .cp-top-in { height: 60px; gap: 10px; padding: 0 12px; }
   .cp-brandmark { flex: none; }
-  .cp-sitename, .cp-top-act { display: none; }
+  .cp-sitename, .cp-top-act, .cp-top .cp-rates { display: none; }
   .cp-logo { width: 38px; height: 38px; }
   .cp-search { flex: 1; height: 42px; }
 
-  .cp-dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr; align-items: center; gap: 4px; height: 66px; padding: 6px; background: rgb(255 255 255 / .96); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh-3); transition: transform .35s var(--ease); }
+  .cp-dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; display: grid; grid-template-columns: 1fr 1fr 1.45fr 1fr 1fr; align-items: center; gap: 3px; height: 66px; padding: 6px; background: rgb(255 255 255 / .96); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh-3); transition: transform .35s var(--ease); }
   .cp-dock.is-hidden { transform: translateY(calc(100% + 26px)); }
   .cp-dock > button { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 16px; color: var(--mute); font-size: 10.5px; font-weight: 700; }
   .cp-dock > button.is-on { color: var(--acc); background: var(--tint); }
@@ -264,6 +294,8 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
   .cp-dock-ico { position: relative; display: grid; }
   .cp-dock .cp-badge { top: -9px; right: -12px; background: #fff; color: var(--acc-deep); box-shadow: 0 0 0 2px var(--acc); }
   .cp-dock .cp-badge.is-acc { top: -9px; right: -16px; background: var(--acc); color: #fff; box-shadow: 0 0 0 2px #fff; }
+  .cp-dock .cp-dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px #fff; }
+  .cp-dock > .cp-dock-cart { font-size: 13px; gap: 7px; }
 
   .cp-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 

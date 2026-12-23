@@ -9,7 +9,7 @@ import Barcode from './Barcode';
 /*
  * Raf ürünü ve liste satırı.
  *   Raf: çerçeveli bir göz; ürün ahşap raf tahtasının üstünde durur, altında raf etiketi asılıdır.
- *   Liste: satır satır; görsel, ad, ürün kodu, barkod, gramaj, koli içi, fiyat ve "Ekle" sütun sütun.
+ *   Liste: satır satır; görsel, ad, ürün kodu, barkod, gramaj, koli çarpanı, fiyat ve "Ekle" sütun sütun.
  * Etiket patronun sırasıyla: ad (bölünmeden) → ürün kodu · barkod (tıklayınca kopyalanır) → fiyat
  * (eski üstte, yeni altta; üstte sade adet, altta belirgin koli) → "%1 KDV dahil" → solda gramaj, sağda koli içi.
  * Raf kartı köşedeki düğmeyle döner; arkasında künye (ürün sayfasıyla aynı sıra), barkod çizimi ve miktar vardır.
@@ -39,14 +39,15 @@ const packMark = (d) => (d.pr.carpan > 1 ? `×${String(Math.round(d.pr.carpan * 
 export function PriceStack({ ds, d, onSel, kdv = true }) {
   const multi = ds.length > 1;
   const lines = multi
-    ? ds.map(x => ({ key: x.idx, idx: x.idx, unit: unitLabel(x), mark: packMark(x), n: x.priceMain.n, sym: x.pr.sembol, crossed: x.idx === d.idx ? x.priceMain.crossed : null, strong: x.idx === d.idx }))
-    : [{ key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true }];
+    ? ds.map(x => ({ key: x.idx, idx: x.idx, unit: unitLabel(x), mark: packMark(x), pack: x.pr.carpan > 1, n: x.priceMain.n, sym: x.pr.sembol, crossed: x.idx === d.idx ? x.priceMain.crossed : null, strong: x.idx === d.idx }))
+    : [{ key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', pack: !!d.priceMain.packed, n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true }];
   return (
     <div className={`cp-prices${multi ? ' is-multi' : ''}`} role={multi ? 'radiogroup' : undefined} aria-label={multi ? 'Birim seçin' : undefined}>
       {lines.map(l => {
         const row = (
           <>
-            <span className="cp-pl-u">{l.unit}{l.mark && <small>{l.mark}</small>}</span>
+            {/* Birim etiketi: adet tek parça, koli kutu ikonuyla (patron: "adet sönük kalmış") */}
+            <span className="cp-pl-u">{l.pack ? <Ico.box size={13} stroke={2.1} /> : <Ico.piece size={13} stroke={2.1} />}{l.unit}{l.mark && <small>{l.mark}</small>}</span>
             <Money n={l.n} sym={l.sym} />
           </>
         );
@@ -95,7 +96,7 @@ function Tag({ p, d, ds, ctx, onSel, onOpen }) {
       {(gr || koli) && (
         <div className="cp-foot">
           <span>{gr && <><Ico.scale size={13} /> {gr.v}</>}</span>
-          <span>{koli && <>Koli İçi <b>{koli.n}</b></>}</span>
+          <span>{koli && <><Ico.box size={13} /> Koli Çarpanı <b>{koli.n}</b></>}</span>
         </div>
       )}
     </div>
@@ -188,7 +189,7 @@ const KUNYE_ICON = {
   kod: Ico.hash, barkod: Ico.barcode, koli: Ico.box, gr: Ico.scale, kdv: Ico.percent,
   kdvh: Ico.tagOut, kdvd: Ico.tagIn, liste: Ico.tagOut, isk: Ico.sale, iskf: Ico.tagIn, stok: Ico.layers, tarih: Ico.clock,
 };
-const KUNYE_SHORT = { koli: 'Koli İçi' };
+const KUNYE_SHORT = { koli: 'Koli Çarpanı' };
 
 /** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
 function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
@@ -205,7 +206,7 @@ function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
         {rows.map(r => {
           const Ic = KUNYE_ICON[r.k] || Ico.tag;
           return (
-            <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final'].filter(Boolean).join(' ') || undefined}>
+            <div key={r.k} className={[r.strong && 'is-strong', r.deal && 'is-deal', r.final && 'is-final', r.stock && 'is-stock'].filter(Boolean).join(' ') || undefined}>
               <dt><Ic size={14} stroke={1.9} />{KUNYE_SHORT[r.k] || r.short || r.label}</dt>
               <dd>
                 {r.copy
@@ -265,13 +266,13 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
 
 /*
  * Liste görünümü: sütunlar yöneticinin açtığı alanlara göre kurulur (Ayarlar → Müşteri ekranı).
- * Geniş ekranda başlıklı sütunlar; daralınca kod, barkod, gramaj ve koli içi adın altına iner.
+ * Geniş ekranda başlıklı sütunlar; daralınca kod, barkod, gramaj ve koli çarpanı adın altına iner.
  */
 const LIST_COLS = [
   { k: 'kod', on: 'stok_kodu', label: 'Ürün Kodu', w: '104px' },
   { k: 'barkod', on: 'barkod', label: 'Barkod', w: '128px' },
   { k: 'gr', on: 'adet_gr', label: 'Gramaj', w: '70px' },
-  { k: 'koli', on: 'koli_ici_adet', label: 'Koli İçi', w: '70px' },
+  { k: 'koli', on: 'koli_ici_adet', label: 'Koli Çarpanı', w: '96px' },
 ];
 const listCols = (gorunum) => LIST_COLS.filter(c => gorunum?.[c.on]);
 
@@ -302,7 +303,7 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
     let body = '—';
     if (f && (c.k === 'kod' || c.k === 'barkod')) body = <IdChip f={f} hit={ctx.hitQ} icon />;
     else if (f && c.k === 'gr') body = <><Ico.scale size={13} />{f.v}</>;
-    else if (f && c.k === 'koli') body = <><i>Koli İçi</i> <b>{f.n}</b> adet</>;
+    else if (f && c.k === 'koli') body = <><Ico.box size={13} /><i>Koli Çarpanı</i> <b>{f.n}</b> adet</>;
     return <span key={c.k} className={`cp-row-c is-${c.k}${f ? '' : ' is-empty'}`}>{body}</span>;
   };
   const out = p.inStock === false;
@@ -316,11 +317,14 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
         {ctx.gorunum.aciklama && p.aciklama && <p className="cp-row-desc">{p.aciklama}</p>}
       </div>
       <div className="cp-row-meta">{listCols(ctx.gorunum).map(cell)}</div>
-      <div className="cp-row-price"><PriceStack ds={ds} d={d} onSel={setSel} /></div>
-      <div className="cp-row-buy">
-        {out
-          ? <OutTag />
-          : <QtyControl qty={qty} unit={d.cartUnit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+      {/* Geniş ekranda iki sütun (fiyat, sepet); telefonda satırın altında tek şerit */}
+      <div className="cp-row-bar">
+        <div className="cp-row-price"><PriceStack ds={ds} d={d} onSel={setSel} /></div>
+        <div className="cp-row-buy">
+          {out
+            ? <OutTag />
+            : <QtyControl qty={qty} unit={d.cartUnit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+        </div>
       </div>
     </article>
   );

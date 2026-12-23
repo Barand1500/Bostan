@@ -78,7 +78,9 @@ export function ReyonTree({ kids, catCount, catPhotos, activeCatId, activePath, 
   const roots = kidsOf(kids, null).filter(c => catCount.get(c.id));
   return (
     <nav className="cp-tree" aria-label="Reyonlar">
+      {/* Arama kutusu üstte sabit durur; reyon listesi altından kayar */}
       {(catCount.size > 12 || query) && (
+        <div className="cp-find-bar">
         <label className="cp-find">
           <Ico.search size={15} />
           <input
@@ -95,6 +97,7 @@ export function ReyonTree({ kids, catCount, catPhotos, activeCatId, activePath, 
           />
           {query && <button type="button" onClick={() => setQuery('')} aria-label="Reyon aramasını temizle"><Ico.x size={13} /></button>}
         </label>
+        </div>
       )}
       {hits ? (
         <ul className="cp-tree-list">

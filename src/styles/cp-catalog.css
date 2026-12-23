@@ -18,6 +18,10 @@
 .cp-tree { padding: 18px 12px 28px 14px; }
 .cp-find { display: flex; align-items: center; gap: 8px; height: 38px; margin: 0 0 12px 6px; padding: 0 6px 0 11px; border-radius: 11px; background: #fff; border: 1px solid var(--line); color: var(--mute-2); transition: border-color .15s, box-shadow .15s; }
 .cp-find:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
+/* Reyon Ara yapışık: kayan menünün tepesinde durur, alt kenarında yumuşak bir geçiş */
+.cp-find-bar { --bar-bg: var(--wall); position: sticky; top: 0; z-index: 5; margin: -18px -12px 6px -14px; padding: 18px 12px 6px 14px; background: var(--bar-bg); }
+.cp-find-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(var(--bar-bg), rgb(244 246 252 / 0)); pointer-events: none; }
+.cp-find-bar .cp-find { margin-bottom: 0; }
 .cp-find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 13.5px; color: var(--ink); }
 .cp-find input::-webkit-search-cancel-button { display: none; }
 .cp-find button { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--mute); }
@@ -64,7 +68,7 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-node.is-deal.is-on .cp-face.is-icon { background: var(--deal); color: #fff; }
 
 /* ---------- Başlık çubuğu ---------- */
-/* Hesap indirimi: kenarları zımbalı turuncu kupon */
+/* Hesap indirimi: kenarları zımbalı turuncu kupon (yalnızca Hesabım kartında) */
 .cp-coupon { position: relative; display: flex; align-items: center; gap: 16px; width: fit-content; max-width: 100%; margin-bottom: 20px; padding: 10px 22px 10px 20px; border-radius: 14px; background: linear-gradient(120deg, #f97a24, var(--deal) 70%); color: #fff; box-shadow: 0 14px 26px -18px var(--deal); -webkit-mask: radial-gradient(circle 8px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 8px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; animation: cp-rise .45s var(--ease); }
 .cp-coupon b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
 .cp-coupon span { padding-left: 16px; border-left: 2px dashed rgb(255 255 255 / .45); font-size: 13.5px; font-weight: 650; line-height: 1.35; max-width: 340px; }
@@ -150,17 +154,22 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-kunye .is-strong dt { color: var(--ink); font-weight: 700; }
 .cp-kunye .is-strong dt svg { color: var(--acc); }
 .cp-kunye .is-strong dd { font-size: 13.5px; font-weight: 800; color: var(--acc-deep); }
-/* İskonto: turuncu satır (oran rozeti + tutar); altında iskontolu fiyat açık mavi bir bantta */
-.cp-kunye .is-deal dt { color: var(--deal-deep); font-weight: 650; }
-.cp-kunye .is-deal dt svg { color: var(--deal); }
-.cp-kunye .is-deal dd { color: var(--deal-deep); }
+/* Fiyat ve stok bantları (patron, 2026-12-23): İndirim koyu turuncu (resimdeki rozet gibi), Net Fiyat yeşil, Stok mavi */
+.cp-kunye > div:is(.is-deal, .is-final, .is-stock) { margin-top: 3px; padding: 5px 8px; border-top-color: transparent; border-radius: 10px; }
+.cp-kunye > div:is(.is-deal, .is-final, .is-stock) + div { border-top-color: transparent; }
+.cp-kunye > div.is-deal { background: linear-gradient(120deg, #f97a24, var(--deal) 70%); box-shadow: 0 8px 16px -12px var(--deal); }
+.cp-kunye .is-deal dt, .cp-kunye .is-deal dt svg, .cp-kunye .is-deal dd { color: #fff; font-weight: 750; }
 /* Rozet ve tutar sığmazsa rozet üste, tutar alta (ikisi de sağa yaslı); fiyatın ₺'si ayrı satıra düşmez */
 .cp-kunye .is-deal dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; white-space: nowrap; }
-.cp-kunye .is-deal .cp-off { padding: 1px 6px 1px 4px; font-size: 10.5px; }
-.cp-kunye .is-final dt { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.25; }
-.cp-kunye .is-final dd { flex: none; white-space: nowrap; }
-.cp-kunye > div.is-final { margin-top: 3px; padding: 5px 8px; border-top-color: transparent; border-radius: 10px; background: var(--tint); }
-.cp-kunye > div.is-final + div { border-top-color: transparent; }
+.cp-kunye .is-deal dd small { color: rgb(255 255 255 / .82); }
+.cp-kunye .is-deal .cp-off { padding: 1px 6px 1px 4px; font-size: 10.5px; background: #fff; color: var(--deal-deep); }
+.cp-kunye > div.is-final { background: var(--ok-soft); }
+.cp-kunye .is-final dt { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.25; color: var(--ok-deep); }
+.cp-kunye .is-final dt svg { color: var(--ok); }
+.cp-kunye .is-final dd { flex: none; white-space: nowrap; color: var(--ok-deep); }
+.cp-kunye > div.is-stock { background: var(--tint); }
+.cp-kunye .is-stock dt, .cp-kunye .is-stock dd { color: var(--acc-deep); font-weight: 750; }
+.cp-kunye .is-stock dt svg { color: var(--acc); }
 /* Barkod, satırlarla miktar arasındaki boşluğun ortasında durur */
 /* Bilet koçanı: kart kenarından kenarına delikli çizgi, iki yanda yarım ay oyuk, altında barkod */
 .cp-rear-stub { --nb: 7px; position: relative; flex: none; display: grid; justify-items: center; margin: auto -12px 0 -14px; padding: 9px 12px 0 14px; border-top: 1.5px dashed var(--line-2); }
@@ -279,18 +288,24 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-pl { display: flex; flex-direction: column; align-items: stretch; }
 .cp-pl-old { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 6px; font-size: 12px; line-height: 1.3; }
 .cp-pl-old s { color: var(--mute-2); font-weight: 600; text-decoration-thickness: 1.5px; text-decoration-color: rgb(140 148 179 / .8); }
-.cp-pl-row { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 9px; text-align: left; }
-.cp-pl-u { font-size: 12.5px; font-weight: 650; color: var(--mute); white-space: nowrap; }
-.cp-pl-u small { margin-left: 4px; font-size: 11px; font-weight: 650; color: var(--mute-2); }
+.cp-pl-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 9px; text-align: left; }
+/* Birim etiketi: küçük ikonlu hap (adet: tek parça, koli: kutu); seçili birim mavi */
+.cp-pl-u { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 6px; border-radius: 8px; background: var(--wall); font-size: 12px; font-weight: 700; color: var(--mute); white-space: nowrap; transition: background .15s, color .15s; }
+.cp-pl-u svg { flex: none; color: var(--mute-2); }
+.cp-pl-u small { margin-left: -1px; font-size: 10.5px; font-weight: 700; opacity: .75; }
 .cp-pl-row .cp-m { font-size: 14px; font-weight: 650; color: var(--ink-2); }
 .cp-pl.is-main .cp-pl-row { padding-top: 4px; padding-bottom: 4px; }
-.cp-pl.is-main .cp-pl-u { color: var(--ink); font-weight: 750; font-size: 13px; }
+.cp-pl.is-main .cp-pl-u { background: var(--acc-soft); color: var(--acc-deep); font-weight: 800; font-size: 12.5px; }
+.cp-pl.is-main .cp-pl-u svg { color: var(--acc); }
 .cp-pl.is-main .cp-pl-row .cp-m { font-size: 20px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
 .cp-prices.is-multi .cp-pl-row { transition: background .15s; }
 .cp-prices.is-multi .cp-pl-row:hover { background: var(--wall); }
 .cp-prices.is-multi .cp-pl.is-main .cp-pl-row { background: var(--tint); }
-.cp-prices.is-multi .cp-pl-u::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; border: 1.5px solid var(--mute-2); vertical-align: 1px; transition: background .15s, border-color .15s; }
-.cp-prices.is-multi .cp-pl.is-main .cp-pl-u::before { border-color: var(--acc); background: var(--acc); box-shadow: inset 0 0 0 1.5px #fff; }
+/* Çok birimde seçili birimin hapı dolu mavi; ötekiler beyaz, üstüne gelince mavi kenar */
+.cp-prices.is-multi .cp-pl-u { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.cp-prices.is-multi .cp-pl-row:hover .cp-pl-u { box-shadow: inset 0 0 0 1px var(--acc-ring); color: var(--acc-deep); }
+.cp-prices.is-multi .cp-pl.is-main .cp-pl-u { background: var(--acc); color: #fff; box-shadow: none; }
+.cp-prices.is-multi .cp-pl.is-main .cp-pl-u svg { color: #fff; }
 .cp-kdv { display: flex; justify-content: flex-end; gap: 8px; padding: 1px 6px 0; font-size: 11.5px; font-weight: 600; color: var(--mute-2); }
 .cp-kdv span { color: var(--mute); }
 .cp-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 9px 6px 0; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--mute); }
@@ -360,6 +375,7 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-row-c button:hover { background: var(--wall); color: var(--ink); }
 .cp-row-c button.is-hit { background: var(--acc-soft); color: var(--acc-deep); }
 
+.cp-row-bar { display: contents; }
 .cp-row-price { min-width: 0; }
 .cp-row-price .cp-prices { margin: 0; padding: 0; }
 .cp-row-price .cp-pl-row { padding-top: 2px; padding-bottom: 2px; }
@@ -393,12 +409,28 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-row-c > i { color: var(--mute); }
   .cp-row-c.is-empty { display: none; }
 }
+/* Telefon: her ürün ayrı kart; üstte resim, ad, kod / barkod / gramaj / koli; altta tam genişlikte satın alma şeridi
+   (solda birim hapı ve fiyat, hepsi sola hizalı; sağda Ekle). Patron: "liste görünümü güzel durmuyor" (2026-12-23) */
 @container (max-width: 560px) {
-  .cp-row { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "img main main" "img meta meta" "img price buy"; column-gap: 12px; padding: 12px; }
-  .cp-row-img { width: 56px; height: 56px; align-self: start; }
-  .cp-row-price { align-self: end; padding-top: 6px; }
-  .cp-row-buy { align-self: end; }
-  .cp-row-price .cp-pl-row, .cp-row-price .cp-pl-old, .cp-row-price .cp-kdv { padding-left: 0; }
+  .cp-lrows { display: flex; flex-direction: column; gap: 10px; background: none; border: 0; box-shadow: none; border-radius: 0; }
+  .cp-lrows > .cp-row { grid-template-columns: 60px minmax(0, 1fr); grid-template-areas: "img main" "img meta" "bar bar"; column-gap: 12px; row-gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: var(--sh-1); }
+  .cp-lrows > .cp-row:hover { background: #fff; }
+  .cp-lrows > .cp-row.is-in { background: #fff; border-color: var(--acc-ring); box-shadow: 0 0 0 1px var(--acc-ring), var(--sh-1); }
+  .cp-lrows > .cp-row.is-in::before { top: 16px; bottom: auto; height: 44px; }
+  .cp-row-img { width: 60px; height: 60px; align-self: start; }
+  .cp-row-main { align-self: start; padding-top: 1px; }
+  .cp-row-name { font-size: 14px; }
+  .cp-row-meta { gap: 2px 10px; }
+  .cp-row-bar { grid-area: bar; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 8px 8px 10px; border-radius: 14px; background: var(--wall); }
+  .cp-row.is-in .cp-row-bar { background: var(--tint); }
+  .cp-row-price { flex: 1; min-width: 0; }
+  .cp-row-price .cp-prices { gap: 1px; }
+  .cp-row-price .cp-pl-row { justify-content: flex-start; gap: 10px; padding: 2px 0; }
+  .cp-row-price .cp-prices.is-multi .cp-pl-row { padding: 3px 8px 3px 3px; margin-left: -3px; width: fit-content; }
+  .cp-row-price .cp-prices.is-multi .cp-pl.is-main .cp-pl-row { background: #fff; box-shadow: var(--sh-1); }
+  .cp-row-price .cp-pl-old, .cp-row-price .cp-kdv { justify-content: flex-start; padding-left: 0; padding-right: 0; }
+  .cp-row-price .cp-pl.is-main .cp-pl-row .cp-m { font-size: 19px; }
+  .cp-row-buy { flex: none; align-self: center; }
 }
 
 /* ---------- Alt reyonlar: her biri küçük bir raf ---------- */
@@ -457,10 +489,9 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-bar { margin-bottom: 14px; align-items: center; }
   .cp-bar h2 { font-size: 21px; }
   .cp-bar h2 em { font-size: 13px; }
-  .cp-coupon { width: 100%; padding: 9px 18px; gap: 12px; margin-bottom: 14px; }
-  .cp-coupon b { font-size: 21px; }
-  .cp-coupon span { font-size: 12.5px; padding-left: 12px; }
   .cp-tool span { display: none; }
+  /* Sıralama ve görünüm telefonda alt menüdeki Filtre panelinde */
+  .cp-bar-tools { display: none; }
 
   .cp-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
   .cp-item { border-radius: 18px; }
@@ -479,6 +510,9 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-pl-row { padding-left: 3px; padding-right: 3px; }
   .cp-pl-old, .cp-kdv { padding-left: 3px; padding-right: 3px; }
   .cp-foot { padding-left: 3px; padding-right: 3px; font-size: 11.5px; }
+  /* Dar kartta "700 gr | Koli Çarpanı 8" tek satırda kalsın: ikonlar telefonda gizli */
+  .cp-foot span { white-space: nowrap; }
+  .cp-foot svg { display: none; }
   .cp-rear { inset: -8px -5px auto; min-height: calc(100% + 16px); padding: 11px 9px 9px 11px; border-radius: 20px; }
   .cp-rear-head { gap: 6px; padding-bottom: 5px; }
   .cp-rear-name { font-size: 12.5px; }
@@ -511,6 +545,8 @@ button.cp-twist:hover { color: var(--ink); }
 
   .cp-tree { padding: 0 2px 6px; }
   .cp-find { margin-left: 0; height: 42px; }
+  .cp-sheet .cp-find-bar { --bar-bg: #fff; margin: -4px -2px 4px; padding: 10px 2px 8px; }
+  .cp-sheet .cp-find-bar::after { background: linear-gradient(#fff, rgb(255 255 255 / 0)); }
   .cp-node-btn { padding-top: 7px; padding-bottom: 7px; }
   .cp-node-name { font-size: 15px; }
   .cp-face { width: 38px; height: 38px; }

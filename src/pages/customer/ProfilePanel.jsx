@@ -131,11 +131,11 @@ export default function ProfilePanel({ customer, accountDeal, updateCustomer, on
               {form.email && <span><Ico.mail size={14} /> {form.email}</span>}
               {form.phone && <span><Ico.phone size={14} /> {form.phone}</span>}
             </div>
-            {/* Hesaba özel indirim / fiyat listesi: kartın içinde, büyük ve net */}
+            {/* Hesaba özel indirim / fiyat listesi: zımbalı turuncu kupon, kartın içinde */}
             {accountDeal && (
-              <div className="cp-acc-deal">
+              <div className="cp-coupon cp-acc-coupon" role="note">
                 <b>{accountDeal.big}</b>
-                <span><strong>{accountDeal.title}</strong><small>{accountDeal.text}</small></span>
+                <span>{accountDeal.text}</span>
               </div>
             )}
             <div className="cp-acc-foot">

@@ -66,6 +66,28 @@ function useMedia(query) {
 }
 
 /* Alttan açılan sayfa (telefonda), masaüstünde ortada pencere */
+const fmtKur = (k) => Number(k).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** Döviz kurları ve fiyatların güncelliği: üst bantta arama kutusunun yanında, telefonda Filtre panelinde */
+function Rates({ currencies, time, refreshing, onRefresh, className = '', long = false }) {
+  return (
+    <div className={`cp-rates${className ? ` ${className}` : ''}`} role="group" aria-label="Döviz kurları">
+      {currencies.map(pb => (
+        <span key={pb.id} className="cp-rate">
+          <i aria-hidden="true">{pb.sembol}</i>
+          <span><small>{pb.kisa_ad}</small><b>{fmtKur(pb.kur)} ₺</b></span>
+        </span>
+      ))}
+      <button type="button" className={`cp-rates-sync${refreshing ? ' is-busy' : ''}`} onClick={onRefresh} title={`Fiyatlar ${time} itibarıyla güncel · şimdi yenile`} aria-label={`Fiyatlar ${time} itibarıyla güncel, şimdi yenile`}>
+        <Ico.refresh size={15} />
+        {long
+          ? <><span className="is-long">Fiyatlar <b>{time}</b> itibarıyla güncel</span><em>Yenile</em></>
+          : <span><small>Güncel</small><b>{time}</b></span>}
+      </button>
+    </div>
+  );
+}
+
 function Sheet({ title, onClose, children, className }) {
   const [closing, setClosing] = useState(false);
   const close = useCallback(() => { setClosing(true); setTimeout(onClose, 240); }, [onClose]);
@@ -105,7 +127,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [flip, setFlip] = useState({ id: null, key: '' }); // arkası dönük kart (aynı anda tek kart)
   const [zoom, setZoom] = useState(null);       // büyütülmüş barkod { code, name }
   const [sortOpen, setSortOpen] = useState(false);
-  const [sheet, setSheet] = useState(null);     // 'cats' | 'brands' | 'scan'
+  const [sheet, setSheet] = useState(null);     // 'cats' | 'brands' | 'scan' | 'filter'
   const [showProfile, setShowProfile] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [toast, setToast] = useState(null);
@@ -117,7 +139,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [dockHidden, setDockHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [onlyDeals, setOnlyDeals] = useState(false);
-  const [fxOpen, setFxOpen] = useState(false);
   const [sideW, setSideW] = useState(() => readLS('cp2_side_w', SIDE_W));
   const [cart, setCart] = useState(() => readCart(customer.id));
   const [showCart, setShowCart] = useState(false);
@@ -633,9 +654,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   /* ---------- Görünüm hesapları ---------- */
   const currencies = paraBirimleri.filter(pb => pb.id !== 1);
+  const refreshedAt = lastRefreshed.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const discNum = fmtNum(discount).replace(/,00$/, '');
-  const perk = discount > 0 && !fiyatId ? { big: `%${discNum}`, text: 'Hesap indiriminiz tüm fiyatlarda' } : fiyatId ? { big: '₺', text: 'Hesabınıza tanımlı fiyatlar' } : null;
-  const accountDeal = discount > 0 && !fiyatId ? { big: `%${discNum}`, title: 'Hesap İndiriminiz', text: 'Tüm fiyatlara otomatik uygulanır' } : fiyatId ? { big: '₺', title: 'Özel Fiyat Listesi', text: 'Fiyatlar hesabınıza özel tanımlı' } : null;
+  // Hesap indirimi kuponu yalnızca Hesabım'da durur (patron, 2026-12-23: "%36 iskonto sadece profilde gözüksün")
+  const accountDeal = discount > 0 && !fiyatId ? { big: `%${discNum}`, text: 'Hesap indiriminiz tüm fiyatlarda' } : fiyatId ? { big: '₺', text: 'Hesabınıza tanımlı fiyatlar' } : null;
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const activePath = useMemo(() => new Set(activeCatId != null ? ancestorsOf(catById, activeCatId).map(c => c.id) : []), [catById, activeCatId]);
   const crumbs = activeCat ? ancestorsOf(catById, activeCat.id).slice(0, -1) : [];
@@ -729,29 +751,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             <button type="button" className="cp-scan" onClick={() => setSheet('scan')} title="Kamerayla barkod oku" aria-label="Kamerayla barkod oku"><Ico.barcode size={20} /></button>
           </div>
 
-          <div className="cp-top-act">
-          <div className={`cp-fx${fxOpen ? ' is-open' : ''}`} onMouseEnter={() => setFxOpen(true)} onMouseLeave={() => setFxOpen(false)}>
-            <button type="button" className="cp-round" onClick={() => setFxOpen(v => !v)} aria-expanded={fxOpen} aria-label="Döviz kurları ve fiyat güncelliği">
-              {currencies.length > 0 ? <b aria-hidden="true">$</b> : <Ico.refresh size={18} />}
-              <i className="cp-live" aria-hidden="true" />
-            </button>
-            {fxOpen && (
-              <div className="cp-pop cp-fxpop" role="dialog" aria-label="Döviz kurları">
-                {currencies.length > 0 && (
-                  <ul>
-                    {currencies.map(pb => (
-                      <li key={pb.id}><span><b>{pb.sembol}</b> {pb.kisa_ad}</span><strong>{Number(pb.kur).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ₺</strong></li>
-                    ))}
-                  </ul>
-                )}
-                <div className="cp-fxfoot">
-                  <span>Fiyatlar <b>{lastRefreshed.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</b> itibarıyla güncel</span>
-                  <button type="button" className={refreshing ? 'is-busy' : ''} onClick={refresh} aria-label="Fiyatları şimdi yenile"><Ico.refresh size={15} /></button>
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Döviz kurları: düğme değil, arama kutusunun yanında açıkça yazar (patron, 2026-12-23) */}
+          <Rates currencies={currencies} time={refreshedAt} refreshing={refreshing} onRefresh={refresh} />
 
+          <div className="cp-top-act">
           <button type="button" className={`cp-cartpill${cartCount ? ' has-items' : ''}${showCart ? ' is-open' : ''}`} data-cart-target="" onClick={() => setShowCart(v => !v)} aria-label={`Sepet, ${cartCount} kalem`}>
             <Ico.basket size={20} />
             <span className="cp-cartpill-txt">{cartCount ? <Money key={Math.round(cartSum.total * 100)} n={cartSum.total} className="cp-roll" /> : 'Sepet'}</span>
@@ -788,13 +791,6 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
         {/* ===== Ürünler ===== */}
         <main className="cp-main" ref={mainRef} data-view={view} onKeyDown={onGridKey}>
-          {perk && (
-            <div className="cp-coupon" role="note">
-              <b>{perk.big}</b>
-              <span>{perk.text}</span>
-            </div>
-          )}
-
           <div className="cp-bar">
             <div className="cp-bar-title">
               {crumbs.length > 0 && (
@@ -908,6 +904,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           <span className="cp-dock-ico"><Ico.basket size={22} />{cartCount > 0 && <i className="cp-badge">{cartCount}</i>}</span>
           <span>{cartCount ? <Money key={Math.round(cartSum.total * 100)} n={cartSum.total} className="cp-roll" /> : 'Sepet'}</span>
         </button>
+        <button type="button" className={sheet === 'filter' ? 'is-on' : ''} onClick={() => setSheet('filter')} aria-label={`Filtre${sortBy !== 'default' ? `, sıralama: ${SORTS.find(s => s.value === sortBy)?.label}` : ''}`}>
+          <span className="cp-dock-ico"><Ico.sliders size={21} />{sortBy !== 'default' && <i className="cp-dot" />}</span>
+          <span>Filtre</span>
+        </button>
         <button type="button" className={showProfile ? 'is-on' : ''} onClick={() => setShowProfile(true)}><Ico.user size={21} /><span>Hesap</span></button>
       </nav>
 
@@ -948,6 +948,42 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               list={brandList} selected={brands} onToggle={toggleBrand} onClear={() => setBrands([])}
               count={filtered.length} onDone={() => { close(); toTop(); }}
             />
+          )}
+        </Sheet>
+      )}
+
+      {/* Telefon: görünüm, sıralama ve döviz kurları tek panelde (alt menüde Filtre) */}
+      {sheet === 'filter' && (
+        <Sheet title="Filtre" className="is-filter" onClose={() => setSheet(null)}>
+          {(close) => (
+            <div className="cp-filt">
+              <section>
+                <h3>Görünüm</h3>
+                <div className="cp-filt-views" role="radiogroup" aria-label="Görünüm">
+                  {[['raf', Ico.grid, 'Raf', 'Resimli kartlar'], ['liste', Ico.list, 'Liste', 'Satır satır, sık']].map(([v, Ic, label, sub]) => (
+                    <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'is-on' : ''} onClick={() => setView(v)}>
+                      <Ic size={20} />
+                      <span><b>{label}</b><small>{sub}</small></span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section>
+                <h3>Sıralama</h3>
+                <div className="cp-filt-sorts" role="radiogroup" aria-label="Sıralama">
+                  {SORTS.map(o => (
+                    <button key={o.value} type="button" role="radio" aria-checked={sortBy === o.value} className={sortBy === o.value ? 'is-on' : ''} onClick={() => setSortBy(o.value)}>
+                      <i aria-hidden="true" />{o.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section>
+                <h3>Döviz kurları</h3>
+                <Rates className="is-sheet" long currencies={currencies} time={refreshedAt} refreshing={refreshing} onRefresh={refresh} />
+              </section>
+              <button type="button" className="cp-cta cp-filt-done" onClick={() => { close(); toTop(); }}>{filtered.length} ürünü göster</button>
+            </div>
           )}
         </Sheet>
       )}
