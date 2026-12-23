@@ -40,10 +40,7 @@ export function PriceStack({ ds, d, onSel, kdv = true }) {
   const multi = ds.length > 1;
   const lines = multi
     ? ds.map(x => ({ key: x.idx, idx: x.idx, unit: unitLabel(x), mark: packMark(x), n: x.priceMain.n, sym: x.pr.sembol, crossed: x.idx === d.idx ? x.priceMain.crossed : null, strong: x.idx === d.idx }))
-    : [
-      { key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true },
-      d.priceSub && { key: 'sub', unit: cap(d.priceSub.unit), mark: packMark(d), n: d.priceSub.n, sym: d.pr.sembol, crossed: null, strong: false },
-    ].filter(Boolean);
+    : [{ key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true }];
   return (
     <div className={`cp-prices${multi ? ' is-multi' : ''}`} role={multi ? 'radiogroup' : undefined} aria-label={multi ? 'Birim seçin' : undefined}>
       {lines.map(l => {

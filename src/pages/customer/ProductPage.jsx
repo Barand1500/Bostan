@@ -181,12 +181,7 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
             <p className="cp-pdp-old"><Off label={d.dealLabel} /><s><Money n={d.priceMain.crossed} sym={d.pr.sembol} /></s></p>
           )}
           <p className="cp-pdp-now"><Money n={d.priceMain.n} sym={d.pr.sembol} /><span>/ {d.priceMain.unit}</span></p>
-          {(d.packInfo || d.priceSub) && (
-            <p className="cp-pdp-sub">
-              {d.packInfo}
-              {d.priceSub && <> · {d.priceSub.unit} <Money n={d.priceSub.n} sym={d.pr.sembol} /></>}
-            </p>
-          )}
+          {d.packInfo && <p className="cp-pdp-sub">{d.packInfo}</p>}
           {(d.kdv || d.tl) && <p className="cp-pdp-kdv">{d.kdv?.short}{d.tl ? <span>≈ {fmtNum(d.tl)} ₺</span> : null}</p>}
         </div>
 

@@ -124,7 +124,6 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const priceMain = showUnitAsMain
     ? { n: pr.finalUnitPrice, crossed: pr.showCrossed ? pr.crossedUnitPrice : null, unit: 'adet', packed: false }
     : { n: pr.finalPrice, crossed: pr.showCrossed ? pr.crossed : null, unit: mainUnit, packed };
-  const priceSub = showUnitAsMain ? { n: pr.finalPrice, unit: mainUnit } : null;
   const displayAmt = showUnitAsMain ? pr.finalUnitPrice : pr.finalPrice;
   const tl = pr.isTRY ? null : Math.round(displayAmt * pr.kur * 100) / 100;
   // Sepette ve künyede: "1 koli = 20 adet"
@@ -138,7 +137,7 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? pr.badgeLabel : '';
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, loud, dealLabel, unitName,
-    cartUnit, priceMain, priceSub, packInfo,
+    cartUnit, priceMain, packInfo,
     unitKey: unitKeyOf(ozelFiyat),
     facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
     kdv: kdvInfo(pr, gorunum.kdv, displayAmt),
