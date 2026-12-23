@@ -3,7 +3,7 @@ import TableRow from './TableRow';
 import AddRow from './AddRow';
 
 const COLS = [
-  ['img', 58], ['main', null], ['price', 176], ['unit', 120], ['meta', 180], ['isk', 136], ['stock', 132], ['act', 152],
+  ['img', 76], ['main', null], ['price', 176], ['unit', 120], ['meta', 180], ['isk', 136], ['stock', 132], ['act', 152],
 ];
 const HEAD = ['', 'Ürün', 'Fiyat / KDV', 'Birim / Çarpan', 'Kategori / Marka', 'İskonto / Gramaj', 'Stok', ''];
 const NUM_COLS = new Set([2, 5, 6]);
