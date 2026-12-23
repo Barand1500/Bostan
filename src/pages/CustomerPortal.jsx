@@ -652,8 +652,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   const onFlip = useCallback((id) => setFlip(f => ({ id: f.key === filterKey && f.id === id ? null : id, key: filterKey })), [filterKey]);
   const ctx = useMemo(() => ({
-    discount, categories, markalar, order, gorunum, dv, quietDeal: dealsEverywhere, hitQ, onQty, onOpen: openProduct, onFlip, onZoom,
-  }), [discount, categories, markalar, order, gorunum, dv, dealsEverywhere, hitQ, onQty, openProduct, onFlip, onZoom]);
+    discount, categories, markalar, order, gorunum, dv, hitQ, onQty, onOpen: openProduct, onFlip, onZoom,
+  }), [discount, categories, markalar, order, gorunum, dv, hitQ, onQty, openProduct, onFlip, onZoom]);
 
   const itemProps = (p) => {
     const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);

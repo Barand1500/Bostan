@@ -124,7 +124,7 @@ export function kdvInfo(pr, on, baseAmount = pr.finalPrice) {
  * Koli gibi çarpanlı birimde belirgin olan koli fiyatıdır; adet fiyatı üstte küçük durur.
  * Ayarlar → Fiyat gösterimi "Koli" ise adet satırı hiç çıkmaz.
  */
-export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false, defaultList = null, discount, categories, markalar, order, gorunum, quietDeal }) {
+export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false, defaultList = null, discount, categories, markalar, order, gorunum }) {
   const list = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : null;
   const ozelFiyat = list ? (list[unitIdx] || list[0]) : null;
   // Tek satır varsa seçici çıkmaz; 2+ satır varsa müşteriye birim seçici gösterilir
@@ -148,15 +148,11 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   const tl = pr.isTRY ? null : Math.round(displayAmt * pr.kur * 100) / 100;
   // Sepette ve künyede: "1 koli = 20 adet"
   const packInfo = packed ? `1 ${mainUnit} = ${cp} adet` : '';
-  // Hesabın geneline indirim varsa rozet ve renk yok, yalnızca üstü çizili fiyat
-  const loud = pr.showCrossed || (pr.hasDeal && !quietDeal);
-  // Hesabın tamamına tanımlı indirim (üstteki bantta yazıyor) her kartta rozet olarak tekrar etmez;
-  // ürüne, reyona ya da markaya özel daha farklı indirim varsa rozet çıkar
-  const accountOnly = quietDeal && !isCustomList && Math.abs((pr.badge || 0) - (Number(discount) || 0)) < 0.01;
-  // Eksi işareti yok: etiketin önünde aşağıdaki yeni fiyatı gösteren bir ok durur (bkz. Items → Off)
-  const dealLabel = pr.showCrossed && pr.badgeLabel && !accountOnly ? pr.badgeLabel : '';
+  // Her indirim rozetiyle görünür; müşterinin bütün ürünlerdeki hesap indirimi de (kullanıcı, 2026-12-23:
+  // "ürün kutularında görünsün"). Eksi işareti yok: etiketin önünde yeni fiyatı gösteren bir ok durur (bkz. Items → Off)
+  const dealLabel = pr.showCrossed && pr.badgeLabel ? pr.badgeLabel : '';
   return {
-    list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, loud, dealLabel, unitName,
+    list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, dealLabel, unitName,
     cartUnit, priceMain, packInfo,
     unitKey: unitKeyOf(ozelFiyat),
     facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),

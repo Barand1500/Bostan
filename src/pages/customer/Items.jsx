@@ -118,10 +118,10 @@ function IdChip({ f, hit, icon = false }) {
 }
 
 function useUnits({ p, ozelList, isCustomList, cartQ, ctx }) {
-  const { discount, categories, markalar, order, gorunum, quietDeal } = ctx;
+  const { discount, categories, markalar, order, gorunum } = ctx;
   const ds = useMemo(
-    () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum, quietDeal }),
-    [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum, quietDeal],
+    () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum }),
+    [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum],
   );
   // Sepette olan birim seçili başlar; yoksa panel ayarındaki (Adet / Koli) varsayılan birim
   const [userSel, setUserSel] = useState(null);

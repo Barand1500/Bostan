@@ -31,7 +31,7 @@ function CardPreview({ settings, values }) {
   const [sample] = useState(() => ({ ...example, lastPriceChange: new Date().toISOString() }));
   const ctx = {
     discount: 10, categories: [], markalar: [], order: undefined, gorunum: values, dv: defaultVisual(settings),
-    quietDeal: false, hitQ: '',
+    hitQ: '',
     onQty: (_, key, qty) => setCart(qty ? { [key]: qty } : {}),
     onOpen: () => { setFlipped(false); setOpen(true); },
     onFlip: () => setFlipped(v => !v),

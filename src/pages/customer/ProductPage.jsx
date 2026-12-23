@@ -114,10 +114,10 @@ function useReduced() {
 }
 
 function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, trail = [], onCart, onZoom, inline = false, dir = 0 }) {
-  const { discount, categories, markalar, order, gorunum, quietDeal } = ctx;
+  const { discount, categories, markalar, order, gorunum } = ctx;
   const ds = useMemo(
-    () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum, quietDeal }),
-    [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum, quietDeal],
+    () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum }),
+    [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum],
   );
   const [userSel, setUserSel] = useState(null);
   const initial = unitIdx != null ? ds.find(x => x.idx === unitIdx) : null;
