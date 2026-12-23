@@ -74,8 +74,8 @@ function Rates({ currencies, time, refreshing, onRefresh, className = '', long =
     <div className={`cp-rates${className ? ` ${className}` : ''}`} role="group" aria-label="Döviz kurları">
       {currencies.map(pb => (
         <span key={pb.id} className="cp-rate">
-          <i aria-hidden="true">{pb.sembol}</i>
-          <span><small>{pb.kisa_ad}</small><b>{fmtKur(pb.kur)} ₺</b></span>
+          <small><i aria-hidden="true">{pb.sembol}</i>{pb.kisa_ad}</small>
+          <b>{fmtKur(pb.kur)}<em> ₺</em></b>
         </span>
       ))}
       <button type="button" className={`cp-rates-sync${refreshing ? ' is-busy' : ''}`} onClick={onRefresh} title={`Fiyatlar ${time} itibarıyla güncel · şimdi yenile`} aria-label={`Fiyatlar ${time} itibarıyla güncel, şimdi yenile`}>

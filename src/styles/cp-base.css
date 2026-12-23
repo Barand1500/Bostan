@@ -92,21 +92,25 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 
 .cp-top-act { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 /* Döviz kurları: arama kutusunun yanında açık şerit (sembol, kod, değer); en sonda fiyatların güncellik saati ve yenile */
-.cp-rates { flex: none; display: flex; align-items: center; height: 46px; padding: 0 4px 0 6px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
-.cp-rate { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 4px; }
-.cp-rate + .cp-rate { padding-left: 12px; border-left: 1px solid var(--line); }
-.cp-rate > i { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--acc-soft); color: var(--acc-deep); font-style: normal; font-size: 14px; font-weight: 800; }
-.cp-rate > span, .cp-rates-sync > span { display: flex; flex-direction: column; line-height: 1.15; }
-.cp-rate small, .cp-rates-sync small { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--mute-2); }
-.cp-rate b { font-size: 14px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cp-rates-sync { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px 0 9px; border-radius: 10px; background: var(--wall); color: var(--acc); text-align: left; transition: background .15s, color .15s; }
-.cp-rate + .cp-rates-sync { margin-left: 2px; }
-.cp-rates-sync b { font-size: 13px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.cp-rates-sync:hover { background: var(--tint); color: var(--acc-deep); }
-.cp-rates-sync.is-busy svg { animation: cp-spin .8s linear infinite; }
-@media (max-width: 1180px) { .cp-rate > i { display: none; } .cp-rate { padding-right: 10px; } }
 @media (max-width: 1360px) { .cp-top-in .cp-sitename { display: none; } .cp-brandmark { flex: none; } }
 
+/* Döviz kurları: kutusuz, düz bir şerit; her kur küçük etiket (sembol + kod) üstte, değer altta, aralarında ince çizgi */
+.cp-rates { flex: none; display: flex; align-items: center; height: 46px; }
+.cp-rate { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 16px; line-height: 1.2; }
+.cp-rate + .cp-rate { border-left: 1px solid var(--line); }
+.cp-rate small { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--mute-2); }
+.cp-rate small i { font-style: normal; font-weight: 800; color: var(--acc); }
+.cp-rate b { font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-rate b em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--mute); }
+.cp-rates-sync { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 16px; border-left: 1px solid var(--line); color: var(--mute-2); text-align: left; transition: color .15s; }
+.cp-rates-sync > span { display: flex; flex-direction: column; gap: 1px; line-height: 1.2; }
+.cp-rates-sync small { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--mute-2); }
+.cp-rates-sync b { font-size: 14px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cp-rates-sync svg { transition: transform .4s var(--ease); }
+.cp-rates-sync:hover { color: var(--acc); }
+.cp-rates-sync:hover svg { transform: rotate(180deg); }
+.cp-rates-sync.is-busy svg { animation: cp-spin .8s linear infinite; }
+@media (max-width: 1180px) { .cp-rate { padding: 0 12px; } .cp-rates-sync { padding-left: 12px; } }
 .cp-cartpill { position: relative; height: 44px; padding: 0 16px 0 14px; border-radius: 14px; display: inline-flex; align-items: center; gap: 9px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 700; font-size: 14px; transition: background .2s, border-color .2s, box-shadow .2s; }
 .cp-cartpill:hover { border-color: var(--acc-ring); }
 .cp-cartpill.has-items { background: var(--acc); border-color: var(--acc); color: #fff; box-shadow: 0 10px 20px -12px var(--acc); }
@@ -215,13 +219,11 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-filt-sorts button i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-2); background: #fff; transition: border-color .15s, box-shadow .15s; }
 .cp-filt-sorts button.is-on { background: #fff; color: var(--acc-deep); font-weight: 750; box-shadow: var(--sh-1); }
 .cp-filt-sorts button.is-on i { border-color: var(--acc); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 9px var(--acc); }
-.cp-rates.is-sheet { height: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; background: none; }
-.cp-rates.is-sheet .cp-rate { gap: 10px; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--wall); }
-.cp-rates.is-sheet .cp-rate > i { display: grid; }
-.cp-rates.is-sheet .cp-rate > span { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; }
-.cp-rates.is-sheet .cp-rate small { font-size: 13px; color: var(--ink-2); letter-spacing: 0; }
-.cp-rates.is-sheet .cp-rate b { font-size: 15.5px; }
-.cp-rates.is-sheet .cp-rates-sync { height: 46px; margin: 0; padding: 0 12px; justify-content: flex-start; background: var(--tint); }
+.cp-rates.is-sheet { height: auto; flex-direction: column; align-items: stretch; gap: 6px; }
+.cp-rates.is-sheet .cp-rate { flex-direction: row; align-items: center; justify-content: space-between; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--wall); }
+.cp-rates.is-sheet .cp-rate small { gap: 6px; font-size: 13.5px; letter-spacing: 0; color: var(--ink-2); }
+.cp-rates.is-sheet .cp-rate b { font-size: 16px; }
+.cp-rates.is-sheet .cp-rates-sync { height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--tint); color: var(--acc); justify-content: flex-start; }
 .cp-rates.is-sheet .cp-rates-sync .is-long { display: block; flex: 1; font-size: 13px; font-weight: 600; color: var(--mute); }
 .cp-rates.is-sheet .cp-rates-sync .is-long b { font-size: 13px; color: var(--ink); }
 .cp-rates.is-sheet .cp-rates-sync em { font-style: normal; font-size: 13px; font-weight: 800; color: var(--acc-deep); }
