@@ -172,7 +172,7 @@
   padding: 0 5px;
   font-size: 11.5px;
   font-weight: 650;
-  line-height: 1.1;
+  line-height: 1.35;
   color: var(--lg-text);
   background: linear-gradient(180deg, var(--lg-card) 52%, var(--lg-input-bg) 52%);
   pointer-events: none;
