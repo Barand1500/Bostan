@@ -138,6 +138,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [vis, setVis] = useState({ key: '', n: 0 });
   const [dockHidden, setDockHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [showUp, setShowUp] = useState(false);   // bilgisayarda "yukarı çık" düğmesi
   const [onlyDeals, setOnlyDeals] = useState(false);
   const [sideW, setSideW] = useState(() => readLS('cp2_side_w', SIDE_W));
   const [cart, setCart] = useState(() => readCart(customer.id));
@@ -504,6 +505,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 8);
+      setShowUp(y > 700);
       if (Math.abs(y - last) < 8) return;
       setDockHidden(y > last && y > 160);
       last = y;
@@ -882,6 +884,15 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
           {hasMore && <div className="cp-more" aria-hidden="true"><span className="cp-spin" /></div>}
           <div ref={sentinelRef} className="cp-sentinel" />
+          {/* Yukarı çık: yalnızca bilgisayarda; ürün alanının sağ altına yapışır (açık sepetin üstüne binmez) */}
+          <div className="cp-up-rail">
+            <button
+              type="button" className={`cp-up${showUp ? ' is-on' : ''}`} tabIndex={showUp ? 0 : -1} aria-hidden={!showUp}
+              onClick={() => window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })} aria-label="Sayfanın başına çık" title="Sayfanın başına çık"
+            >
+              <Ico.up size={20} stroke={2.3} />
+            </button>
+          </div>
         </main>
 
         {docked && (

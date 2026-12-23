@@ -17,6 +17,7 @@ export const Ico = {
   refresh: (p) => <S {...p}><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></S>,
   chev: (p) => <S {...p}><path d="m9 6 6 6-6 6" /></S>,
   down: (p) => <S {...p}><path d="m6 9 6 6 6-6" /></S>,
+  up: (p) => <S {...p}><path d="M12 19V5M6 11l6-6 6 6" /></S>,
   check: (p) => <S size={14} stroke={3} {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></S>,
   alert: (p) => <S size={16} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></S>,
   lock: (p) => <S size={17} {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 1 1 8 0v3" /></S>,

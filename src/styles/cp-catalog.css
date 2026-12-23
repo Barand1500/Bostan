@@ -314,6 +314,14 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-foot svg { color: var(--mute-2); }
 
 /* ---------- Kayan şeritler (alt reyonlar, markalar): oklar başlık satırında, kutucukların üstünde değil ---------- */
+/* ---------- Yukarı çık (yalnızca bilgisayar): kaydırınca sağ altta belirir ---------- */
+.cp-up-rail { position: sticky; bottom: 28px; z-index: 20; height: 0; display: flex; justify-content: flex-end; pointer-events: none; }
+.cp-up { width: 50px; height: 50px; margin-top: -50px; border-radius: 16px; display: grid; place-items: center; background: #fff; color: var(--acc); border: 1px solid var(--line); box-shadow: var(--sh-2); opacity: 0; transform: translateY(14px) scale(.9); visibility: hidden; transition: opacity .25s, transform .35s var(--ease), visibility 0s .35s, background .15s, color .15s, box-shadow .2s; }
+.cp-up.is-on { pointer-events: auto; opacity: 1; transform: none; visibility: visible; transition: opacity .25s, transform .35s var(--ease), visibility 0s, background .15s, color .15s, box-shadow .2s; }
+.cp-up:hover { background: var(--acc); color: #fff; border-color: var(--acc); box-shadow: 0 14px 26px -12px var(--acc); }
+.cp-up:hover svg { animation: cp-nudge .6s var(--ease); }
+@keyframes cp-nudge { 40% { transform: translateY(-4px); } }
+
 .cp-scroller { position: relative; }
 .cp-rail-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 34px; margin-bottom: 12px; }
 .cp-rail-head.cp-sec-head { align-items: center; }
@@ -484,7 +492,7 @@ button.cp-twist:hover { color: var(--ink); }
 /* ---------- Telefon ---------- */
 @media (max-width: 860px) {
   .cp-body, .cp-body:has(> .cp-resizer) { grid-template-columns: minmax(0, 1fr); }
-  .cp-side, .cp-resizer { display: none; }
+  .cp-side, .cp-resizer, .cp-up-rail { display: none; }
   .cp-main { padding: 14px 12px calc(110px + env(safe-area-inset-bottom)); --pad: 12px; }
   .cp-bar { margin-bottom: 14px; align-items: center; }
   .cp-bar h2 { font-size: 21px; }
