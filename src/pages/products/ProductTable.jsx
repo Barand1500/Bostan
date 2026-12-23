@@ -3,10 +3,10 @@ import TableRow from './TableRow';
 import AddRow from './AddRow';
 
 const COLS = [
-  ['img', 58], ['main', null], ['price', 144], ['kdv', 116], ['birim', 98], ['pack', 94], ['cats', 146], ['marka', 116], ['isk', 114], ['stock', 122], ['act', 152],
+  ['img', 58], ['main', null], ['price', 176], ['unit', 120], ['meta', 180], ['isk', 136], ['stock', 132], ['act', 152],
 ];
-const HEAD = ['', 'Ürün', 'Fiyat', 'KDV', 'Birim', 'Çarpan / Gr', 'Kategoriler', 'Marka', 'İskonto', 'Stok', ''];
-const NUM_COLS = new Set([2, 5, 8, 9]);
+const HEAD = ['', 'Ürün', 'Fiyat / KDV', 'Birim / Çarpan', 'Kategori / Marka', 'İskonto / Gramaj', 'Stok', ''];
+const NUM_COLS = new Set([2, 5, 6]);
 
 // Masaüstü: Excel benzeri tablo — üstte sürekli görünen ekleme satırı, hücreye tıklayıp yerinde düzenleme
 export default function ProductTable({ rows, flashId, showAdd, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onAdded, onPriceRowsChanged, onAskDelete, notify }) {

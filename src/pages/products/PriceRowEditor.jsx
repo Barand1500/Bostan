@@ -343,7 +343,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
       {rows.length === 0 && !addingNew && (
         <tr className="pr-exp-row">
           <td className="pr-exp-indent" />
-          <td colSpan={9} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
+          <td colSpan={6} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
           <td className="pr-td-act">
             <div className="pr-rowact is-sub">
               <button type="button" className="pr-icobtn is-add" title="Birim / Fiyat Ekle" aria-label="Birim / Fiyat Ekle" onClick={openNew}>
@@ -357,7 +357,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
         if (edit?.fiyatId === f.id) {
           return (
             <tr key={f.id} className="pr-exp-form">
-              <td colSpan={11}><PriceRowForm {...formProps} /></td>
+              <td colSpan={8}><PriceRowForm {...formProps} /></td>
             </tr>
           );
         }
@@ -377,36 +377,33 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
                 ? <span className="pr-c-sub"><I.barcode size={12} /> {f.barkod}</span>
                 : <span className="pr-exp-lbl">Fiyat Satırı</span>}
             </td>
-            <td className="is-num">
+            <td className="is-num pr-td-stack">
               <div className="pr-exp-price">
                 <b>{fmtMoney(total, sembol)}</b>
                 {carpan !== 1 && <small>{fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</small>}
               </div>
+              <div className="pr-exp-sub">
+                {f.kdv_oran != null
+                  ? <span className="pr-pill">%{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>
+                  : <span className="pr-dash">—</span>}
+              </div>
             </td>
-            <td>
-              {f.kdv_oran != null
-                ? <span className="pr-pill">%{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>
-                : <span className="pr-dash">—</span>}
-            </td>
-            <td>
-              <span className="pr-pill is-unit">{f.birim_adi}</span>
-            </td>
-            <td className="pr-td-pack is-num">
-              <div className="pr-exp-pack">
-                <span>× {fmtCarpan(carpan)}</span>
-                {hasGr && (
-                  <small title={carpan !== 1 ? `${gr} gr × ${fmtCarpan(carpan)}` : undefined}>
-                    {fmtWeight(gr * carpan)}
-                  </small>
-                )}
+            <td className="pr-td-stack">
+              <div className="pr-exp-unit">
+                <span className="pr-pill is-unit">{f.birim_adi}</span>
+                <span className="pr-exp-mult">× {fmtCarpan(carpan)}</span>
               </div>
             </td>
             <td />
-            <td />
-            <td className="is-num">
-              {isk
-                ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span>
-                : <span className="pr-dash">—</span>}
+            <td className="is-num pr-td-stack">
+              <div className="pr-exp-iskgr">
+                {isk
+                  ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span>
+                  : <span className="pr-dash">—</span>}
+                {hasGr
+                  ? <small title={carpan !== 1 ? `${gr} gr × ${fmtCarpan(carpan)}` : undefined}>{fmtWeight(gr * carpan)}</small>
+                  : <small className="pr-dash">—</small>}
+              </div>
             </td>
             <td />
             <td className="pr-td-act">
@@ -445,7 +442,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], paraBi
       })}
       {addingNew && (
         <tr className="pr-exp-form">
-          <td colSpan={11}><PriceRowForm {...formProps} /></td>
+          <td colSpan={8}><PriceRowForm {...formProps} /></td>
         </tr>
       )}
     </>

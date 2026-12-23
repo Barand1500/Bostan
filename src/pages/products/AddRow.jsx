@@ -6,8 +6,8 @@ import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
 import { COLS, calcStockPackCheck, fmtMoney, getPackInfo, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
-// Tab sırası: ad → fiyat → ... → stok miktarı → (isteğe bağlı kodlar) → ekle düğmesi
-const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-t="gr"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isktip"]', '[data-t="isk"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
+// Tab sırası: ad → fiyat/kdv → birim/çarpan → kategori/marka → iskonto/gramaj → stok → kodlar → ekle düğmesi
+const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isk"]', '[data-t="isktip"]', '[data-t="gr"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
 
 const blank = (units) => ({
   name: '', price: '', birim_id: units[0]?.id ?? null, categoryIds: [], image: '', imageFile: null, inStock: true, para_birimi_id: 1,
@@ -179,43 +179,29 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         </div>
       </td>
 
-      <td className="is-num">
-        <div className="pr-add-price">
-          <div className={`pr-fl${bad.price ? ' is-bad' : ''}`}>
-            <span className="pr-fl-lbl">Fiyat</span>
-            <div className={`pr-igroup${bad.price ? ' is-bad' : ''}`}>
-              <input data-add="price" className="is-num" inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
-              {paraBirimleri.length > 1 ? (
-                <SelectDropdown
-                  data-t="cur"
-                  className="is-grp"
-                  minWidth={115}
-                  value={d.para_birimi_id}
-                  onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
-                  options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
-                  ariaLabel="Para Birimi"
-                />
-              ) : (
-                <span className="pr-igrp-suf">{paraBirimleri[0]?.sembol || '₺'}</span>
-              )}
-            </div>
+      <td className="pr-td-stack is-num">
+        <div className={`pr-fl${bad.price ? ' is-bad' : ''}`}>
+          <span className="pr-fl-lbl">Fiyat</span>
+          <div className={`pr-igroup${bad.price ? ' is-bad' : ''}`}>
+            <input data-add="price" className="is-num" inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+            {paraBirimleri.length > 1 ? (
+              <SelectDropdown
+                data-t="cur"
+                className="is-grp"
+                minWidth={115}
+                value={d.para_birimi_id}
+                onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
+                options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+                ariaLabel="Para Birimi"
+              />
+            ) : (
+              <span className="pr-igrp-suf">{paraBirimleri[0]?.sembol || '₺'}</span>
+            )}
           </div>
-          {(() => {
-            const pr = parseFloat(d.price);
-            const cp = parseFloat(d.carpan);
-            const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
-            if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
-              return <div className="pr-price-sub"><span className="is-net">×{cp} = {fmtMoney(pr * cp, pb?.sembol)}</span></div>;
-            }
-            return null;
-          })()}
         </div>
-      </td>
-
-      <td>
         <div className="pr-fl">
           <span className="pr-fl-lbl">KDV</span>
-          <div className="pr-igroup">
+          <div className="pr-igroup is-sm">
             <SelectDropdown
               data-t="kdv"
               className="is-grp is-grow"
@@ -232,9 +218,18 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             </div>
           </div>
         </div>
+        {(() => {
+          const pr = parseFloat(d.price);
+          const cp = parseFloat(d.carpan);
+          const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
+          if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
+            return <div className="pr-price-sub"><span className="is-net">×{cp} = {fmtMoney(pr * cp, pb?.sembol)}</span></div>;
+          }
+          return null;
+        })()}
       </td>
 
-      <td>
+      <td className="pr-td-stack">
         <div className="pr-fl">
           <span className="pr-fl-lbl">Birim</span>
           <SelectDropdown
@@ -247,14 +242,13 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             ariaLabel="Birim"
           />
         </div>
+        <div className="pr-fl">
+          <span className="pr-fl-lbl">Çarpan</span>
+          <input data-t="koli" className="pr-in is-mini is-num" type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="1" aria-label="Çarpan" />
+        </div>
       </td>
 
-      <td className="pr-td-pack is-num">
-        <div className="pr-fl"><span className="pr-fl-lbl">Çarpan</span><input data-t="koli" className="pr-in is-mini" type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="1" aria-label="Çarpan" /></div>
-        <div className="pr-fl"><span className="pr-fl-lbl">Gramaj (gr)</span><input data-t="gr" className="pr-in is-mini" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="0" aria-label="Gramaj" /></div>
-      </td>
-
-      <td>
+      <td className="pr-td-stack">
         <div className="pr-fl">
           <span className="pr-fl-lbl">Kategoriler</span>
           <PopCell r={-1} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}</span><I.chevDown size={14} /></span>}>
@@ -263,12 +257,9 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             )}
           </PopCell>
         </div>
-      </td>
-
-      <td>
         <div className="pr-fl">
           <span className="pr-fl-lbl">Marka</span>
-          <PopCell r={-1} c={COLS.marka} title="Marka" width={240} asButton className="pr-addcat" display={<span><span>{selectedMarka ? selectedMarka.ad : 'Marka Yok'}</span><I.chevDown size={14} /></span>}>
+          <PopCell r={-1} c={COLS.marka} title="Marka" width={240} asButton className="pr-addcat is-sm" display={<span><span>{selectedMarka ? selectedMarka.ad : 'Marka Yok'}</span><I.chevDown size={14} /></span>}>
             {({ close }) => (
               <OptionList
                 searchable
@@ -286,7 +277,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         </div>
       </td>
 
-      <td className="is-num">
+      <td className="pr-td-stack is-num">
         <div className="pr-fl">
           <span className="pr-fl-lbl">İskonto</span>
           <div className="pr-igroup">
@@ -296,6 +287,10 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
               <button type="button" className={d.iskonto_tipi === 'tutar' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'tutar')}>{paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1))?.sembol || '₺'}</button>
             </div>
           </div>
+        </div>
+        <div className="pr-fl">
+          <span className="pr-fl-lbl">Gramaj (gr)</span>
+          <input data-t="gr" className="pr-in is-mini is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="0" aria-label="Gramaj" />
         </div>
       </td>
 

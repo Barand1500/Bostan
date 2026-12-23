@@ -201,7 +201,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         </div>
       </td>
 
-      <td className="pr-td-num">
+      <td className="pr-td-num pr-td-stack">
         <TextCell
           r={r}
           c={COLS.price}
@@ -213,10 +213,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
           display={<><b>{Number(p.price).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> <em>{p.pbSembol || '₺'}</em></>}
           onCommit={(v) => { const n = parseFloat(v); if (!isNaN(n)) up({ price: n }); }}
         />
-      </td>
-
-      <td>
-        <PopCell r={r} c={COLS.kdv} title="KDV" width={220} display={hasKdv ? <span className="pr-pill">%{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'Dahil' : 'Hariç'}</span> : <span className="pr-dash">—</span>}>
+        <PopCell r={r} c={COLS.kdv} title="KDV" width={220} className="pr-c-stack-sub" display={hasKdv ? <span className="pr-pill">%{parseFloat(p.kdvOrani)} {isDahil(p.kdvDahil) ? 'Dahil' : 'Hariç'}</span> : <span className="pr-dash">—</span>}>
           {({ close }) => (
             <div className="pr-poplist">
               <OptionList options={kdvOptions} value={kdvCurrent} onPick={(v) => {
@@ -237,20 +234,16 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         </PopCell>
       </td>
 
-      <td>
+      <td className="pr-td-stack">
         <PopCell r={r} c={COLS.birim} title="Birim" width={200} display={<span className="pr-pill is-unit">{displayUnit}</span>}>
           {({ close }) => (
             <OptionList options={units.map((u) => ({ value: u.id, label: u.name }))} value={p.birimId} onPick={(v) => { up({ birim_id: v }); close(); }} />
           )}
         </PopCell>
-      </td>
-
-      <td className="pr-td-pack is-num">
         <TextCell r={r} c={COLS.koli} value={displayCarpan} kind="qty" className="pr-c-pack" title="Çarpan" display={`× ${displayCarpan}`} empty="× 1" onCommit={(v) => { const n = parseFloat(v); up({ carpan: Number.isFinite(n) && n > 0 ? n : 1 }); }} />
-        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
       </td>
 
-      <td>
+      <td className="pr-td-stack">
         <PopCell r={r} c={COLS.cats} title="Kategoriler" width={320} className="pr-c-cats" display={cats.length === 0 ? <span className="pr-dash">—</span> : (
           <span className="pr-cats">
             {cats.slice(0, 2).map((c) => <span key={c.id} className="pr-chip" title={catIndex.pathOf(c)}>{c.name}</span>)}
@@ -259,10 +252,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         )}>
           {({ close }) => <CatPanel ids={p.categoryIds || []} catIndex={catIndex} close={close} onChange={(ids) => up({ categoryIds: ids })} />}
         </PopCell>
-      </td>
-
-      <td>
-        <PopCell r={r} c={COLS.marka} title="Marka" width={240} display={p.markaAd ? <span className="pr-brand">{p.markaAd}</span> : p.markaGorsel ? <img className="pr-brandimg" src={p.markaGorsel} alt="" /> : <span className="pr-dash">—</span>}>
+        <PopCell r={r} c={COLS.marka} title="Marka" width={240} className="pr-c-stack-sub" display={p.markaAd ? <span className="pr-brand">{p.markaAd}</span> : p.markaGorsel ? <img className="pr-brandimg" src={p.markaGorsel} alt="" /> : <span className="pr-dash">—</span>}>
           {({ close }) => (
             <OptionList
               searchable
@@ -279,10 +269,11 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         </PopCell>
       </td>
 
-      <td className="pr-td-isk is-num">
+      <td className="pr-td-num pr-td-stack">
         <PopCell r={r} c={COLS.isk} title="İskonto" width={260} display={isk ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span> : <span className="pr-dash">—</span>}>
           {({ close }) => <IskPanel product={p} close={close} onSave={(str, tip) => up({ iskonto_orani: str, iskonto_tipi: tip })} />}
         </PopCell>
+        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
       </td>
 
       <td className="pr-td-stock is-num">
