@@ -6,7 +6,7 @@ import CategoryPicker from './CategoryPicker';
 import { SelectDropdown } from './cells';
 import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
-import { calcStockPackCheck, fmtDateTime, fmtMoney, getPackInfo, isDahil, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { calcStockPackCheck, fmtDateTime, getPackInfo, isDahil, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 function initialDraft(p, units, kdvOranlari) {
   if (!p) {
@@ -47,7 +47,6 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const isNew = !product;
   const [d, setD] = useState(() => initialDraft(product, units, kdvOranlari));
   const [imgChanged, setImgChanged] = useState(false);
-  const [more, setMore] = useState(() => !isNew);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
@@ -55,6 +54,8 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setError(''); };
 
   const selectedUnitName = units.find((u) => u.id === d.birim_id)?.name;
+  const activePb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
+  const activePbSembol = activePb?.sembol || '₺';
   const pack = getPackInfo(d.carpan, selectedUnitName, product?.fiyatlar);
   const hasPack = pack.carpan > 1;
   const stokModu = hasPack ? d.stok_modu : 'adet';
@@ -173,7 +174,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         <div className="pr-drawer-body">
           <div className="pr-top2">
             <div className="pr-photo">
-              <button type="button" className={`pr-photo-tile${validImg(d.image) ? ' has-img' : ''}`} onClick={() => fileRef.current?.click()} aria-label="Görsel seç">
+              <button type="button" className={`pr-photo-tile${validImg(d.image) ? ' has-img' : ''}`} onClick={() => fileRef.current?.click()} aria-label="Görsel Seç">
                 {validImg(d.image) ? <img src={d.image} alt="" /> : <><I.camera size={26} stroke={1.6} /><span>Görsel</span></>}
               </button>
               <input ref={fileRef} type="file" hidden accept="image/*" onChange={pickImage} />
@@ -189,53 +190,73 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
                 <span>Ürün Adı</span>
                 <input autoFocus={isNew} value={d.name} onChange={onName} placeholder="Örn. DOMATES" />
               </label>
-              <div className="pr-price-row">
+              <div className="pr-grid-2 is-tight">
                 <label className="pr-field">
-                  <span>Birim Fiyatı</span>
-                  <input inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" />
-                  {(() => {
-                    const pr = parseFloat(d.price);
-                    const cp = parseFloat(d.carpan);
-                    const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
-                    if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
-                      return <small className="pr-field-hint">Çarpanlı (×{cp}): <b>{fmtMoney(pr * cp, pb?.sembol)}</b></small>;
-                    }
-                    return null;
-                  })()}
+                  <span>Stok Kodu</span>
+                  <input value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="Stok Kodu" />
                 </label>
-                {paraBirimleri.length > 1 && (
-                  <div className="pr-field is-short">
-                    <span>Para Birimi</span>
-                    <SelectDropdown
-                      value={d.para_birimi_id}
-                      onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
-                      options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
-                      minWidth={140}
-                      ariaLabel="Para birimi"
-                    />
-                  </div>
-                )}
+                <label className="pr-field">
+                  <span>Barkod</span>
+                  <input value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="Barkod" />
+                </label>
               </div>
             </div>
           </div>
 
-          <div className="pr-grid-2">
+          <div className="pr-grid-2 is-keep">
+            <div className="pr-field">
+              <span>Fiyat</span>
+              <div className="pr-igroup is-lg">
+                <input className="is-num" inputMode="decimal" value={d.price} onChange={(e) => set('price', sanitizeDecimal(e.target.value))} placeholder="0,00" aria-label="Birim Fiyatı" />
+                {paraBirimleri.length > 1 ? (
+                  <SelectDropdown
+                    className="is-grp"
+                    value={d.para_birimi_id}
+                    onChange={(v) => set('para_birimi_id', parseInt(v, 10))}
+                    options={paraBirimleri.map((pb) => ({ value: pb.id, label: `${pb.sembol} ${pb.kisa_ad}` }))}
+                    minWidth={120}
+                    ariaLabel="Para Birimi"
+                  />
+                ) : (
+                  <span className="pr-igrp-suf">{activePbSembol}</span>
+                )}
+              </div>
+            </div>
+            <div className="pr-field">
+              <span>KDV</span>
+              <div className="pr-igroup is-lg">
+                <SelectDropdown
+                  className="is-grp is-grow"
+                  value={d.kdv}
+                  onChange={(v) => set('kdv', v)}
+                  options={[{ value: '', label: 'Yok' }, ...kdvOptions.map((k) => ({ value: k, label: `%${k}` }))]}
+                  placeholder="Yok"
+                  minWidth={110}
+                  ariaLabel="KDV Oranı"
+                />
+                <div className={`pr-igrp-seg${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
+                  <button type="button" disabled={d.kdv === ''} title="Dahil" aria-label="KDV Dahil" className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
+                  <button type="button" disabled={d.kdv === ''} title="Hariç" aria-label="KDV Hariç" className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="pr-grid-2 is-keep">
             <div className="pr-field">
               <span>Birim</span>
               <SelectDropdown
                 value={d.birim_id ?? ''}
                 onChange={(v) => set('birim_id', parseInt(v, 10))}
                 options={units.map((u) => ({ value: u.id, label: u.name }))}
-                minWidth={160}
+                minWidth={140}
                 ariaLabel="Birim"
               />
             </div>
-            <div className="pr-field">
-              <span>Stok Durumu</span>
-              <div className="pr-stockbox">
-                <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" onText="Stokta Var" offText="Stokta Yok" />
-              </div>
-            </div>
+            <label className="pr-field">
+              <span>Çarpan</span>
+              <input className="is-num" type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="1" />
+            </label>
           </div>
 
           <div className="pr-field">
@@ -243,97 +264,75 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
             <CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} />
           </div>
 
-          <div className="pr-grid-2">
-            <div className="pr-field">
-              <span>Marka</span>
-              <SelectDropdown
-                value={d.marka_id || ''}
-                options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
-                onChange={(v) => set('marka_id', v === '' ? null : v)}
-                placeholder="Marka Yok"
-                searchable
-                searchPlaceholder="Marka ara veya yeni yaz…"
-                ariaLabel="Marka"
-                onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
-              />
-            </div>
-            <div className="pr-field">
-              <span>Stok Miktarı <i>İsteğe Bağlı</i></span>
-              {hasPack ? (
-                <div className="pr-igroup is-lg">
-                  <input className="is-num" type="number" step="any" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" aria-label="Stok Miktarı" />
-                  <button type="button" className={`pr-igrp-tog${stokModu === 'koli' ? ' is-on' : ''}`} onClick={toggleStokModu} title="Adet / Koli girişi arasında geç">
-                    {stokModu === 'koli' ? pack.unit : 'Adet'}
-                  </button>
-                </div>
-              ) : (
-                <input type="number" step="0.01" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />
-              )}
-              {packCheck && (
-                <div className={`pr-qty-hint${packCheck.exact ? '' : ' is-warn'}`} style={{ justifyContent: 'flex-start' }}>
-                  {!packCheck.exact && <I.alert size={12} />}
-                  <span>
-                    {stokModu === 'koli'
-                      ? `= ${effectiveQty.toLocaleString('tr-TR')} Adet${packCheck.exact ? '' : ` · ${packCheck.summary}`}`
-                      : packCheck.warning || packCheck.summary}
-                  </span>
-                </div>
-              )}
-            </div>
+          <div className="pr-field">
+            <span>Marka</span>
+            <SelectDropdown
+              value={d.marka_id || ''}
+              options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+              onChange={(v) => set('marka_id', v === '' ? null : v)}
+              placeholder="Marka Yok"
+              searchable
+              searchPlaceholder="Marka ara veya yeni yaz…"
+              ariaLabel="Marka"
+              onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
+            />
           </div>
 
-          <label className="pr-field">
-            <span>Açıklama <i>İsteğe Bağlı</i></span>
-            <textarea rows={2} value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Müşterilerin göreceği kısa not" />
-          </label>
-
-          <button type="button" className={`pr-more${more ? ' is-open' : ''}`} onClick={() => setMore((m) => !m)} aria-expanded={more}>
-            <span><b>Daha Fazla Alan</b><small>Stok kodu, barkod, ambalaj, KDV, iskonto</small></span>
-            <I.chevDown size={18} />
-          </button>
-
-          {more && (
-            <div className="pr-more-body">
-              <div className="pr-grid-2">
-                <label className="pr-field"><span>Stok Kodu</span><input value={d.stok_kodu} onChange={(e) => set('stok_kodu', e.target.value)} placeholder="BK-100" /></label>
-                <label className="pr-field"><span>Barkod</span><input value={d.barkod} onChange={(e) => set('barkod', e.target.value)} placeholder="869…" /></label>
-              </div>
-              <div className="pr-grid-2">
-                <label className="pr-field"><span>Çarpan</span><input type="number" min="0.0001" step="any" value={d.carpan} onChange={(e) => set('carpan', e.target.value)} placeholder="1" /></label>
-                <label className="pr-field"><span>Gramaj (gr)</span><input type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="250" /></label>
-              </div>
-              <div className="pr-grid-2">
-                <div className="pr-field">
-                  <span>KDV Oranı</span>
-                  <SelectDropdown
-                    value={d.kdv}
-                    onChange={(v) => set('kdv', v)}
-                    options={[{ value: '', label: 'KDV Yok' }, ...kdvOptions.map((k) => ({ value: k, label: `%${k}` }))]}
-                    placeholder="KDV Yok"
-                    minWidth={140}
-                    ariaLabel="KDV Oranı"
-                  />
+          <div className="pr-grid-2 is-keep">
+            <div className="pr-field">
+              <span>İskonto</span>
+              <div className="pr-igroup is-lg">
+                <input className="is-num" value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder="0" aria-label="İskonto Değeri" />
+                <div className="pr-igrp-seg" role="group" aria-label="İskonto Türü">
+                  <button type="button" className={d.iskonto_tipi === 'oran' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'oran')}>%</button>
+                  <button type="button" className={d.iskonto_tipi === 'tutar' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'tutar')}>{activePbSembol}</button>
                 </div>
-                <div className="pr-field">
-                  <span>KDV Durumu</span>
-                  <div className={`pr-seg is-fill${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV durumu">
-                    <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>Dahil</button>
-                    <button type="button" disabled={d.kdv === ''} className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>Hariç</button>
-                  </div>
+              </div>
+            </div>
+            <label className="pr-field">
+              <span>Gramaj (gr)</span>
+              <input className="is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="0" />
+            </label>
+          </div>
+
+          <div className="pr-stock-row">
+            <div className="pr-grid-2 is-keep">
+              <div className="pr-field">
+                <span>Stok Durumu</span>
+                <div className="pr-stockbox">
+                  <Switch on={d.inStock} onChange={(v) => set('inStock', v)} label="Stok Durumu" onText="Var" offText="Yok" />
                 </div>
               </div>
               <div className="pr-field">
-                <span>İskonto <i>"20+10" gibi bileşik de yazılabilir</i></span>
-                <div className="pr-isk">
-                  <div className="pr-seg" role="group" aria-label="İskonto türü">
-                    <button type="button" className={d.iskonto_tipi === 'oran' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'oran')}>% Oran</button>
-                    <button type="button" className={d.iskonto_tipi === 'tutar' ? 'is-on' : ''} onClick={() => set('iskonto_tipi', 'tutar')}>Tutar</button>
+                <span>Miktar</span>
+                {hasPack ? (
+                  <div className="pr-igroup is-lg">
+                    <input className="is-num" type="number" step="any" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" aria-label="Stok Miktarı" />
+                    <button type="button" className={`pr-igrp-tog${stokModu === 'koli' ? ' is-on' : ''}`} onClick={toggleStokModu} title="Adet / Koli girişi arasında geç">
+                      {stokModu === 'koli' ? pack.unit : 'Adet'}
+                    </button>
                   </div>
-                  <input value={d.iskonto_orani} onChange={(e) => set('iskonto_orani', sanitizeIskonto(e.target.value))} placeholder={d.iskonto_tipi === 'oran' ? 'Örn. 10' : 'Örn. 5'} aria-label="İskonto değeri" />
-                </div>
+                ) : (
+                  <input className="is-num" type="number" step="any" value={d.stok_miktari} onChange={(e) => set('stok_miktari', e.target.value)} placeholder="0" />
+                )}
               </div>
             </div>
-          )}
+            {packCheck && (
+              <div className={`pr-qty-hint${packCheck.exact ? '' : ' is-warn'}`} style={{ justifyContent: 'flex-start', marginTop: 6 }}>
+                {!packCheck.exact && <I.alert size={12} />}
+                <span>
+                  {stokModu === 'koli'
+                    ? `= ${effectiveQty.toLocaleString('tr-TR')} Adet${packCheck.exact ? '' : ` · ${packCheck.summary}`}`
+                    : packCheck.warning || packCheck.summary}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <label className="pr-field">
+            <span>Açıklama</span>
+            <textarea rows={2} value={d.aciklama} onChange={(e) => set('aciklama', e.target.value)} placeholder="Müşterilerin göreceği kısa not" />
+          </label>
 
           {!isNew && (
             <PriceRowEditor
@@ -346,7 +345,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               onAskDelete={onAskDelete}
               notify={notify}
               protectLastRow
-              title="Varsayılan Birim / Fiyat Satırları"
+              title="Birim ve Fiyat Satırları"
             />
           )}
 

@@ -3,13 +3,13 @@ import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import { SelectDropdown } from './cells';
 import { I } from './icons';
-import { foldTr, iskontoLabel, sanitizeDecimal, sanitizeIskonto } from './helpers';
+import { foldTr, iskontoLabel, lower, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const META = {
-  categories: { title: 'Kategoriler', icon: 'folder', fieldLabel: 'Kategori Adı', placeholder: 'Yeni Kategori Adı', empty: 'Henüz kategori eklenmemiş.' },
-  units: { title: 'Birim Tanımları', icon: 'ruler', fieldLabel: 'Birim Adı', placeholder: 'Yeni Birim (kg, adet, koli…)', empty: 'Henüz birim tanımı eklenmemiş.' },
-  markalar: { title: 'Markalar', icon: 'tag', fieldLabel: 'Marka Adı', placeholder: 'Yeni Marka Adı', empty: 'Henüz marka eklenmemiş.' },
-  kdv: { title: 'KDV Oranları', icon: 'percent', fieldLabel: 'KDV Oranı (%)', placeholder: 'Oran (%)', empty: 'Henüz KDV oranı eklenmemiş.' },
+  categories: { title: 'Kategoriler', icon: 'folder', fieldLabel: 'Kategori Ara / Ekle', placeholder: 'Kategori ara veya yeni yaz…', itemNoun: 'kategorisi', empty: 'Henüz kategori eklenmemiş.' },
+  units: { title: 'Birim Tanımları', icon: 'ruler', fieldLabel: 'Birim Ara / Ekle', placeholder: 'Birim ara veya yeni yaz…', itemNoun: 'birimi', empty: 'Henüz birim tanımı eklenmemiş.' },
+  markalar: { title: 'Markalar', icon: 'tag', fieldLabel: 'Marka Ara / Ekle', placeholder: 'Marka ara veya yeni yaz…', itemNoun: 'markası', empty: 'Henüz marka eklenmemiş.' },
+  kdv: { title: 'KDV Oranları', icon: 'percent', fieldLabel: 'KDV Oranı (%)', placeholder: 'Oran (%)', itemNoun: 'KDV oranı', empty: 'Henüz KDV oranı eklenmemiş.' },
 };
 
 // İskonto rozeti: tıkla → küçük düzenleyici
@@ -27,7 +27,7 @@ function IskontoEdit({ orani, tipi, onSave }) {
   if (!draft) {
     return (
       <button type="button" className={`pr-iskpill${label ? ' is-set' : ''}`} title="İskonto — değiştirmek için tıklayın" onClick={() => setDraft({ tipi: tipi || 'oran', orani: orani != null ? String(orani) : '' })}>
-        <I.percent size={13} /> {label ? label.text : 'İskonto'}
+        <I.percent size={13} /> {label ? label.text : <span className="pr-iskpill-lbl">İskonto</span>}
       </button>
     );
   }
@@ -104,12 +104,28 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
   const [parent, setParent] = useState('');
   const [editingCatId, setEditingCatId] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
   const [brandImg, setBrandImg] = useState(null);
   const [brandFile, setBrandFile] = useState(null);
   const fileRef = useRef(null);
 
   const count = { categories: categories.length, units: units.length, markalar: markalar.length, kdv: kdvOranlari.length }[type];
+  const typed = input.trim();
+  const isSearchMode = !editingCatId && type !== 'kdv';
+  const needle = isSearchMode ? foldTr(typed) : '';
+
+  const isExactDup = (() => {
+    if (!typed) return false;
+    if (type === 'kdv') return kdvOranlari.some((k) => parseFloat(k.oran) === parseFloat(typed));
+    if (type === 'units') return units.some((u) => lower(u.name) === lower(typed));
+    if (type === 'categories') {
+      const parentId = parent ? parseInt(parent, 10) : null;
+      return categories.some((c) => lower(c.name) === lower(typed) && (c.parentId || null) === parentId);
+    }
+    if (type === 'markalar') return markalar.some((m) => lower(m.ad) === lower(typed));
+    return false;
+  })();
+
+  const canQuickAdd = isSearchMode && typed !== '' && !isExactDup;
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -122,22 +138,22 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
       if (result?.ok) { await refetchKdvOranlari(); setInput(''); } else setError(result?.error || 'KDV oranı eklenemedi.');
       return;
     }
-    const name = input.trim();
+    const name = typed;
     if (!name) return;
     if (type === 'units') {
-      if (units.some((u) => u.name.toLowerCase() === name.toLowerCase())) { setError(`"${name}" adlı birim zaten mevcut.`); return; }
+      if (units.some((u) => lower(u.name) === lower(name))) { setError(`"${name}" adlı birim zaten mevcut.`); return; }
       addUnit(name);
     } else if (type === 'categories') {
       if (editingCatId) {
         await updateCategory(editingCatId, name, parent || null);
         setEditingCatId(null);
       } else {
-        const dup = categories.some((c) => c.name.toLowerCase() === name.toLowerCase() && (c.parentId || null) === (parent ? parseInt(parent) : null));
+        const dup = categories.some((c) => lower(c.name) === lower(name) && (c.parentId || null) === (parent ? parseInt(parent, 10) : null));
         if (dup) { setError(`"${name}" adlı kategori zaten mevcut.`); return; }
         addCategory(name, parent || null);
       }
     } else if (type === 'markalar') {
-      if (markalar.some((m) => m.ad.toLowerCase() === name.toLowerCase())) { setError(`"${name}" adlı marka zaten mevcut.`); return; }
+      if (markalar.some((m) => lower(m.ad) === lower(name))) { setError(`"${name}" adlı marka zaten mevcut.`); return; }
       addMarka(name, brandImg, brandFile);
       setBrandImg(null);
       setBrandFile(null);
@@ -156,7 +172,6 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
     e.target.value = '';
   };
 
-  const needle = foldTr(q.trim());
   const list = useMemo(() => {
     if (type === 'units') return units.filter((u) => foldTr(u.name).includes(needle));
     if (type === 'markalar') return markalar.filter((m) => foldTr(m.ad).includes(needle)).sort((a, b) => ((a.sira ?? 0) - (b.sira ?? 0)) || a.ad.localeCompare(b.ad, 'tr'));
@@ -165,15 +180,13 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
     return catIndex.flat.filter((c) => foldTr(c.path).includes(needle));
   }, [type, units, markalar, kdvOranlari, catIndex, needle]);
 
-  const showSearch = type !== 'kdv' && count > 7;
-
   return (
     <Layer onClose={onClose}>
       <div className="adm-sheet pr-sheet is-manage" role="dialog" aria-modal="true" aria-label={meta.title}>
         <div className="adm-grip" />
         <div className="adm-sheet-head">
           <span className="pr-sheet-ico"><Ico size={22} /></span>
-          <div><h2>{meta.title}</h2><p>{count} kayıt</p></div>
+          <div><h2>{meta.title}</h2><p>{needle ? `${list.length} / ${count} kayıt` : `${count} kayıt`}</p></div>
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
 
@@ -191,8 +204,9 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                 </button>
               </>
             )}
-            <label className="bx-fl pr-manage-in">
+            <label className={`bx-fl pr-manage-in pr-manage-combo${isSearchMode ? ' has-ico' : ''}${input && !editingCatId ? ' has-clr' : ''}`}>
               <span className="bx-fl-lbl">{editingCatId ? 'Kategori Adı' : meta.fieldLabel}</span>
+              {isSearchMode && <I.search size={16} className="pr-manage-ico" />}
               <input
                 className="pr-input"
                 type="text"
@@ -200,10 +214,15 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                 value={input}
                 onChange={(e) => { setInput(type === 'kdv' ? sanitizeDecimal(e.target.value) : e.target.value); setError(''); }}
                 placeholder={editingCatId ? 'Kategori adını düzenleyin' : meta.placeholder}
-                aria-label={meta.placeholder}
+                aria-label={editingCatId ? 'Kategori Adı' : meta.fieldLabel}
               />
+              {input && !editingCatId && (
+                <button type="button" className="pr-manage-clr" onClick={() => { setInput(''); setError(''); }} aria-label="Temizle">
+                  <I.x size={14} />
+                </button>
+              )}
             </label>
-            <button type="submit" className="adm-btn pr-btn-sm" disabled={!input.trim()}>
+            <button type="submit" className="adm-btn pr-btn-sm" disabled={!typed || (!editingCatId && isExactDup)}>
               {editingCatId ? <><I.check size={16} stroke={2.4} /> Kaydet</> : <><I.plus size={16} stroke={2.4} /> Ekle</>}
             </button>
           </div>
@@ -224,21 +243,8 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
           {error && <div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div>}
         </form>
 
-        {showSearch && (
-          <label className="pr-manage-search bx-search-notch is-card">
-            <span className="bx-fl-lbl">Listede Ara</span>
-            <I.search size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Listede ara…" aria-label="Listede ara" />
-            {q && (
-              <button type="button" className="pr-manage-search-x" onClick={() => setQ('')} aria-label="Aramayı temizle">
-                <I.x size={14} />
-              </button>
-            )}
-          </label>
-        )}
-
         <div className="pr-manage-list">
-          {list.length === 0 && <div className="pr-manage-empty">{q ? 'Sonuç bulunamadı.' : meta.empty}</div>}
+          {list.length === 0 && !canQuickAdd && <div className="pr-manage-empty">{needle ? 'Sonuç bulunamadı.' : meta.empty}</div>}
 
           {type === 'units' && list.map((u) => (
             <div key={u.id} className="pr-mrow">
@@ -270,7 +276,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
           ))}
 
           {type === 'categories' && list.map((c) => (
-            <div key={c.id} className={`pr-mrow${editingCatId === c.id ? ' is-editing' : ''}`} style={{ paddingLeft: 14 + c.level * 20 }}>
+            <div key={c.id} className={`pr-mrow is-cat${editingCatId === c.id ? ' is-editing' : ''}`} style={{ '--lvl': c.level }}>
               <span className={`pr-treemark${c.level > 0 ? ' is-sub' : ''}`}>{c.level > 0 ? '↳' : <I.folder size={16} />}</span>
               <span className="pr-mrow-main">
                 <b>{c.name}</b>
@@ -319,6 +325,14 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
               </span>
             </div>
           ))}
+
+          {canQuickAdd && (
+            <button type="button" className="pr-catpick-item is-create" onClick={submit}>
+              <span className="pr-opt-plus"><I.plus size={14} stroke={2.6} /></span>
+              <span className="pr-catpick-name">“{typed}” {meta.itemNoun} ekle</span>
+              <kbd>Enter ↵</kbd>
+            </button>
+          )}
         </div>
       </div>
     </Layer>
