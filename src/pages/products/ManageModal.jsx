@@ -227,7 +227,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
               {editingCatId ? <><I.check size={16} stroke={2.4} /> Kaydet</> : <><I.plus size={16} stroke={2.4} /> Ekle</>}
             </button>
           </div>
-          {type === 'categories' && (editingCatId || canQuickAdd || parent !== '') && (
+          {type === 'categories' && !!editingCatId && (
             <div className="bx-fl">
               <span className="bx-fl-lbl">Üst Kategori</span>
               <SelectDropdown
