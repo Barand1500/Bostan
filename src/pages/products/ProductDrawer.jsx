@@ -3,10 +3,10 @@ import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import Switch from './Switch';
 import CategoryPicker from './CategoryPicker';
-import { SelectDropdown } from './cells';
+import { PopCell, SelectDropdown } from './cells';
 import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
-import { calcStockPackCheck, fmtDateTime, getPackInfo, isDahil, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { calcStockPackCheck, fmtDateTime, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 function initialDraft(p, units, kdvOranlari) {
   if (!p) {
@@ -54,6 +54,12 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setError(''); };
 
   const selectedUnitName = units.find((u) => u.id === d.birim_id)?.name;
+  const selectedCats = leafCategories(d.categoryIds || [], catIndex.byId);
+  const catLabel = selectedCats.length === 0
+    ? 'Kategori Seç'
+    : selectedCats.length === 1
+      ? selectedCats[0].name
+      : `${selectedCats[0].name} +${selectedCats.length - 1}`;
   const activePb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
   const activePbSembol = activePb?.sembol || '₺';
   const pack = getPackInfo(d.carpan, selectedUnitName, product?.fiyatlar);
@@ -259,23 +265,44 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
             </label>
           </div>
 
-          <div className="pr-field">
-            <span>Kategoriler</span>
-            <CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} />
-          </div>
+          <div className="pr-grid-2 is-keep">
+            <div className="pr-field">
+              <span>Kategoriler</span>
+              <PopCell
+                r={-1}
+                c={-1}
+                title="Kategoriler"
+                width={320}
+                maxHeight={380}
+                asButton
+                className={`pr-addcat pr-drawercat${selectedCats.length === 0 ? ' is-empty' : ''}`}
+                display={<span><span>{catLabel}</span><I.chevDown size={15} className="pr-caret" /></span>}
+              >
+                {({ close }) => (
+                  <div className="pr-catpanel is-add">
+                    <CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} startOpen />
+                    <div className="pr-pop-foot">
+                      <span>{d.categoryIds.length} seçili</span>
+                      <button type="button" className="adm-btn pr-btn-sm" onClick={() => close()}>Tamam</button>
+                    </div>
+                  </div>
+                )}
+              </PopCell>
+            </div>
 
-          <div className="pr-field">
-            <span>Marka</span>
-            <SelectDropdown
-              value={d.marka_id || ''}
-              options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
-              onChange={(v) => set('marka_id', v === '' ? null : v)}
-              placeholder="Marka Yok"
-              searchable
-              searchPlaceholder="Marka ara veya yeni yaz…"
-              ariaLabel="Marka"
-              onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
-            />
+            <div className="pr-field">
+              <span>Marka</span>
+              <SelectDropdown
+                value={d.marka_id || ''}
+                options={[{ value: '', label: 'Marka Yok' }, ...markalar.map((m) => ({ value: m.id, label: m.ad }))]}
+                onChange={(v) => set('marka_id', v === '' ? null : v)}
+                placeholder="Marka Yok"
+                searchable
+                searchPlaceholder="Marka ara veya yeni yaz…"
+                ariaLabel="Marka"
+                onCreate={async (name) => { const r = await addMarka(name); return r?.ok ? r.id : null; }}
+              />
+            </div>
           </div>
 
           <div className="pr-grid-2 is-keep">

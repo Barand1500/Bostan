@@ -4,7 +4,7 @@ import CategoryPicker from './CategoryPicker';
 import Switch from './Switch';
 import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { COLS, calcStockPackCheck, getPackInfo, isDahil, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { COLS, calcStockPackCheck, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 const TAB_ORDER = [
   '[data-edit="name"]', '[data-edit="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]',
@@ -193,7 +193,12 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
     setImgChanged(true);
   };
 
-  const catCount = d.categoryIds.length;
+  const selectedCats = leafCategories(d.categoryIds || [], catIndex.byId);
+  const catLabel = selectedCats.length === 0
+    ? 'Kategori Seç'
+    : selectedCats.length === 1
+      ? selectedCats[0].name
+      : `${selectedCats[0].name} +${selectedCats.length - 1}`;
   const selectedMarka = d.marka_id ? markalar.find((m) => m.id === d.marka_id) : null;
   const hasImg = validImg(d.image);
 
@@ -293,7 +298,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
       <td className="pr-td-stack">
         <div className="pr-fl">
           <span className="pr-fl-lbl">Kategoriler</span>
-          <PopCell r={r} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}</span><I.chevDown size={14} /></span>}>
+          <PopCell r={r} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catLabel}</span><I.chevDown size={14} /></span>}>
             {() => (
               <div className="pr-catpanel is-add"><CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} startOpen /></div>
             )}

@@ -4,7 +4,7 @@ import CategoryPicker from './CategoryPicker';
 import Switch from './Switch';
 import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { COLS, calcStockPackCheck, fmtMoney, getPackInfo, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { COLS, calcStockPackCheck, fmtMoney, getPackInfo, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 // Tab sırası: ad → fiyat/kdv → birim/çarpan → kategori/marka → iskonto/gramaj → stok → kodlar → ekle düğmesi
 const TAB_ORDER = ['[data-add="name"]', '[data-add="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]', '[data-t="birim"]', '[data-t="koli"]', '[data-cell="-1:10"]', '[data-cell="-1:11"]', '[data-t="isk"]', '[data-t="isktip"]', '[data-t="gr"]', '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]', '[data-t="addbtn"]'];
@@ -144,7 +144,12 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
     setD((p) => ({ ...p, image: '', imageFile: null }));
   };
 
-  const catCount = d.categoryIds.length;
+  const selectedCats = leafCategories(d.categoryIds || [], catIndex.byId);
+  const catLabel = selectedCats.length === 0
+    ? 'Kategori Seç'
+    : selectedCats.length === 1
+      ? selectedCats[0].name
+      : `${selectedCats[0].name} +${selectedCats.length - 1}`;
   const selectedMarka = d.marka_id ? markalar.find((m) => m.id === d.marka_id) : null;
   const hasImg = validImg(d.image);
 
@@ -253,7 +258,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
       <td className="pr-td-stack">
         <div className="pr-fl">
           <span className="pr-fl-lbl">Kategoriler</span>
-          <PopCell r={-1} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catCount ? `${catCount} Kategori` : 'Kategori Seç'}</span><I.chevDown size={14} /></span>}>
+          <PopCell r={-1} c={COLS.cats} title="Kategoriler" width={340} asButton className="pr-addcat" display={<span><span>{catLabel}</span><I.chevDown size={14} /></span>}>
             {() => (
               <div className="pr-catpanel is-add"><CategoryPicker value={d.categoryIds} onChange={(v) => set('categoryIds', v)} catIndex={catIndex} startOpen /></div>
             )}
