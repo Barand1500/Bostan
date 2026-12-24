@@ -12,7 +12,7 @@ import OrderTicket from './customer/OrderTicket';
 import BarcodeScanner from './customer/BarcodeScanner';
 import ProfilePanel from './customer/ProfilePanel';
 import Barcode from './customer/Barcode';
-import { buildLines, countItems, fmtQty, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
+import { buildLines, fmtQty, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
 import { defaultVisual } from './customer/facts';
 import { Ico } from './customer/icons';
 import { fmtNum, parseDiscount, resolveActivePriceList, resolveIskontoOrder } from './customer/pricing';
@@ -332,7 +332,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     [cart, productById, ozelFiyatlar, listOn, discount, categories, markalar, order],
   );
   const cartSum = useMemo(() => summarize(cartLines), [cartLines]);
-  const cartCount = countItems(cart);
+  // Rozet, sepet paneliyle aynı sayar: yalnızca siparişe girecek kalemler (stokta olmayan / silinmiş sayılmaz)
+  const cartCount = cartSum.count;
 
   /* ---------- Sepete ekleme: ürün görseli sepete uçar, sepet düğmesi zıplar ---------- */
   const bumpCart = useCallback(() => {

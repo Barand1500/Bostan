@@ -32,8 +32,6 @@ export function setQty(cart, pid, unitKey, qty) {
   return next;
 }
 
-export const countItems = (cart) => Object.values(cart).reduce((s, u) => s + Object.keys(u).length, 0);
-
 // Sepetteki her satırın güncel fiyatı ve kazancı
 export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = false, discount, categories, markalar, order }) {
   const lines = [];
