@@ -165,7 +165,7 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
 
 /**
  * describeUnits() çıktısından Ayarlar → Fiyat Gösterim Şekli'ne göre varsayılan birimi seçer.
- * Seçilen birim üründe yoksa otomatik Adet/birim satırına düşer.
+ * Seçilen birim üründe yoksa ya da fiyatı boşsa (liste resolveActivePriceList ile ayıklanır) otomatik Adet/birim satırına düşer.
  */
 export function pickDefaultUnit(ds, mode = 'birim') {
   if (!Array.isArray(ds) || ds.length === 0) return null;

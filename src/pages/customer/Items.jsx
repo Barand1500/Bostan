@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
 import { describeUnits, nameText, pickDefaultUnit, specRows } from './facts';
@@ -35,36 +36,149 @@ const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpper
 const unitLabel = (d) => cap(d.priceMain.unit);
 const packMark = (d) => (d.pr.carpan > 1 ? `×${String(Math.round(d.pr.carpan * 1000) / 1000).replace('.', ',')}` : '');
 
-/** Fiyat satırları: birden çok birimde satırlar aynı zamanda birim seçicidir */
-export function PriceStack({ ds, d, onSel, kdv = true }) {
-  const multi = ds.length > 1;
-  const lines = multi
-    ? ds.map(x => ({ key: x.idx, idx: x.idx, unit: unitLabel(x), mark: packMark(x), pack: x.pr.carpan > 1, n: x.priceMain.n, sym: x.pr.sembol, crossed: x.idx === d.idx ? x.priceMain.crossed : null, strong: x.idx === d.idx }))
-    : [{ key: 'main', unit: unitLabel(d), mark: d.priceMain.packed ? packMark(d) : '', pack: !!d.priceMain.packed, n: d.priceMain.n, sym: d.pr.sembol, crossed: d.priceMain.crossed, strong: true }];
+const UnitIcon = ({ pack, size = 13 }) => (pack ? <Ico.box size={size} stroke={2.1} /> : <Ico.piece size={size} stroke={2.1} />);
+
+/*
+ * Birim seçici (yalnızca birden çok birimi olan üründe): birim etiketi açılır kutudur.
+ * Tıklayınca birimler fiyatlarıyla listelenir; seçilen birimin fiyatı etiketin yanına gelir.
+ * Liste sayfanın üst katmanında açılır (kartın kenarı kesmez); dışarı dokunma, Esc ya da kaydırma kapatır.
+ * Seçim hatırlanmaz: her açılışta panelde seçilen varsayılan birim gelir (patron).
+ */
+function UnitPicker({ ds, d, onSel, block = false }) {
+  const [host, setHost] = useState(null);   // açıkken listenin konduğu .cp-root
+  const [pos, setPos] = useState(null);
+  const btnRef = useRef(null);
+  const menuRef = useRef(null);
+  const id = useId();
+  const open = !!host;
+
+  const shut = (focusBack) => {
+    setHost(null);
+    setPos(null);
+    if (focusBack) btnRef.current?.focus();
+  };
+  const toggle = () => {
+    if (open) { shut(false); return; }
+    setHost(btnRef.current?.closest('.cp-root') || document.body);
+  };
+
+  // Konum: etiketin altına, sığmazsa üstüne; ekranın kenarından taşmaz
+  useLayoutEffect(() => {
+    if (!open || !btnRef.current || !menuRef.current) return;
+    const b = btnRef.current.getBoundingClientRect();
+    const w = Math.min(Math.max(b.width, 280), window.innerWidth - 16);
+    const h = menuRef.current.offsetHeight;
+    const left = Math.min(Math.max(8, b.left - 4), window.innerWidth - w - 8);
+    const up = b.bottom + 6 + h > window.innerHeight - 12 && b.top - 6 - h > 8;
+    setPos({ left, top: up ? b.top - 6 - h : b.bottom + 6, w, up });
+  }, [open]);
+
+  // Açılınca seçili birime odaklan
+  useEffect(() => {
+    if (pos) menuRef.current?.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [pos]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const inside = (t) => menuRef.current?.contains(t) || btnRef.current?.contains(t);
+    const onDown = (e) => { if (!inside(e.target)) { setHost(null); setPos(null); } };
+    const onScroll = (e) => { if (!menuRef.current?.contains(e.target)) { setHost(null); setPos(null); } };
+    const onResize = () => { setHost(null); setPos(null); };
+    document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
+
+  const onMenuKey = (e) => {
+    const opts = [...menuRef.current.querySelectorAll('[role="option"]')];
+    const i = opts.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); opts[(n + opts.length) % opts.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(opts.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); shut(true); }
+    else if (e.key === 'Tab') shut(false);
+  };
+  const pick = (e, idx) => {
+    e.stopPropagation();
+    onSel(idx);
+    shut(true);
+  };
+
   return (
-    <div className={`cp-prices${multi ? ' is-multi' : ''}`} role={multi ? 'radiogroup' : undefined} aria-label={multi ? 'Birim seçin' : undefined}>
-      {lines.map(l => {
-        const row = (
-          <>
-            {/* Birim etiketi: adet tek parça, koli kutu ikonuyla (patron: "adet sönük kalmış") */}
-            <span className="cp-pl-u">{l.pack ? <Ico.box size={13} stroke={2.1} /> : <Ico.piece size={13} stroke={2.1} />}{l.unit}{l.mark && <small>{l.mark}</small>}</span>
-            <Money n={l.n} sym={l.sym} />
-          </>
-        );
-        return (
-          <div key={l.key} className={`cp-pl${l.strong ? ' is-main' : ''}`}>
-            {l.crossed != null && (
-              <div className="cp-pl-old">
-                <Off label={d.dealLabel} />
-                <s><Money n={l.crossed} sym={l.sym} /></s>
-              </div>
-            )}
-            {multi
-              ? <button type="button" role="radio" aria-checked={l.strong} className="cp-pl-row" onClick={() => onSel(l.idx)}>{row}</button>
-              : <div className="cp-pl-row">{row}</div>}
+    <>
+      <button
+        ref={btnRef} type="button" className={`cp-pl-u is-pick${block ? ' is-block' : ''}${open ? ' is-open' : ''}`}
+        aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
+        aria-label={`Birim: ${unitLabel(d)}. Değiştirmek için tıklayın`}
+        onClick={toggle}
+        onKeyDown={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); toggle(); } }}
+      >
+        <UnitIcon pack={d.pr.carpan > 1} />
+        <span className="cp-pl-un">{unitLabel(d)}{block && d.pr.carpan > 1 && <small>{packMark(d)}</small>}</span>
+        <Ico.down size={14} stroke={2.4} className="cp-pl-caret" />
+      </button>
+      {open && createPortal(
+        <div
+          ref={menuRef} id={id} role="listbox" aria-label="Birim seçin" onKeyDown={onMenuKey}
+          className={`cp-umenu${pos?.up ? ' is-up' : ''}`}
+          style={pos ? { left: pos.left, top: pos.top, width: pos.w } : { left: 0, top: 0, visibility: 'hidden' }}
+        >
+          <p className="cp-umenu-h">Birim seçin</p>
+          {ds.map((x) => {
+            const on = x.idx === d.idx;
+            return (
+              <button key={x.idx} type="button" role="option" aria-selected={on} className={`cp-uopt${on ? ' is-on' : ''}`} onClick={(e) => pick(e, x.idx)}>
+                <span className="cp-uopt-ico"><UnitIcon pack={x.pr.carpan > 1} size={16} /></span>
+                <span className="cp-uopt-name">
+                  <b>{unitLabel(x)}</b>
+                  {x.pr.carpan > 1 && <small>{packMark(x)}</small>}
+                </span>
+                <Money n={x.priceMain.n} sym={x.pr.sembol} />
+                <span className="cp-uopt-tick">{on && <Ico.check size={13} />}</span>
+              </button>
+            );
+          })}
+        </div>,
+        host,
+      )}
+    </>
+  );
+}
+
+/*
+ * Fiyat: eski fiyat üstte, yeni fiyat altta; solunda birim.
+ * Birden çok birim varsa birim etiketi açılır kutudur (UnitPicker); tek birimde yalnızca etiket durur.
+ * stacked (raf kartı): kart dar olduğu için açılır kutu fiyatın üstünde tam genişlikte durur, fiyat sağda tek başına.
+ */
+export function PriceStack({ ds, d, onSel, kdv = true, stacked = false }) {
+  const multi = ds.length > 1;
+  const pack = multi ? d.pr.carpan > 1 : !!d.priceMain.packed;
+  const mark = pack ? packMark(d) : '';
+  const crossed = d.priceMain.crossed;
+  return (
+    <div className={`cp-prices${multi ? ' is-multi' : ''}`}>
+      {multi && stacked && <UnitPicker ds={ds} d={d} onSel={onSel} block />}
+      <div className="cp-pl is-main">
+        {crossed != null && (
+          <div className="cp-pl-old">
+            <Off label={d.dealLabel} />
+            <s><Money n={crossed} sym={d.pr.sembol} /></s>
           </div>
-        );
-      })}
+        )}
+        <div className="cp-pl-row">
+          {multi
+            ? (!stacked && <UnitPicker ds={ds} d={d} onSel={onSel} />)
+            : <span className="cp-pl-u"><UnitIcon pack={pack} />{unitLabel(d)}{mark && <small>{mark}</small>}</span>}
+          <Money n={d.priceMain.n} sym={d.pr.sembol} />
+        </div>
+      </div>
       {kdv && (d.kdv || d.tl) && (
         <p className="cp-kdv">
           {d.kdv?.short}
@@ -92,7 +206,7 @@ function Tag({ p, d, ds, ctx, onSel, onOpen }) {
           ))}
         </ul>
       )}
-      <PriceStack ds={ds} d={d} onSel={onSel} />
+      <PriceStack ds={ds} d={d} onSel={onSel} stacked />
       {(gr || koli) && (
         <div className="cp-foot">
           <span>{gr && <><Ico.scale size={13} /> {gr.v}</>}</span>

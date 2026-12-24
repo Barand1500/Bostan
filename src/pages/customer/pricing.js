@@ -41,13 +41,30 @@ export const resolveIskontoOrder = (iskontoSirasi) => {
 /**
  * Ürünün fiyat listesini seçer: özel liste (ör. BAYİ) varsa onu, yoksa Varsayılan satırlarını döner.
  */
+/*
+ * Fiyatı girilmemiş (boş ya da 0) birim satırı satılamaz: müşteriye seçenek olarak çıkmaz, varsayılan birim de olamaz.
+ * Ör. panelde varsayılan "Koli" ama ürünün Koli fiyatı boş → o üründe Adet görünür.
+ * Hiçbir satırın fiyatı yoksa liste olduğu gibi kalır. Aynı diziye hep aynı dizi döner (memo bozulmaz).
+ */
+const sellableCache = new WeakMap();
+export function sellableRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  let out = sellableCache.get(rows);
+  if (!out) {
+    const ok = rows.filter((r) => parseFloat(r?.fiyat) > 0);
+    out = ok.length === rows.length || ok.length === 0 ? rows : ok;
+    sellableCache.set(rows, out);
+  }
+  return out;
+}
+
 export function resolveActivePriceList(p, ozelFiyatlar, hasFiyatTanimi) {
   const custom = hasFiyatTanimi && Array.isArray(ozelFiyatlar?.[p.id]) && ozelFiyatlar[p.id].length > 0
     ? ozelFiyatlar[p.id]
     : null;
-  if (custom) return { list: custom, isCustomList: true };
+  if (custom) return { list: sellableRows(custom), isCustomList: true };
   const def = Array.isArray(p?.fiyatlar) && p.fiyatlar.length > 0 ? p.fiyatlar : null;
-  return { list: def, isCustomList: false };
+  return { list: sellableRows(def), isCustomList: false };
 }
 
 function findMatchingDefaultRow(defaultList, target) {
@@ -184,7 +201,8 @@ export const isBaseUnitMode = (mode) => {
   return !k || k === 'birim' || k === 'adet';
 };
 
-export const shouldShowUnitAsMain = (rows, pr, mode = 'birim') => {
+export const shouldShowUnitAsMain = (rawRows, pr, mode = 'birim') => {
+  const rows = sellableRows(rawRows);
   const single = !Array.isArray(rows) || rows.length <= 1;
   if (!single || !(pr?.carpan > 1)) return false;
   if (isBaseUnitMode(mode)) return true;
@@ -193,9 +211,10 @@ export const shouldShowUnitAsMain = (rows, pr, mode = 'birim') => {
 
 /**
  * Ayarlar → Fiyat Gösterim Şekli ('birim' | 'Adet' | 'Koli' | 'Paket' | 'Poşet'...) göre varsayılan fiyat satırını seçer.
- * Seçilen birim üründe yoksa otomatik Adet/birim satırına (veya en düşük çarpanlı satıra) düşer.
+ * Seçilen birim üründe yoksa ya da fiyatı boşsa otomatik Adet/birim satırına (veya en düşük çarpanlı satıra) düşer.
  */
-export function pickDefaultUnitRow(rows, mode = 'birim') {
+export function pickDefaultUnitRow(rawRows, mode = 'birim') {
+  const rows = sellableRows(rawRows);
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const carpanOf = (r) => (parseFloat(r?.carpan) > 0 ? parseFloat(r.carpan) : 1);
 
@@ -222,7 +241,7 @@ export function pickDefaultUnitRow(rows, mode = 'birim') {
 export function sortPriceTL({ p, ozelList, isCustomList = false, defaultList = null, discount = 0, categories, markalar, order, hasFiyatTanimi, fiyatGosterim }) {
   const activeList = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : (Array.isArray(p?.fiyatlar) && p.fiyatlar.length > 0 ? p.fiyatlar : null);
   const ozelFiyat = activeList ? (fiyatGosterim ? pickDefaultUnitRow(activeList, fiyatGosterim) : activeList[0]) : null;
-  const customFlag = isCustomList || (!!hasFiyatTanimi && Array.isArray(ozelList) && ozelList.length > 0 && ozelList !== p?.fiyatlar);
+  const customFlag = isCustomList || (!!hasFiyatTanimi && Array.isArray(ozelList) && ozelList.length > 0 && ozelList !== sellableRows(p?.fiyatlar));
   const pr = computePricing({ p, ozelFiyat, isCustomList: customFlag, defaultList: defaultList || p?.fiyatlar, discount, categories, markalar, order });
   if (fiyatGosterim && shouldShowUnitAsMain(activeList, pr, fiyatGosterim)) {
     return pr.finalUnitPrice * (pr.kur || 1);
