@@ -602,8 +602,8 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
       <div className="pr-pre-head">
         <span>{title || 'Birim ve Fiyat Satırları'}</span>
         {edit && hideActions ? (
-          <button type="button" className="pr-pre-add is-cancel" onClick={cancel}>
-            <I.x size={13} stroke={2.4} /> Vazgeç
+          <button type="button" className="pr-pre-add is-cancel" onClick={cancel} title="Vazgeç" aria-label="Vazgeç">
+            <I.x size={16} />
           </button>
         ) : !addingNew && (
           <button type="button" className="pr-pre-add" onClick={openNew}>
