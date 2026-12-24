@@ -28,18 +28,13 @@
 
 /* ---------- Üst bölüm ---------- */
 .pr-top { position: relative; z-index: 20; }
-.pr-head { position: relative; z-index: 3; display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 24px; flex-wrap: wrap; margin-bottom: 24px; }
-.pr-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; animation: pr-rise .7s var(--bx-ease) both; }
+.pr-head { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px 14px; flex-wrap: wrap; margin-bottom: 24px; }
+.pr-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-right: auto; animation: pr-rise .7s var(--bx-ease) both; }
 .pr-title h1 { font-size: 36px; font-weight: 800; letter-spacing: -.045em; line-height: 1.05; }
 .pr-title p { font-size: 15px; font-weight: 500; color: var(--bx-mute); }
 .pr-title p b { color: var(--bx-ink); font-weight: 700; }
 .pr-title p .is-out { color: var(--bx-bad); font-weight: 600; }
-.pr-help-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--bx-paper-2); color: var(--bx-mute); font-size: 15px; font-weight: 700; font-family: var(--bx-display); transition: background .2s, color .2s, transform .35s var(--bx-spring); }
-.pr-help-btn:hover { background: var(--bx-accent-tint); color: var(--bx-accent-deep); transform: rotate(-10deg) scale(1.08); }
 .pr-help-sheet { width: min(100%, 560px); max-height: min(88dvh, 760px); }
-.pr-help-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px 18px; border-top: 1px solid var(--bx-line); background: #fff; }
-.pr-help-key { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bx-mute); }
-.pr-help-key kbd { display: inline-grid; place-items: center; min-width: 28px; height: 24px; padding: 0 7px; border-radius: 7px; background: var(--bx-paper); box-shadow: inset 0 0 0 1px var(--bx-line-2); font: 600 12px var(--bx-display); color: var(--bx-ink-2); }
 
 .pr-actions { display: flex; align-items: center; gap: 10px; animation: pr-rise .7s var(--bx-ease) .06s both; }
 .pr-btn { height: 46px; padding: 0 18px; border-radius: 14px; font-size: 14.5px; }
@@ -637,6 +632,8 @@
   transition: background .2s, transform .25s var(--bx-spring);
 }
 .pr-pre-add:hover { background: var(--bx-accent-soft); transform: translateY(-1px); }
+.pr-pre-add.is-cancel { background: var(--bx-paper); color: var(--bx-mute); box-shadow: inset 0 0 0 1px var(--bx-line-2); }
+.pr-pre-add.is-cancel:hover { background: var(--bx-paper-2); color: var(--bx-ink); }
 .pr-field-hint { font-size: 12px; color: var(--bx-accent-deep); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .pr-icobtn.is-active { background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
 
@@ -903,12 +900,12 @@
    TELEFON: alt çubuk menüsü var; kart listesi, alttan açılan sayfalar, yüzen "+" düğmesi
    ===================================================================== */
 @media (max-width: 860px) {
-  .pr-head { gap: 10px; margin-bottom: 10px; }
-  .pr-title { width: 100%; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .pr-head { gap: 10px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+  .pr-title { flex: 1; min-width: 0; width: auto; order: 1; flex-wrap: nowrap; align-items: center; gap: 8px; margin-right: 0; }
   .pr-title h1 { font-size: 21px; white-space: nowrap; flex: none; }
   .pr-title p { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .pr-title .pr-help-btn { margin-left: auto; width: 28px; height: 28px; font-size: 13px; flex: none; }
-  .pr-actions { position: relative; width: 100%; gap: 8px; }
+  .pr-head > .adm-help-btn { order: 2; }
+  .pr-actions { order: 3; position: relative; width: 100%; gap: 8px; }
   .pr-actions .pr-btn { flex: 1; height: 38px; padding: 0 10px; border-radius: 12px; font-size: 13px; gap: 5px; white-space: nowrap; }
   .pr-actions .pr-btn-madd { display: inline-flex; flex: 1.15; }
   .pr-actions .pr-btn-excel { flex: 0.85; }
@@ -959,8 +956,6 @@
   .pr-layer .adm-grip { display: block; position: absolute; top: 9px; left: 50%; width: 42px; height: 5px; margin-left: -21px; border-radius: 5px; background: var(--bx-line-2); z-index: 2; }
   .pr-layer.is-center .adm-grip { display: none; }
   .pr-layer.is-center .pr-help-sheet { max-height: min(86dvh, calc(100dvh - 32px)); border-radius: var(--bx-r-xl); }
-  .pr-help-foot { justify-content: flex-end; padding: 12px 18px 16px; }
-  .pr-help-key { display: none; }
   .pr-drawer { width: 100%; height: auto; max-height: 94dvh; border-radius: var(--bx-r-xl) var(--bx-r-xl) 0 0; animation: adm-up .6s var(--bx-ease) both; }
   .pr-sheet.is-manage, .pr-sheet.is-med, .pr-sheet.is-wide, .pr-sheet.is-narrow { width: 100%; }
   .pr-sheet.is-narrow { border-radius: var(--bx-r-xl); }

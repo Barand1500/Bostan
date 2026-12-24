@@ -1,5 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- yalnızca ikon bileşenlerinden oluşan nesne */
 // Ürünler sayfası ikonları: tek çizgi stili, currentColor
+import { A } from '../../components/admin/icons';
+
 const S = ({ size = 20, stroke = 1.8, children, ...p }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
     {children}
@@ -33,4 +35,5 @@ export const I = {
   info: (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.2M12 7.6v.1" /></S>,
   filter: (p) => <S {...p}><path d="M4 6h16M7 12h10M10 18h4" /></S>,
   hash: (p) => <S {...p}><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></S>,
+  help: A.help,
 };

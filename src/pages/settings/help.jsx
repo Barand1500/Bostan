@@ -38,11 +38,12 @@ export default function HelpSheet({ sectionId, ids, isMobile = false, onClose })
       sub={one ? 'Kısa Rehber' : 'Bölüm Bölüm Kısa Bir Rehber'}
       onClose={onClose}
       wide={!one}
+      footerClass="adm-help-foot"
       footer={(
-        <div className="st-help-bar">
-          {!isMobile && <span className="st-help-key"><kbd>F1</kbd> · <kbd>/</kbd> ara · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet</span>}
-          <button type="button" className="st-btn st-btn-sm" onClick={onClose}>Anladım</button>
-        </div>
+        <>
+          {!isMobile && <span className="adm-help-key"><kbd>F1</kbd> · <kbd>/</kbd> ara · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet</span>}
+          <button type="button" className="adm-btn adm-help-ok" onClick={onClose}>Anladım</button>
+        </>
       )}
     >
       <HelpBody ids={one ? [one.id] : ids} />

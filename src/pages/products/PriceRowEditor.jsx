@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
@@ -6,7 +6,7 @@ import { applyCarpanToPriceForm, blankPriceForm, calcPriceBreakdown, fmtDateTime
 
 const fmtCarpan = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 
-export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave, onCancel }) {
+export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave, onCancel, hideActions = false }) {
   const upd = (k, v) => setForm((p) => ({ ...p, [k]: v }));
   const pb = (paraBirimleri || []).find((x) => Number(x.id) === Number(form.para_birimi_id || 1));
   const sembol = pb?.sembol || '₺';
@@ -94,10 +94,12 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
       <label className="pr-field is-gr"><span>Gramaj (gr)</span>
         <input className="is-num" type="number" min="0" step="0.01" value={form.adet_gr} onChange={(e) => setForm((p) => ({ ...p, adet_gr: e.target.value, _grManual: true }))} placeholder="0" title={grTitle} />
       </label>
-      <div className="pr-plform-act">
-        <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
-        <button type="button" className="adm-btn" disabled={saving} onClick={onSave}>{saving ? '…' : 'Kaydet'}</button>
-      </div>
+      {!hideActions && (
+        <div className="pr-plform-act">
+          <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
+          <button type="button" className="adm-btn" disabled={saving} onClick={onSave}>{saving ? '…' : 'Kaydet'}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -489,7 +491,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], produc
 /**
  * Tek bir ürünün belirli bir fiyat listesindeki (ör. Varsayılan) birim + çarpan satırlarını yönetir.
  */
-export default function PriceRowEditor({ urunId, listId, rows = [], product = null, paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false, title }) {
+export default function PriceRowEditor({ urunId, listId, rows = [], product = null, paraBirimleri = [], onChanged, onAskDelete, notify, protectLastRow = false, title, hideActions = false, editorRef = null }) {
   const { units, kdvOranlari } = useData();
   const [edit, setEdit] = useState(null); // null | { fiyatId: number|null }
   const [form, setForm] = useState({});
@@ -500,16 +502,26 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
   const openEdit = (f) => { setEdit({ fiyatId: f.id }); setForm(formFromPriceRow(f, base)); };
   const cancel = () => { setEdit(null); setForm({}); };
 
-  const save = async () => {
-    if (!edit) return;
+  const save = async (opts = {}) => {
+    const { skipNotify = false, skipRefresh = false } = opts;
+    if (!edit) return { ok: true, editedPrimary: false };
     const { carpan, totalFiyat, unitFiyat, unitGr } = priceFormToUnitPayload(form);
-    if (isNaN(totalFiyat) || totalFiyat < 0) { notify?.('Lütfen geçerli bir fiyat girin (0 veya daha büyük).', 'err'); return; }
-    if (isNaN(carpan) || carpan <= 0) { notify?.('Çarpan 0\'dan büyük olmalıdır.', 'err'); return; }
+    if (isNaN(totalFiyat) || totalFiyat < 0) {
+      const msg = 'Lütfen geçerli bir fiyat girin (0 veya daha büyük).';
+      if (!skipNotify) notify?.(msg, 'err');
+      return { ok: false, error: msg };
+    }
+    if (isNaN(carpan) || carpan <= 0) {
+      const msg = 'Çarpan 0\'dan büyük olmalıdır.';
+      if (!skipNotify) notify?.(msg, 'err');
+      return { ok: false, error: msg };
+    }
     const birimId = parseInt(form.birim_id, 10) || units[0]?.id || 1;
     const dup = rows.some((r) => r.id !== edit.fiyatId && Number(r.birim_id) === birimId && Math.abs((parseFloat(r.carpan) || 1) - carpan) < 0.0001);
     if (dup) {
-      notify?.('Bu ürün için aynı birim ve çarpan zaten eklenmiş.', 'err');
-      return;
+      const msg = 'Bu ürün için aynı birim ve çarpan zaten eklenmiş.';
+      if (!skipNotify) notify?.(msg, 'err');
+      return { ok: false, error: msg };
     }
     const iskStr = String(form.iskonto_orani ?? '').trim();
     const body = {
@@ -526,6 +538,7 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
       barkod: form.barkod?.trim() || null,
       adet_gr: unitGr,
     };
+    const editedPrimary = edit.fiyatId != null && (edit.fiyatId === product?.primaryFiyatId || edit.fiyatId === rows[0]?.id);
     setSaving(true);
     try {
       const res = await fetch(edit.fiyatId ? `/api/fiyatlar/${edit.fiyatId}` : '/api/fiyatlar', {
@@ -535,17 +548,37 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
       });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
-        notify?.(`Fiyat kaydedilemedi${e.error ? `: ${e.error}` : '.'}`, 'err');
-      } else {
-        await onChanged?.();
-        cancel();
-        notify?.('Fiyat kaydedildi.');
+        const msg = `Fiyat kaydedilemedi${e.error ? `: ${e.error}` : '.'}`;
+        if (!skipNotify) notify?.(msg, 'err');
+        setSaving(false);
+        return { ok: false, error: msg };
       }
+      if (!skipRefresh) await onChanged?.();
+      cancel();
+      if (!skipNotify) notify?.('Fiyat kaydedildi.');
+      setSaving(false);
+      return { ok: true, editedPrimary, savedBody: body };
     } catch {
-      notify?.('Fiyat kaydedilemedi. Bağlantıyı kontrol edin.', 'err');
+      const msg = 'Fiyat kaydedilemedi. Bağlantıyı kontrol edin.';
+      if (!skipNotify) notify?.(msg, 'err');
+      setSaving(false);
+      return { ok: false, error: msg };
     }
-    setSaving(false);
   };
+
+  const editRef = useRef(edit);
+  const saveRef = useRef(save);
+  const cancelRef = useRef(cancel);
+  useEffect(() => {
+    editRef.current = edit;
+    saveRef.current = save;
+    cancelRef.current = cancel;
+  });
+  useImperativeHandle(editorRef, () => ({
+    isOpen: () => !!editRef.current,
+    save: (opts) => saveRef.current(opts),
+    cancel: () => cancelRef.current(),
+  }));
 
   const remove = (f) => {
     const run = async () => {
@@ -562,13 +595,17 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
   };
 
   const addingNew = edit && edit.fiyatId == null;
-  const formProps = { form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave: save, onCancel: cancel };
+  const formProps = { form, setForm, units, kdvOranlari, paraBirimleri, saving, onSave: save, onCancel: cancel, hideActions };
 
   return (
     <div className="pr-pre">
       <div className="pr-pre-head">
         <span>{title || 'Birim ve Fiyat Satırları'}</span>
-        {!addingNew && (
+        {edit && hideActions ? (
+          <button type="button" className="pr-pre-add is-cancel" onClick={cancel}>
+            <I.x size={13} stroke={2.4} /> Vazgeç
+          </button>
+        ) : !addingNew && (
           <button type="button" className="pr-pre-add" onClick={openNew}>
             <I.plus size={14} stroke={2.4} /> Ekle
           </button>

@@ -18,8 +18,8 @@ export function SectionHead({ id, icon, title, desc, actions }) {
       </div>
       <div className="st-head-act">
         {actions}
-        <button type="button" className="st-iconbtn" onClick={() => openHelp(id)} title="Nasıl kullanılır?" aria-label="Nasıl kullanılır">
-          <I.help size={19} />
+        <button type="button" className="adm-help-btn" onClick={() => openHelp(id)} title="Nasıl Kullanılır?" aria-label="Nasıl Kullanılır?">
+          <I.help size={20} />
         </button>
       </div>
     </header>
@@ -100,7 +100,7 @@ export function Empty({ icon = 'info', title, text, children }) {
 
 /* ---------- Pencere ve onay ---------- */
 
-export function Sheet({ title, sub, onClose, children, footer, wide, center }) {
+export function Sheet({ title, sub, onClose, children, footer, footerClass = 'st-sheet-foot', wide, center }) {
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -121,7 +121,7 @@ export function Sheet({ title, sub, onClose, children, footer, wide, center }) {
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
         <div className="adm-sheet-body">{children}</div>
-        {footer && <div className="st-sheet-foot">{footer}</div>}
+        {footer && <div className={footerClass}>{footer}</div>}
       </div>
     </div>,
     document.body

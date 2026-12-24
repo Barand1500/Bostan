@@ -233,7 +233,6 @@ export default function Toolbar({
             <b>{total}</b> ürün
             {outCount > 0 && <> · <span className="is-out">{outCount} stokta yok</span></>}
           </p>
-          <HelpSheet isMobile={isMobile} />
         </div>
         <div className="pr-actions">
           {isMobile && onAdd && (
@@ -246,6 +245,7 @@ export default function Toolbar({
             <I.upload size={17} /> <span>{isMobile ? 'Excel' : "Excel'den Yükle"}</span>
           </button>
         </div>
+        <HelpSheet isMobile={isMobile} />
       </div>
 
       <div className="pr-findrow">

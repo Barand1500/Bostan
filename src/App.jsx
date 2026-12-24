@@ -187,9 +187,9 @@ export default function App() {
             </div>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 24px 18px', borderTop: '1px solid var(--bx-line)', background: '#fff' }}>
-          <span style={{ fontSize: 13, color: 'var(--bx-mute)' }}><strong>F1</strong> veya <strong>ESC</strong> ile kapat</span>
-          <button type="button" className="adm-btn" style={{ height: 40, padding: '0 18px', borderRadius: 12, fontSize: 14 }} onClick={() => setShowF1Help(false)}>Anladım</button>
+        <div className="adm-help-foot">
+          <span className="adm-help-key"><kbd>F1</kbd> veya <kbd>ESC</kbd> ile kapat</span>
+          <button type="button" className="adm-btn adm-help-ok" onClick={() => setShowF1Help(false)}>Anladım</button>
         </div>
       </div>
     </div>,

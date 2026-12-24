@@ -71,7 +71,7 @@ export default function HelpSheet({ isMobile = false }) {
 
   return (
     <>
-      <button type="button" className="cu-iconbtn cu-help-btn" onClick={() => setOpen(true)} title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'} aria-label="Nasıl kullanılır">
+      <button type="button" className="adm-help-btn" onClick={() => setOpen(true)} title={isMobile ? 'Nasıl Kullanılır?' : 'Nasıl Kullanılır? (F1)'} aria-label="Nasıl Kullanılır?">
         <I.help size={20} />
       </button>
       {open && createPortal(
@@ -84,9 +84,9 @@ export default function HelpSheet({ isMobile = false }) {
               <button type="button" className="adm-x" onClick={() => setOpen(false)} aria-label="Kapat"><I.x size={18} /></button>
             </div>
             <div className="adm-sheet-body"><HelpBody isMobile={isMobile} /></div>
-            <div className="cu-help-foot">
-              {!isMobile && <span className="cu-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
-              <button type="button" className="adm-btn cu-help-ok" onClick={() => setOpen(false)}>Anladım</button>
+            <div className="adm-help-foot">
+              {!isMobile && <span className="adm-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
+              <button type="button" className="adm-btn adm-help-ok" onClick={() => setOpen(false)}>Anladım</button>
             </div>
           </div>
         </div>,

@@ -158,8 +158,8 @@ export default function Settings({ session } = {}) {
             <h1>Ayarlar</h1>
             <p>Mağazanızı ve sisteminizi buradan yönetin.</p>
           </div>
-          <button type="button" className="st-iconbtn is-lg" onClick={() => openHelp(null)} title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'} aria-label="Nasıl kullanılır">
-            <I.help size={21} />
+          <button type="button" className="adm-help-btn st-top-help" onClick={() => openHelp(null)} title={isMobile ? 'Nasıl Kullanılır?' : 'Nasıl Kullanılır? (F1)'} aria-label="Nasıl Kullanılır?">
+            <I.help size={20} />
           </button>
         </header>
 

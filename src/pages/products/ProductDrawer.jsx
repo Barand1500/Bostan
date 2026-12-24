@@ -50,6 +50,8 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
+  const priceRowRef = useRef(null);
+  const outerDirtyRef = useRef(false);
   const syncAfterPriceRowRef = useRef(false);
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
     }));
   }, [isNew, product, units, kdvOranlari]);
 
-  const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setError(''); };
+  const set = (k, v) => { outerDirtyRef.current = true; setD((p) => ({ ...p, [k]: v })); setError(''); };
 
   const selectedUnitName = units.find((u) => u.id === d.birim_id)?.name;
   const selectedCats = leafCategories(d.categoryIds || [], catIndex.byId);
@@ -96,6 +98,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
       const converted = next === 'koli' ? cur / pack.carpan : cur * pack.carpan;
       nextVal = String(Math.round(converted * 10000) / 10000);
     }
+    outerDirtyRef.current = true;
     setD((prev) => ({ ...prev, stok_modu: next, stok_miktari: nextVal }));
   };
 
@@ -110,12 +113,13 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const pickImage = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    outerDirtyRef.current = true;
     setD((p) => ({ ...p, imageFile: file, image: URL.createObjectURL(file) }));
     setImgChanged(true);
     e.target.value = '';
   };
 
-  const clearImage = () => { setD((p) => ({ ...p, image: '', imageFile: null })); setImgChanged(true); };
+  const clearImage = () => { outerDirtyRef.current = true; setD((p) => ({ ...p, image: '', imageFile: null })); setImgChanged(true); };
 
   const kdvOptions = (() => {
     const list = kdvOranlari.map((k) => String(parseFloat(k.oran)));
@@ -126,11 +130,36 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const save = async (e) => {
     e?.preventDefault();
     if (saving) return;
+    const variantOpen = !isNew && !!priceRowRef.current?.isOpen();
+
+    if (variantOpen && !outerDirtyRef.current) {
+      setSaving(true);
+      setError('');
+      const vRes = await priceRowRef.current.save({ skipNotify: true });
+      if (!vRes?.ok) {
+        setError(vRes?.error || 'Fiyat satırı kaydedilemedi.');
+        setSaving(false);
+        return;
+      }
+      notify?.('Fiyat kaydedildi.');
+      onClose();
+      return;
+    }
+
     const price = parseFloat(d.price);
     if (!d.name.trim()) { setError('Ürün adı boş bırakılamaz.'); return; }
     if (d.price === '' || isNaN(price)) { setError('Lütfen geçerli bir fiyat girin.'); return; }
     setSaving(true);
     try {
+      let variantRes = null;
+      if (variantOpen) {
+        variantRes = await priceRowRef.current.save({ skipNotify: true, skipRefresh: true });
+        if (!variantRes?.ok) {
+          setError(variantRes?.error || 'Fiyat satırı kaydedilemedi.');
+          setSaving(false);
+          return;
+        }
+      }
       const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
       const kdvItem = d.kdv !== '' ? kdvOranlari.find((k) => parseFloat(k.oran) === parseFloat(d.kdv)) : null;
       const kdvOran = d.kdv === '' ? null : (kdvItem ? kdvItem.oran : parseFloat(d.kdv));
@@ -155,6 +184,26 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         stok_miktari: effectiveQty,
         aciklama: d.aciklama.trim() || null,
       };
+      let saveIskOrani = iskStr || null;
+      let saveIskTipi = iskStr ? d.iskonto_tipi : null;
+      if (variantRes?.editedPrimary && variantRes.savedBody) {
+        const vb = variantRes.savedBody;
+        const vPb = paraBirimleri.find((x) => x.id === (vb.para_birimi_id || 1));
+        const vKdv = vb.kdv_oran_id ? kdvOranlari.find((k) => Number(k.id) === Number(vb.kdv_oran_id)) : null;
+        common.price = vb.fiyat;
+        common.birim_id = vb.birim_id;
+        common.unit = units.find((u) => u.id === vb.birim_id)?.name;
+        common.para_birimi_id = vb.para_birimi_id || 1;
+        common.pbSembol = vPb?.sembol || '₺';
+        common.pbKisaAd = vPb?.kisa_ad || 'TRY';
+        common.kdv_orani = vKdv ? vKdv.oran : null;
+        common.kdv_dahil = vKdv ? (vb.kdv_dahil != null ? Number(vb.kdv_dahil) : 1) : null;
+        common.barkod = vb.barkod;
+        common.carpan = vb.carpan;
+        common.adet_gr = vb.adet_gr;
+        saveIskOrani = vb.iskonto_orani;
+        saveIskTipi = vb.iskonto_tipi;
+      }
       if (isNew) {
         const res = await addProduct({
           ...common,
@@ -173,12 +222,13 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
       } else {
         const res = await updateProduct(product.id, {
           ...common,
-          iskonto_orani: iskStr || null,
-          iskonto_tipi: iskStr ? d.iskonto_tipi : null,
+          iskonto_orani: saveIskOrani,
+          iskonto_tipi: saveIskTipi,
           ...(imgChanged ? { image: d.image, ...(d.imageFile ? { imageFile: d.imageFile } : {}) } : {}),
         });
         if (res?.status === 409) { setError('Bu stok kodu zaten başka bir üründe kullanılıyor.'); setSaving(false); return; }
         if (res?.ok === false) { setError(res.error || 'Kaydedilemedi. Lütfen tekrar deneyin.'); setSaving(false); return; }
+        if (variantOpen) await refetchProducts();
       }
       if (packCheck && !packCheck.exact) notify?.(packCheck.warning, 'warn');
       else onSaved?.(isNew);
@@ -399,6 +449,8 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               onAskDelete={onAskDelete}
               notify={notify}
               protectLastRow
+              hideActions
+              editorRef={priceRowRef}
               title="Birim ve Fiyat Satırları"
             />
           )}

@@ -19,8 +19,6 @@
 .us-ib:hover { background: var(--bx-paper-2); color: var(--bx-ink); transform: scale(1.08); }
 .us-ib:active { transform: scale(.94); }
 .us-ib.is-danger:hover { background: var(--bx-bad-soft); color: var(--bx-bad); }
-.us-help-btn { width: 52px; height: 52px; background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line-2); }
-.us-help-btn:hover { background: var(--bx-accent-tint); color: var(--bx-accent-deep); transform: rotate(-10deg) scale(1.05); }
 
 /* ---------- Arama ve süzgeç ---------- */
 .us-tools { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; animation: us-rise .6s var(--bx-ease) .06s both; }
@@ -197,11 +195,6 @@
 .us-help-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
 .us-help-item b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 .us-help-item p { margin-top: 3px; font-size: 14px; line-height: 1.5; color: var(--bx-mute); }
-.us-help-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 22px 16px; border-top: 1px solid var(--bx-line); background: #fff; }
-.us-help-key { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bx-mute); }
-.us-help-key kbd { display: inline-grid; place-items: center; min-width: 28px; height: 24px; padding: 0 7px; border-radius: 7px; background: var(--bx-paper); box-shadow: inset 0 0 0 1px var(--bx-line-2); font: 600 12px var(--bx-display); color: var(--bx-ink-2); }
-.us-help-ok { height: 40px; padding: 0 18px; border-radius: 12px; font-size: 14px; margin-left: auto; }
-@media (max-width: 860px) { .us-help-key { display: none; } .us-help-foot { padding: 12px 18px 16px; } }
 .adm-field.has-err > span { color: var(--bx-bad); }
 .adm-field.has-err input { border-color: var(--bx-bad); box-shadow: 0 0 0 3px var(--bx-bad-soft); }
 
@@ -223,7 +216,6 @@
   .us-head { margin: 4px 2px 18px; align-items: center; }
   .us-head p { display: none; }
   .us-head-a { gap: 8px; }
-  .us-help-btn { width: 48px; height: 48px; }
   .us-tools { margin-bottom: 16px; }
   .us-search { height: 52px; border-radius: 16px; }
   .us-search kbd { display: none; }

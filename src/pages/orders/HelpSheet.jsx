@@ -71,12 +71,12 @@ export default function HelpSheet({ isMobile = false }) {
     <>
       <button
         type="button"
-        className="or-roundbtn or-help-btn"
+        className="adm-help-btn"
         onClick={() => setOpen(true)}
-        title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'}
-        aria-label="Nasıl kullanılır"
+        title={isMobile ? 'Nasıl Kullanılır?' : 'Nasıl Kullanılır? (F1)'}
+        aria-label="Nasıl Kullanılır?"
       >
-        ?
+        <I.help size={20} />
       </button>
       {open && createPortal(
         <div className="adm-layer or-layer is-center" role="dialog" aria-modal="true" aria-label="Siparişler nasıl kullanılır?">
@@ -88,9 +88,9 @@ export default function HelpSheet({ isMobile = false }) {
               <button type="button" className="adm-x" onClick={() => setOpen(false)} aria-label="Kapat"><I.x size={18} /></button>
             </div>
             <div className="adm-sheet-body"><HelpBody isMobile={isMobile} /></div>
-            <div className="or-help-foot">
-              {!isMobile && <span className="or-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
-              <button type="button" className="adm-btn or-help-ok" onClick={() => setOpen(false)}>Anladım</button>
+            <div className="adm-help-foot">
+              {!isMobile && <span className="adm-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
+              <button type="button" className="adm-btn adm-help-ok" onClick={() => setOpen(false)}>Anladım</button>
             </div>
           </div>
         </div>,
