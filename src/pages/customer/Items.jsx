@@ -44,7 +44,7 @@ const UnitIcon = ({ pack, size = 13 }) => (pack ? <Ico.box size={size} stroke={2
  * Liste sayfanın üst katmanında açılır (kartın kenarı kesmez); dışarı dokunma, Esc ya da kaydırma kapatır.
  * Seçim hatırlanmaz: her açılışta panelde seçilen varsayılan birim gelir (patron).
  */
-function UnitPicker({ ds, d, onSel, block = false }) {
+function UnitPicker({ ds, d, onSel, top = false }) {
   const [host, setHost] = useState(null);   // açıkken listenin konduğu .cp-root
   const [pos, setPos] = useState(null);
   const btnRef = useRef(null);
@@ -114,14 +114,14 @@ function UnitPicker({ ds, d, onSel, block = false }) {
   return (
     <>
       <button
-        ref={btnRef} type="button" className={`cp-pl-u is-pick${block ? ' is-block' : ''}${open ? ' is-open' : ''}`}
+        ref={btnRef} type="button" className={`cp-pl-u is-pick${top ? ' is-top' : ''}${open ? ' is-open' : ''}`}
         aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
         aria-label={`Birim: ${unitLabel(d)}. Değiştirmek için tıklayın`}
         onClick={toggle}
         onKeyDown={(e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); toggle(); } }}
       >
         <UnitIcon pack={d.pr.carpan > 1} />
-        <span className="cp-pl-un">{unitLabel(d)}{block && d.pr.carpan > 1 && <small>{packMark(d)}</small>}</span>
+        <span className="cp-pl-un">{unitLabel(d)}{top && d.pr.carpan > 1 && <small>{packMark(d)}</small>}</span>
         <Ico.down size={14} stroke={2.4} className="cp-pl-caret" />
       </button>
       {open && createPortal(
@@ -153,18 +153,22 @@ function UnitPicker({ ds, d, onSel, block = false }) {
 }
 
 /*
- * Fiyat: eski fiyat üstte, yeni fiyat altta; solunda birim.
- * Birden çok birim varsa birim etiketi açılır kutudur (UnitPicker); tek birimde yalnızca etiket durur.
- * stacked (raf kartı): kart dar olduğu için açılır kutu fiyatın üstünde tam genişlikte durur, fiyat sağda tek başına.
+ * Fiyat: eski fiyat üstte, yeni fiyat altta.
+ * Birim: birden çok birim varsa açılır kutu (UnitPicker), tek birimde yalnızca etiket; ikisi de aynı yerde durur.
+ *   stacked (raf kartı): birim en üstte, altında eski ve yeni fiyat; hepsi sola hizalı tek sütun (kart dar, satır kırılmaz).
+ *   satır (liste): birim fiyatın solunda, aynı satırda.
  */
 export function PriceStack({ ds, d, onSel, kdv = true, stacked = false }) {
   const multi = ds.length > 1;
   const pack = multi ? d.pr.carpan > 1 : !!d.priceMain.packed;
   const mark = pack ? packMark(d) : '';
   const crossed = d.priceMain.crossed;
+  const unit = multi
+    ? <UnitPicker ds={ds} d={d} onSel={onSel} top={stacked} />
+    : <span className={`cp-pl-u${stacked ? ' is-top' : ''}`}><UnitIcon pack={pack} />{unitLabel(d)}{mark && <small>{mark}</small>}</span>;
   return (
-    <div className={`cp-prices${multi ? ' is-multi' : ''}`}>
-      {multi && stacked && <UnitPicker ds={ds} d={d} onSel={onSel} block />}
+    <div className={`cp-prices${multi ? ' is-multi' : ''}${stacked ? ' is-stacked' : ''}`}>
+      {stacked && <div className="cp-pl-unit">{unit}</div>}
       <div className="cp-pl is-main">
         {crossed != null && (
           <div className="cp-pl-old">
@@ -173,9 +177,7 @@ export function PriceStack({ ds, d, onSel, kdv = true, stacked = false }) {
           </div>
         )}
         <div className="cp-pl-row">
-          {multi
-            ? (!stacked && <UnitPicker ds={ds} d={d} onSel={onSel} />)
-            : <span className="cp-pl-u"><UnitIcon pack={pack} />{unitLabel(d)}{mark && <small>{mark}</small>}</span>}
+          {!stacked && unit}
           <Money n={d.priceMain.n} sym={d.pr.sembol} />
         </div>
       </div>
@@ -393,7 +395,7 @@ const listCols = (gorunum) => LIST_COLS.filter(c => gorunum?.[c.on]);
 /** Liste çerçevesi: sütun düzeni bir kez kurulur, başlık satırı üstte yapışık durur */
 export function ListFrame({ gorunum, children }) {
   const cols = listCols(gorunum);
-  const template = ['60px', 'minmax(0, 1fr)', ...cols.map(c => c.w), '172px', '124px'].join(' ');
+  const template = ['60px', 'minmax(0, 1fr)', ...cols.map(c => c.w), '216px', '124px'].join(' ');
   return (
     <div className="cp-list" style={{ '--lcols': template }}>
       <div className="cp-lhead" aria-hidden="true">

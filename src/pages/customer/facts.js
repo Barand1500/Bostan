@@ -7,19 +7,22 @@ import { resolveGorselUrl } from '../../utils/gorselUrl';
  * Ürün adı yöneticinin yazdığı gibi, bölünmeden gösterilir ("10 KG" alt satıra ayrılmaz).
  */
 
-// Tekli birim seçiliyken farklı paket boyları arasında tahmin yapma.
-function packCount(p, pr, selected, list) {
-  const valid = n => Number.isInteger(n) && n > 0;
+/*
+ * Koli Çarpanı: bir kolide kaç adet olduğu. Ürünün sabit bilgisidir, seçilen birime göre DEĞİŞMEZ
+ * (Paket ×2 seçilince "Koli Çarpanı 2" yazmaz). Sırayla: satırdaki koli içi adet → ürünün koli içi adedi →
+ * "Koli" birim satırının çarpanı. Farklı koli boyları varsa tahmin yapılmaz. Bilinmiyorsa (ya da 1 ise) gösterilmez.
+ */
+function packCount(p, selected, list) {
+  const valid = n => Number.isInteger(n) && n > 1;
   const explicit = Number(selected?.koli_ici_adet);
   if (valid(explicit)) return explicit;
-  if (valid(pr.carpan) && pr.carpan > 1) return pr.carpan;
   const productCount = Number(p.koliIciAdet);
   if (valid(productCount)) return productCount;
   for (const rows of [list, p.fiyatlar]) {
     const counts = new Set((rows || [])
       .filter(row => /^koli$/i.test(fold(row.birim_adi || '').trim()))
       .map(row => Number(row.koli_ici_adet || row.carpan))
-      .filter(n => valid(n) && n > 1));
+      .filter(valid));
     if (counts.size) return counts.size === 1 ? [...counts][0] : null;
   }
   return null;
@@ -42,13 +45,13 @@ const fmtWeight = (gr) => {
  * ürün kodu → barkod → koli içi adet → gramaj → (KDV satırları künyede) → stok → fiyat güncelleme.
  * Gramaj her zaman tek ürünün (adetin) gramajıdır; yanında koli içi adet durur.
  */
-export function buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected, list }) {
+export function buildFacts({ p, gorunum, barkod, gramaj, updated, selected, list }) {
   const out = [];
   if (gorunum.stok_kodu && p.stokKodu) out.push({ k: 'kod', label: 'Ürün Kodu', v: String(p.stokKodu), copy: true });
   if (gorunum.barkod && barkod) out.push({ k: 'barkod', label: 'Barkod', v: String(barkod), copy: true });
   if (gorunum.koli_ici_adet) {
-    const count = packCount(p, pr, selected, list) ?? 1;
-    out.push({ k: 'koli', label: 'Koli Çarpanı', v: `${count} adet`, n: count });
+    const count = packCount(p, selected, list);
+    if (count) out.push({ k: 'koli', label: 'Koli Çarpanı', v: `${count} adet`, n: count });
   }
   if (gorunum.adet_gr && gramaj > 0) out.push({ k: 'gr', label: 'Gramaj', v: fmtWeight(gramaj) });
   // "Stokta Yok" işaretli üründe stok sayısı yazılmaz (çelişmesin)
@@ -156,7 +159,7 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, dealLabel, unitName,
     cartUnit, priceMain, packInfo,
     unitKey: unitKeyOf(ozelFiyat),
-    facts: buildFacts({ p, pr, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
+    facts: buildFacts({ p, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
     kdv: kdvInfo(pr, gorunum.kdv, displayAmt),
     // İskontosuz (liste) fiyatın KDV dökümü: künyede iskontodan önceki satırlar; gösterilen fiyatla aynı tabanda (adet ya da koli)
     kdvList: priceMain.crossed != null ? kdvInfo(pr, gorunum.kdv, priceMain.crossed) : null,
