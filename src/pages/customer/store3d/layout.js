@@ -168,6 +168,7 @@ export function buildLayout(groups) {
   const kx = Math.min(halfW - 2.4, DOOR_W / 2 + 4.2);
   const checkout = { x: kx, z: -2.6, w: 2.4, d: 0.8 };
   solids.push({ x0: kx - 1.2, x1: kx + 1.2, z0: -3.0, z1: -2.2, kind: 'checkout' });
+  solids.push({ x0: kx + 0.25, x1: kx + 0.85, z0: -2.2, z1: -1.68, kind: 'person' }); // kasiyer
 
   return { dims: DIM, perRow, aisles, solids, bounds, plaza, checkout, where };
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DIM } from './layout';
 import * as art from './art';
+import { buildCashier } from './person';
 
 /*
  * Mağazanın durağan kısmı: zemin, tavan, duvarlar, cephe (camlar, kapılar, tabela), meydan, raflar,
@@ -333,6 +334,11 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   k.add(new THREE.Mesh(quad(0, 2.55, -0.025, 0, -1, 2.0, 0.586), kMat));
   k.add(new THREE.Mesh(box(2.04, 0.626, 0.04, 0, 2.55, 0), M.accentDeep));
   k.add(new THREE.Mesh(mergeAll([cyl(0.006, 1.75, -0.8, 3.72, 0, 6), cyl(0.006, 1.75, 0.8, 3.72, 0, 6)]), M.metal));
+  // Kasiyer: tezgâhın arkasında, mağazanın içine bakar; şapkasında mağaza adı
+  const cashier = buildCashier({ name: siteName || 'Bostan', aniso });
+  cashier.root.position.set(0.55, 0, 0.62);
+  cashier.root.rotation.y = Math.PI;
+  k.add(cashier.root);
   k.position.set(checkout.x, 0, checkout.z);
   root.add(k);
 
@@ -350,7 +356,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(new THREE.Mesh(g, M[key]));
   });
 
-  return { root, doors, checkout: k, floor, materials: M };
+  return { root, doors, checkout: k, cashier, floor, materials: M };
 }
 
 /**
