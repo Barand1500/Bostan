@@ -135,6 +135,8 @@ function CategoryFilter({ total, catIndex, catCounts, catFilter, onCat }) {
         className={`pr-catbtn${activeCat ? ' is-on' : ''}${open ? ' is-open' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
+        title={activeCat ? `Kategori: ${activeCat.name}` : 'Kategori Filtrele'}
+        aria-label={activeCat ? `Kategori filtresi: ${activeCat.name}` : 'Kategori Filtrele'}
         onClick={() => (open ? setPos(null) : openPop())}
       >
         <I.filter size={16} />
@@ -206,6 +208,7 @@ export default function Toolbar({
   status, onStatus,
   counts, onImport, onManage,
 }) {
+  const activeCat = catFilter != null ? catIndex.byId.get(catFilter) : null;
   return (
     <header className="pr-top">
       <div className="pr-head">
@@ -226,23 +229,34 @@ export default function Toolbar({
       </div>
 
       <div className="pr-findrow">
-        <label className="pr-search bx-search-notch">
-          <span className="bx-fl-lbl">Ara</span>
-          <I.search size={19} />
-          <input
-            ref={searchRef}
-            type="search"
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-            placeholder="Ürün, kod, barkod veya marka ara…"
-            aria-label="Ürün ara"
-          />
-          {search ? (
-            <button type="button" className="pr-search-x" onClick={() => { onSearch(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={16} /></button>
-          ) : <kbd aria-hidden="true">/</kbd>}
-        </label>
+        <div className="pr-searchrow">
+          <label className="pr-search bx-search-notch">
+            <span className="bx-fl-lbl">Ara</span>
+            <I.search size={19} />
+            <input
+              ref={searchRef}
+              type="search"
+              value={search}
+              onChange={(e) => onSearch(e.target.value)}
+              placeholder="Ürün, kod, barkod veya marka ara…"
+              aria-label="Ürün ara"
+            />
+            {search ? (
+              <button type="button" className="pr-search-x" onClick={() => { onSearch(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={16} /></button>
+            ) : <kbd aria-hidden="true">/</kbd>}
+          </label>
 
-        <CategoryFilter total={total} catIndex={catIndex} catCounts={catCounts} catFilter={catFilter} onCat={onCat} />
+          <CategoryFilter total={total} catIndex={catIndex} catCounts={catCounts} catFilter={catFilter} onCat={onCat} />
+        </div>
+
+        {activeCat && (
+          <div className="pr-m-activecat">
+            <span className="pr-chip is-removable">
+              {activeCat.name}
+              <button type="button" onClick={() => onCat(null)} aria-label="Kategori filtresini temizle"><I.x size={12} stroke={2.4} /></button>
+            </span>
+          </div>
+        )}
 
         <div className="pr-seg" role="group" aria-label="Stok Durumu">
           <button type="button" className={status === 'all' ? 'is-on' : ''} onClick={() => onStatus('all')}>Tümü</button>

@@ -65,6 +65,8 @@
 
 /* Arama + kategori filtresi + stok durumu + fiyat listesi sekmeleri */
 .pr-findrow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; animation: pr-rise .7s var(--bx-ease) .12s both; }
+.pr-searchrow { display: contents; }
+.pr-m-activecat { display: none; }
 .pr-search { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 16px; border-radius: 16px; background: #fff; color: var(--bx-mute); box-shadow: 0 0 0 1px var(--bx-line), var(--bx-sh-1); transition: box-shadow .25s, color .25s; cursor: text; }
 .pr-search:hover { box-shadow: 0 0 0 1px var(--bx-line-2), var(--bx-sh-2); }
 .pr-search:focus-within { color: var(--bx-accent); box-shadow: 0 0 0 1.5px var(--bx-accent), 0 0 0 5px var(--bx-accent-soft), var(--bx-sh-2); }
@@ -116,7 +118,7 @@
 
 /* Segment kontrol */
 .pr-seg { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: 99px; background: var(--bx-paper-2); }
-.pr-seg button { height: 34px; padding: 0 15px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--bx-mute); white-space: nowrap; transition: background .25s, color .25s, box-shadow .25s; }
+.pr-seg button { height: 34px; padding: 0 15px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--bx-mute); white-space: nowrap; text-align: center; transition: background .25s, color .25s, box-shadow .25s; }
 .pr-seg button:hover:not(:disabled) { color: var(--bx-ink); }
 .pr-seg button.is-on { background: #fff; color: var(--bx-ink); font-weight: 700; box-shadow: var(--bx-sh-1); }
 .pr-seg.is-sm { padding: 2px; }
@@ -871,26 +873,34 @@
    TELEFON: alt çubuk menüsü var; kart listesi, alttan açılan sayfalar, yüzen "+" düğmesi
    ===================================================================== */
 @media (max-width: 860px) {
-  .pr-head { margin-bottom: 18px; }
-  .pr-title h1 { font-size: 30px; }
-  .pr-actions { width: 100%; }
-  .pr-actions .pr-btn { flex: 1; padding: 0 14px; }
+  .pr-head { gap: 10px; margin-bottom: 10px; }
+  .pr-title { width: 100%; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .pr-title h1 { font-size: 21px; white-space: nowrap; flex: none; }
+  .pr-title p { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .pr-title .pr-help-btn { margin-left: auto; width: 28px; height: 28px; font-size: 13px; flex: none; }
+  .pr-actions { width: 100%; gap: 8px; }
+  .pr-actions .pr-btn { flex: 1; height: 38px; padding: 0 12px; border-radius: 12px; font-size: 13.5px; }
   .pr-actions .pr-btn-main { display: none; }
   .pr-menu { flex: 1; }
   .pr-menu .pr-btn { width: 100%; }
   .pr-menu-pop { left: 0; right: auto; width: min(330px, calc(100vw - 28px)); }
 
-  .pr-search { flex-basis: 100%; height: 48px; border-radius: 16px; }
-  .pr-search input { font-size: 16px; }
+  .pr-findrow { gap: 8px; margin-bottom: 10px; }
+  .pr-searchrow { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .pr-search { flex: 1 1 auto; min-width: 0; height: 42px; padding: 0 10px 0 12px; border-radius: 12px; }
+  .pr-search input { font-size: 14.5px; }
   .pr-search kbd { display: none; }
-  .pr-catfilter { flex: 1 1 auto; min-width: 0; }
-  .pr-catbtn { width: 100%; max-width: none; }
-  .pr-findrow .pr-seg { flex: 1 1 auto; }
-  .pr-findrow .pr-seg button { flex: 1; padding: 0 10px; font-size: 13px; }
-  .pr-tabs { width: 100%; }
-  .pr-tabs button { height: 40px; padding: 0 14px; }
+  .pr-catfilter { flex: none; }
+  .pr-catbtn { width: 42px; height: 42px; max-width: none; padding: 0; justify-content: center; border-radius: 12px; }
+  .pr-catbtn-lbl, .pr-catbtn em, .pr-catbtn .pr-caret, .pr-catbtn-x { display: none; }
+  .pr-m-activecat { display: flex; width: 100%; }
+  .pr-findrow .pr-seg { flex: 1 1 100%; height: 38px; padding: 3px; border-radius: 12px; }
+  .pr-findrow .pr-seg button { flex: 1; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 12.5px; }
+  .pr-tabs { width: 100%; height: 38px; padding: 3px; border-radius: 12px; }
+  .pr-tabs button { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; }
+  .pr-tabs .pr-tabs-add { width: 32px; }
 
-  .pr-card { margin-top: 16px; border-radius: 24px; }
+  .pr-card { margin-top: 10px; border-radius: 20px; }
   .pr-pager { justify-content: center; padding: 14px 12px; }
   .pr-pager-info { flex-direction: column; gap: 8px; }
 
