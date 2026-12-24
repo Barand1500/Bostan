@@ -4,9 +4,9 @@ import Layer from './Layer';
 import Switch from './Switch';
 import CategoryPicker from './CategoryPicker';
 import { PopCell, SelectDropdown } from './cells';
-import PriceRowEditor, { PriceBreakdownContent } from './PriceRowEditor';
+import PriceRowEditor from './PriceRowEditor';
 import { I } from './icons';
-import { calcStockPackCheck, fmtDateTime, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { calcStockPackCheck, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
 function initialDraft(p, units, kdvOranlari) {
   if (!p) {
@@ -163,8 +163,6 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
     }
   };
 
-  const created = !isNew ? fmtDateTime(product.createdAt) : null;
-
   return (
     <Layer variant="drawer" onClose={onClose}>
       <form className="pr-drawer" onSubmit={save} role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni Ürün' : 'Ürünü Düzenle'}>
@@ -174,38 +172,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
             <h2>{isNew ? 'Yeni Ürün' : 'Ürünü Düzenle'}</h2>
             <p>{isNew ? 'Gerekli bilgileri girin, gerisi isteğe bağlı' : (product.stokKodu ? `Stok Kodu: ${product.stokKodu}` : 'Bilgileri güncelleyin')}</p>
           </div>
-          <div className="pr-drawer-head-act">
-            {!isNew && (
-              <PopCell
-                r={-2}
-                c={99}
-                title="Fiyat Dökümü ve Bilgi"
-                width={300}
-                maxHeight={520}
-                align="right"
-                asButton
-                display={<I.info size={17} />}
-                className="pr-infobtn"
-              >
-                {() => (
-                  <PriceBreakdownContent
-                    unitPrice={d.price}
-                    carpan={d.carpan}
-                    unitLabel={selectedUnitName || product.unit || 'Koli'}
-                    iskontoOrani={d.iskonto_orani}
-                    iskontoTipi={d.iskonto_tipi}
-                    kdvOrani={d.kdv === '' ? null : d.kdv}
-                    kdvDahil={d.kdv === '' ? null : d.kdv_dahil}
-                    adetGr={d.adet_gr}
-                    sembol={activePbSembol}
-                    mode="main"
-                    dates={{ createdAt: product.createdAt, lastInfoChange: product.lastInfoChange, lastPriceChange: product.lastPriceChange }}
-                  />
-                )}
-              </PopCell>
-            )}
-            <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
-          </div>
+          <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
 
         <div className="pr-drawer-body">
@@ -405,14 +372,6 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               protectLastRow
               title="Birim ve Fiyat Satırları"
             />
-          )}
-
-          {!isNew && (
-            <dl className="pr-dates">
-              <div><dt>Eklenme</dt><dd>{created || '—'}</dd></div>
-              <div><dt>Bilgi Güncelleme</dt><dd>{fmtDateTime(product.lastInfoChange) || 'Değişmedi'}</dd></div>
-              <div><dt>Fiyat Güncelleme</dt><dd>{fmtDateTime(product.lastPriceChange) || 'Değişmedi'}</dd></div>
-            </dl>
           )}
         </div>
 

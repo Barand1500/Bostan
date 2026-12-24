@@ -654,9 +654,6 @@
 .pr-drawer-head > div { flex: 1; min-width: 0; }
 .pr-drawer-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -.035em; line-height: 1.15; }
 .pr-drawer-head p { margin-top: 4px; font-size: 13.5px; color: var(--bx-mute); }
-.pr-drawer-head-act { display: flex; align-items: center; gap: 6px; flex: none; }
-.pr-drawer-head-act .pr-cell.is-pop.pr-infobtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; border-radius: 50%; background: var(--bx-paper); }
-.pr-drawer-head-act .pr-cell.is-pop.pr-infobtn:hover { background: var(--bx-paper-2); }
 .pr-drawer-body { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 10px 26px 26px; overflow-y: auto; overscroll-behavior: contain; }
 .pr-drawer .pr-field > input, .pr-drawer .pr-field > .pr-selbtn, .pr-drawer .pr-igroup.is-lg, .pr-drawer .pr-stockbox { height: 44px; }
 .pr-drawer .pr-field > input, .pr-drawer .pr-field > .pr-selbtn { padding: 2px 12px 0; }
