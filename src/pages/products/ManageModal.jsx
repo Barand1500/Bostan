@@ -201,7 +201,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
             {type === 'markalar' && (
               <>
                 <input ref={fileRef} type="file" hidden accept="image/*" onChange={pickBrandImg} />
-                <button type="button" className={`pr-brandtile${brandImg ? ' has-img' : ''}`} onClick={() => (brandImg ? (setBrandImg(null), setBrandFile(null)) : fileRef.current?.click())} title={brandImg ? 'Görseli kaldır' : 'Marka görseli ekle'}>
+                <button type="button" className={`pr-brandtile${brandImg ? ' has-img' : ''}`} onClick={() => (brandImg ? (setBrandImg(null), setBrandFile(null)) : fileRef.current?.click())} title={brandImg ? 'Görseli Kaldır' : 'Marka Görseli Ekle'}>
                   {brandImg ? <img src={brandImg} alt="" /> : <I.camera size={20} />}
                 </button>
               </>
@@ -316,7 +316,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                   {m.gorsel ? <img src={m.gorsel} alt={m.ad} /> : <I.camera size={16} />}
                 </button>
                 {m.gorsel && (
-                  <button type="button" className="pr-brandx" title="Görseli kaldır" aria-label="Görseli kaldır" onClick={() => askConfirm(`"${m.ad}" markasının görselini silmek istiyor musunuz?`, () => updateMarka(m.id, m.ad, null))}><I.x size={11} stroke={3} /></button>
+                  <button type="button" className="pr-brandx" title="Görseli Kaldır" aria-label="Görseli Kaldır" onClick={() => askConfirm(`"${m.ad}" markasının görselini silmek istiyor musunuz?`, () => updateMarka(m.id, m.ad, null))}><I.x size={11} stroke={3} /></button>
                 )}
               </span>
               <InlineName value={m.ad} className="is-grow" onSave={(v) => updateMarka(m.id, v, m.gorsel)} />

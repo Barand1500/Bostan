@@ -160,12 +160,12 @@ function FormPane({ mode, c, customers, fiyatTanimlari, onSave, onCancel }) {
             </button>
           </div>
           <button type="button" className="cu-link" onClick={() => { set('password', randomPassword()); setShowPw(true); }}>
-            <I.dice size={15} />Güvenli şifre oluştur
+            <I.dice size={15} />Güvenli Şifre Oluştur
           </button>
         </div>
 
         <button type="button" className={`cu-more${more ? ' is-open' : ''}`} onClick={() => setMore(m => !m)} aria-expanded={more}>
-          <span>{more ? 'Daha az alan' : 'Daha fazla alan'}</span>
+          <span>{more ? 'Daha Az Alan' : 'Daha Fazla Alan'}</span>
           <small>{more ? '' : 'Telefon, iskonto, fiyat tipi, adres'}</small>
           <I.down size={18} />
         </button>

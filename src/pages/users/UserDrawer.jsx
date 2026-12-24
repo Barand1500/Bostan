@@ -170,10 +170,10 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
                 <b>{score.label}</b>
               </div>
               <div className="us-pw-links">
-                <button type="button" className="us-link" onClick={generate}><I.dice size={16} />Şifre üret</button>
+                <button type="button" className="us-link" onClick={generate}><I.dice size={16} />Şifre Üret</button>
                 {uname && f.password && (
                   <button type="button" className={`us-link${copied ? ' is-done' : ''}`} onClick={copyCreds} title="Kullanıcı adı ve şifreyi kopyalar; kişiye iletmek için">
-                    {copied ? <I.check size={16} stroke={2.4} /> : <I.copy size={16} />}{copied ? 'Kopyalandı' : 'Bilgileri kopyala'}
+                    {copied ? <I.check size={16} stroke={2.4} /> : <I.copy size={16} />}{copied ? 'Kopyalandı' : 'Bilgileri Kopyala'}
                   </button>
                 )}
               </div>
@@ -182,7 +182,7 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
 
           {(
             <section className="us-perm-sec">
-              <div className="adm-h3"><I.shield size={15} />{admin ? 'Erişim (sabit)' : 'Erişebileceği sayfalar'}<b>{f.allowedPages.length} / {PAGES.length}</b></div>
+              <div className="adm-h3"><I.shield size={15} />{admin ? 'Erişim (Sabit)' : 'Erişebileceği Sayfalar'}<b>{f.allowedPages.length} / {PAGES.length}</b></div>
               {!admin && (
                 <div className="us-presets" role="group" aria-label="Hazır yetki şablonları">
                   {PRESETS.map((p) => (
@@ -215,7 +215,7 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
             <button type="button" className="us-ib is-danger us-df-del" onClick={() => onDelete(user)} title="Kullanıcıyı sil" aria-label="Kullanıcıyı sil"><I.trash size={19} /></button>
           )}
           <button type="button" className="adm-btn is-ghost us-df-cancel" onClick={onClose}>Vazgeç</button>
-          <button type="submit" className="adm-btn us-df-save" disabled={saving}>{saving ? 'Kaydediliyor…' : isNew ? 'Kullanıcıyı ekle' : 'Kaydet'}</button>
+          <button type="submit" className="adm-btn us-df-save" disabled={saving}>{saving ? 'Kaydediliyor…' : isNew ? 'Kullanıcıyı Ekle' : 'Kaydet'}</button>
         </footer>
       </form>
     </Layer>

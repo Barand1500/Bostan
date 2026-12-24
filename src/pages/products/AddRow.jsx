@@ -167,13 +167,13 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
             type="button"
             className={`pr-addimg${hasImg ? ' has-img' : ''}`}
             onClick={() => fileRef.current?.click()}
-            title={hasImg ? 'Görseli değiştir' : 'Görsel ekle'}
-            aria-label={hasImg ? 'Görseli değiştir' : 'Görsel ekle'}
+            title={hasImg ? 'Görseli Değiştir' : 'Görsel Ekle'}
+            aria-label={hasImg ? 'Görseli Değiştir' : 'Görsel Ekle'}
           >
             {hasImg ? <img src={d.image} alt="" /> : <I.camera size={20} stroke={1.6} />}
           </button>
           {hasImg && (
-            <button type="button" className="pr-imgbtn is-x" title="Görseli kaldır" aria-label="Görseli kaldır" onClick={clearImage}>
+            <button type="button" className="pr-imgbtn is-x" title="Görseli Kaldır" aria-label="Görseli Kaldır" onClick={clearImage}>
               <I.x size={11} stroke={3} />
             </button>
           )}
