@@ -229,55 +229,61 @@ export function PriceRowDisplay({ f, onEdit, onRemove, canDelete = true, showInf
   const total = unitPrice * carpan;
   const sembol = f.sembol || '₺';
   const isk = iskontoLabel(f.iskonto_orani, f.iskonto_tipi);
+  const gr = parseFloat(f.adet_gr);
+  const hasGr = Number.isFinite(gr) && gr > 0;
+  const totalGr = hasGr ? gr * carpan : 0;
+  const grTxt = hasGr ? Number(gr).toLocaleString('tr-TR', { maximumFractionDigits: 2 }) : '';
+  const hasMeta = f.kdv_oran != null || !!isk || hasGr;
 
   return (
     <div className="pr-plrow">
-      <span className="pr-pill is-unit">{f.birim_adi}</span>
-      <div className="pr-plprice-grp">
-        <b className="pr-plprice">{fmtMoney(total, sembol)}</b>
-        {carpan !== 1 && (
-          <span className="pr-plunit">{fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</span>
-        )}
+      <div className="pr-plrow-top">
+        <span className="pr-pill is-unit">{f.birim_adi}{carpan !== 1 && <small> ×{fmtCarpan(carpan)}</small>}</span>
+        <div className="pr-plprice-grp">
+          <b className="pr-plprice">{fmtMoney(total, sembol)}</b>
+          {carpan !== 1 && (
+            <span className="pr-plunit">{fmtMoney(unitPrice, sembol)} × {fmtCarpan(carpan)}</span>
+          )}
+        </div>
       </div>
-      {f.kdv_oran != null && <span className="pr-pill">KDV %{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>}
-      {isk && <span className="pr-pill is-accent" title={isk.full || undefined}>İskonto {isk.text}</span>}
-      {f.adet_gr != null && parseFloat(f.adet_gr) > 0 && (() => {
-        const gr = parseFloat(f.adet_gr);
-        const totalGr = gr * carpan;
-        const grTxt = Number(gr).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
-        return carpan !== 1 ? (
-          <span className="pr-pack" title={`${grTxt} gr × ${fmtCarpan(carpan)} = ${totalGr.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr`}>
-            {fmtWeight(totalGr)} ({grTxt} gr × {fmtCarpan(carpan)})
-          </span>
-        ) : (
-          <span className="pr-pack">{fmtWeight(gr)}</span>
-        );
-      })()}
-      {f.barkod && <span className="pr-pack"><I.barcode size={13} /> {f.barkod}</span>}
-      <span className="pr-plrow-act">
-        <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => onEdit(f)}><I.pencil size={16} /></button>
-        {showInfo && (
-          <PopCell r={rowKey} c={200 + (f.id || 0)} title="Fiyat Dökümü" width={290} maxHeight={520} align="right" asButton display={<I.info size={16} />} className="pr-infobtn">
-            {() => (
-              <PriceBreakdownContent
-                unitPrice={unitPrice}
-                carpan={carpan}
-                unitLabel={f.birim_adi}
-                iskontoOrani={f.iskonto_orani}
-                iskontoTipi={f.iskonto_tipi}
-                kdvOrani={f.kdv_oran}
-                kdvDahil={f.kdv_dahil}
-                adetGr={f.adet_gr}
-                sembol={sembol}
-                mode="row"
-              />
-            )}
-          </PopCell>
-        )}
-        {canDelete && (
-          <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Sil" onClick={() => onRemove(f)}><I.trash size={16} /></button>
-        )}
-      </span>
+      {hasMeta && (
+        <div className="pr-plrow-meta">
+          {f.kdv_oran != null && <span className="pr-pill">%{parseFloat(f.kdv_oran)} {isDahil(f.kdv_dahil) ? 'Dahil' : 'Hariç'}</span>}
+          {isk && <span className="pr-pill is-accent" title={isk.full || undefined}>İskonto {isk.text}</span>}
+          {hasGr && (
+            <span className="pr-pill" title={carpan !== 1 ? `${grTxt} gr × ${fmtCarpan(carpan)} = ${totalGr.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr` : undefined}>
+              {fmtWeight(totalGr)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="pr-plrow-foot">
+        {f.barkod ? <span className="pr-plrow-bar"><I.barcode size={13} /> {f.barkod}</span> : <span />}
+        <span className="pr-plrow-act">
+          <button type="button" className="pr-icobtn" title="Düzenle" aria-label="Düzenle" onClick={() => onEdit(f)}><I.pencil size={15} /></button>
+          {showInfo && (
+            <PopCell r={rowKey} c={200 + (f.id || 0)} title="Fiyat Dökümü" width={290} maxHeight={520} align="right" asButton display={<I.info size={15} />} className="pr-infobtn">
+              {() => (
+                <PriceBreakdownContent
+                  unitPrice={unitPrice}
+                  carpan={carpan}
+                  unitLabel={f.birim_adi}
+                  iskontoOrani={f.iskonto_orani}
+                  iskontoTipi={f.iskonto_tipi}
+                  kdvOrani={f.kdv_oran}
+                  kdvDahil={f.kdv_dahil}
+                  adetGr={f.adet_gr}
+                  sembol={sembol}
+                  mode="row"
+                />
+              )}
+            </PopCell>
+          )}
+          {canDelete && (
+            <button type="button" className="pr-icobtn is-danger" title="Sil" aria-label="Sil" onClick={() => onRemove(f)}><I.trash size={15} /></button>
+          )}
+        </span>
+      </div>
     </div>
   );
 }
@@ -554,8 +560,8 @@ export default function PriceRowEditor({ urunId, listId, rows = [], product = nu
       <div className="pr-pre-head">
         <span>{title || 'Birim ve Fiyat Satırları'}</span>
         {!addingNew && (
-          <button type="button" className="adm-btn is-ghost pr-btn-sm" onClick={openNew}>
-            <I.plus size={15} stroke={2.2} /> Birim / Fiyat Ekle
+          <button type="button" className="pr-pre-add" onClick={openNew}>
+            <I.plus size={14} stroke={2.4} /> Ekle
           </button>
         )}
       </div>
