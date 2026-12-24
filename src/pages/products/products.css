@@ -614,9 +614,9 @@
 
 /* ---------- Form alanları ---------- */
 .pr-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.pr-field:not(:has(.pr-catpick)):not(:has(.pr-stockbox)) { position: relative; gap: 0; padding-top: 8px; }
+.pr-field:not(:has(.pr-catpick)) { position: relative; gap: 0; padding-top: 8px; }
 .pr-field > span { margin-left: 2px; font-size: 13px; font-weight: 600; color: var(--bx-ink-2); }
-.pr-field:not(:has(.pr-catpick)):not(:has(.pr-stockbox)) > span {
+.pr-field:not(:has(.pr-catpick)) > span {
   position: absolute; top: 8px; left: 10px; transform: translateY(-50%); z-index: 4;
   margin: 0; padding: 0 5px; font-size: 11px; font-weight: 650; line-height: 1.35;
   color: var(--bx-ink-2);
@@ -657,7 +657,7 @@
 .pr-drawer .pr-igroup > .pr-selbtn.is-grp { min-width: 58px; padding: 2px 6px 0 8px; font-size: 12.5px; }
 .pr-drawer .pr-igroup > .pr-selbtn.is-grp.is-grow { min-width: 52px; }
 .pr-drawer .pr-igrp-seg button { padding: 2px 8px 0; }
-.pr-drawer .pr-stockbox { padding: 0 12px; }
+.pr-drawer .pr-stockbox { padding: 2px 12px 0; }
 .pr-stock-row { display: flex; flex-direction: column; }
 .pr-drawer-foot { padding: 14px 26px 22px; border-top: 1px solid var(--bx-line); background: #fff; display: flex; flex-direction: column; gap: 12px; }
 .pr-foot-row { display: flex; align-items: center; gap: 10px; }
@@ -679,7 +679,7 @@
 .pr-photo-act button:hover { text-decoration: underline; }
 .pr-price-row { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .pr-price-row:has(.is-short) { grid-template-columns: 1fr 138px; }
-.pr-stockbox { display: flex; align-items: center; height: 48px; padding: 0 14px; border-radius: var(--bx-r-sm); background: var(--bx-paper); }
+.pr-stockbox { display: flex; align-items: center; height: 44px; padding: 2px 12px 0; border-radius: 10px; background: #fff; border: 1px solid var(--bx-line-2); }
 
 .pr-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 18px; border-radius: 18px; background: var(--bx-paper); transition: background .2s; }
 .pr-more:hover { background: var(--bx-paper-2); }

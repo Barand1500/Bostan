@@ -6,9 +6,9 @@ import { I } from './icons';
 import { foldTr, iskontoLabel, lower, sanitizeDecimal, sanitizeIskonto } from './helpers';
 
 const META = {
-  categories: { title: 'Kategoriler', icon: 'folder', fieldLabel: 'Kategori Ara / Ekle', placeholder: 'Kategori ara veya yeni yaz…', itemNoun: 'kategorisi', empty: 'Henüz kategori eklenmemiş.' },
-  units: { title: 'Birim Tanımları', icon: 'ruler', fieldLabel: 'Birim Ara / Ekle', placeholder: 'Birim ara veya yeni yaz…', itemNoun: 'birimi', empty: 'Henüz birim tanımı eklenmemiş.' },
-  markalar: { title: 'Markalar', icon: 'tag', fieldLabel: 'Marka Ara / Ekle', placeholder: 'Marka ara veya yeni yaz…', itemNoun: 'markası', empty: 'Henüz marka eklenmemiş.' },
+  categories: { title: 'Kategoriler', icon: 'folder', fieldLabel: 'Kategori Ara / Ekle', placeholder: 'Ara veya yeni yaz…', itemNoun: 'kategorisi', empty: 'Henüz kategori eklenmemiş.' },
+  units: { title: 'Birim Tanımları', icon: 'ruler', fieldLabel: 'Birim Ara / Ekle', placeholder: 'Ara veya yeni yaz…', itemNoun: 'birimi', empty: 'Henüz birim tanımı eklenmemiş.' },
+  markalar: { title: 'Markalar', icon: 'tag', fieldLabel: 'Marka Ara / Ekle', placeholder: 'Ara veya yeni yaz…', itemNoun: 'markası', empty: 'Henüz marka eklenmemiş.' },
   kdv: { title: 'KDV Oranları', icon: 'percent', fieldLabel: 'KDV Oranı (%)', placeholder: 'Oran (%)', itemNoun: 'KDV oranı', empty: 'Henüz KDV oranı eklenmemiş.' },
 };
 
@@ -151,6 +151,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
         const dup = categories.some((c) => lower(c.name) === lower(name) && (c.parentId || null) === (parent ? parseInt(parent, 10) : null));
         if (dup) { setError(`"${name}" adlı kategori zaten mevcut.`); return; }
         addCategory(name, parent || null);
+        setParent('');
       }
     } else if (type === 'markalar') {
       if (markalar.some((m) => lower(m.ad) === lower(name))) { setError(`"${name}" adlı marka zaten mevcut.`); return; }
@@ -226,7 +227,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
               {editingCatId ? <><I.check size={16} stroke={2.4} /> Kaydet</> : <><I.plus size={16} stroke={2.4} /> Ekle</>}
             </button>
           </div>
-          {type === 'categories' && (
+          {type === 'categories' && (editingCatId || canQuickAdd || parent !== '') && (
             <div className="bx-fl">
               <span className="bx-fl-lbl">Üst Kategori</span>
               <SelectDropdown
