@@ -32,6 +32,26 @@ export function setQty(cart, pid, unitKey, qty) {
   return next;
 }
 
+/*
+ * KDV: oran ve "fiyat KDV dahil mi" yönetici panelinde her fiyat satırı için ayrı girilir; aynı sepette
+ * KDV dahil ve KDV hariç fiyatlı ürünler bulunabilir. Satır, kartta görünen fiyatla (girildiği gibi) durur;
+ * toplam her satırı KDV dahile çevirerek bulunur. Oranı girilmemiş üründe KDV bilinmez: fiyat olduğu gibi alınır.
+ */
+export function lineKdv(pr) {
+  if (pr?.kdvOrani == null || pr.kdvDahil == null) return null;
+  const rate = parseFloat(pr.kdvOrani);
+  if (!Number.isFinite(rate) || rate < 0) return null;
+  return { rate, dahil: !!pr.kdvDahil };
+}
+
+/** KDV oranı yazımı: 20 → "20", 1.5 → "1,5" */
+export const fmtRate = (r) => String(Math.round(Number(r) * 100) / 100).replace('.', ',');
+
+/** Satırın KDV etiketi, kartla aynı: "%20 KDV hariç" / "%1 KDV dahil" */
+export const kdvLabel = (l) => (l.kdvRate != null ? `%${fmtRate(l.kdvRate)} KDV ${l.kdvDahil ? 'dahil' : 'hariç'}` : '');
+
+const r2 = (n) => Math.round(n * 100) / 100;
+
 // Sepetteki her satırın güncel fiyatı ve kazancı
 export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = false, discount, categories, markalar, order }) {
   const lines = [];
@@ -44,11 +64,18 @@ export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = f
       const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
       const unit = (ozelFiyat?.birim_adi || pr.unit || 'Kg');
       const listPrice = pr.showCrossed ? pr.crossed : pr.finalPrice;
+      const total = qty * pr.finalPrice;
+      const listTotal = qty * listPrice;
+      const kdv = lineKdv(pr);
+      const toKdvli = kdv && !kdv.dahil ? 1 + kdv.rate / 100 : 1;
+      const toHaric = kdv && kdv.dahil ? 1 / (1 + kdv.rate / 100) : 1;
       lines.push({
         key: `${pid}|${unitKey}`, pid: p.id, unitKey, qty, p, pr, unit,
         price: pr.finalPrice, listPrice,
-        total: qty * pr.finalPrice, listTotal: qty * listPrice,
+        total, listTotal,
         saving: qty * Math.max(0, listPrice - pr.finalPrice),
+        kdvRate: kdv ? kdv.rate : null, kdvDahil: kdv ? kdv.dahil : null,
+        totalKdvli: total * toKdvli, listKdvli: listTotal * toKdvli, totalHaric: total * toHaric,
         kur: pr.isTRY ? 1 : (pr.kur || 1),
         missing: !p.inStock,
       });
@@ -57,11 +84,25 @@ export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = f
   return lines;
 }
 
+/*
+ * Sepet özeti, TL. total = ödenecek tutar (KDV dahil); listTotal ve saving de KDV dahil.
+ * kdv: oranlara göre KDV tutarları; haric: KDV hariç tutar. Gösterilen satırlar kuruşu kuruşuna toplansın diye
+ * KDV'ler yuvarlanır, KDV hariç tutar toplamdan bunlar düşülerek bulunur.
+ */
 export function summarize(lines) {
   const ok = lines.filter(l => !l.missing);
-  const total = ok.reduce((s, l) => s + l.total * l.kur, 0);
-  const listTotal = ok.reduce((s, l) => s + l.listTotal * l.kur, 0);
-  return { total, listTotal, saving: listTotal - total, count: ok.length, hasForeign: ok.some(l => l.kur !== 1) };
+  const total = ok.reduce((s, l) => s + l.totalKdvli * l.kur, 0);
+  const listTotal = ok.reduce((s, l) => s + l.listKdvli * l.kur, 0);
+  const byRate = new Map();
+  ok.forEach(l => {
+    if (l.kdvRate > 0) byRate.set(l.kdvRate, (byRate.get(l.kdvRate) || 0) + (l.totalKdvli - l.totalHaric) * l.kur);
+  });
+  const kdv = [...byRate].sort((a, b) => a[0] - b[0]).map(([rate, amount]) => ({ rate, amount: r2(amount) }));
+  const haric = r2(r2(total) - kdv.reduce((s, k) => s + k.amount, 0));
+  return {
+    total, listTotal, saving: listTotal - total, count: ok.length, hasForeign: ok.some(l => l.kur !== 1),
+    hasKdv: ok.some(l => l.kdvRate != null), haric, kdv,
+  };
 }
 
 export const fmtQty = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
@@ -85,7 +126,8 @@ export function whatsappText({ no, siteName, customer, lines, sum, note }) {
   const rows = ok.map(l => {
     const u = l.unit.toLocaleLowerCase('tr-TR');
     const deal = l.saving > 0 ? ' _(indirimli)_' : '';
-    return `• ${l.p.name} — ${fmtQty(l.qty)} ${u} × ${fmtNum(l.price)} ${l.pr.sembol} = *${fmtNum(l.total)} ${l.pr.sembol}*${deal}`;
+    const kdv = l.kdvRate != null && !l.kdvDahil ? ` _(+KDV %${fmtRate(l.kdvRate)})_` : '';
+    return `• ${l.p.name} — ${fmtQty(l.qty)} ${u} × ${fmtNum(l.price)} ${l.pr.sembol} = *${fmtNum(l.total)} ${l.pr.sembol}*${deal}${kdv}`;
   });
   const who = [customer.name, customer.phone].filter(Boolean).join(' · ');
   return [
@@ -96,7 +138,8 @@ export function whatsappText({ no, siteName, customer, lines, sum, note }) {
     '',
     sum.saving > 0.004 ? `Liste fiyatı: ~${fmtNum(sum.listTotal)} ₺~` : null,
     sum.saving > 0.004 ? `İndirim: −${fmtNum(sum.saving)} ₺` : null,
-    `*Toplam: ${fmtNum(sum.total)} ₺*`,
+    ...(sum.hasKdv ? [`KDV hariç: ${fmtNum(sum.haric)} ₺`, ...sum.kdv.map(k => `KDV %${fmtRate(k.rate)}: ${fmtNum(k.amount)} ₺`)] : []),
+    `*Toplam${sum.hasKdv ? ' (KDV dahil)' : ''}: ${fmtNum(sum.total)} ₺*`,
     note ? `\n📝 Not: ${note}` : null,
   ].filter(x => x !== null).join('\n');
 }

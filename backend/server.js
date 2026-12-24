@@ -57,6 +57,7 @@ const multer = require('multer');
 const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 const { createLicenseService } = require('./services/licenseService');
+const { kdvAl, kalemKdvli, siparisToplamlari, oranYaz } = require('./services/siparisKdv');
 
 const JWT_ADMIN_SECRET = process.env.JWT_SECRET || 'bostan_local_admin_secret_fallback';
 const ADMIN_COOKIE_NAME = 'bostan_admin_token';
@@ -531,12 +532,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const tl = (n) => Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const miktarYaz = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 
-function siparisMailHtml({ no, siteAdi, musteri, kalemler, toplam, kazanc, notlar }) {
+function siparisMailHtml({ no, siteAdi, musteri, kalemler, toplam, kazanc, kdvOzet = null, notlar }) {
   const satirlar = kalemler.map(k => `
     <tr>
       <td style="padding:12px 0;border-bottom:1px dashed #e3d5bb">
         <div style="font-weight:700;color:#2b2118;font-size:15px">${esc(k.ad)}</div>
-        <div style="color:#8a7a62;font-size:12px">${k.stokKodu ? esc(k.stokKodu) + ' · ' : ''}${tl(k.birimFiyat)} ${esc(k.sembol)} / ${esc(k.birim)}${k.kazanc > 0 ? ' · <span style="color:#3f7a34">size özel</span>' : ''}</div>
+        <div style="color:#8a7a62;font-size:12px">${k.stokKodu ? esc(k.stokKodu) + ' · ' : ''}${tl(k.birimFiyat)} ${esc(k.sembol)} / ${esc(k.birim)}${k.kdvOran != null ? ` · KDV %${oranYaz(k.kdvOran)} ${k.kdvDahil ? 'dahil' : 'hariç'}` : ''}${k.kazanc > 0 ? ' · <span style="color:#3f7a34">size özel</span>' : ''}</div>
       </td>
       <td style="padding:12px 8px;border-bottom:1px dashed #e3d5bb;text-align:center;white-space:nowrap;font-weight:700;color:#2b2118">${miktarYaz(k.miktar)} ${esc(k.birim)}</td>
       <td style="padding:12px 0;border-bottom:1px dashed #e3d5bb;text-align:right;white-space:nowrap">
@@ -559,11 +560,12 @@ function siparisMailHtml({ no, siteAdi, musteri, kalemler, toplam, kazanc, notla
       <table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">${satirlar}</table>
       <table style="width:100%;margin:16px 0 8px;font-size:15px">
         ${kazanc > 0 ? `<tr><td style="color:#3f7a34;padding:3px 0">Size özel indirim</td><td style="text-align:right;color:#3f7a34;font-weight:700">−${tl(kazanc)} ₺</td></tr>` : ''}
-        <tr><td style="font-size:18px;font-weight:800;color:#2b2118;padding-top:6px">Toplam</td><td style="text-align:right;font-size:22px;font-weight:800;color:#c8372b;padding-top:6px">${tl(toplam)} ₺</td></tr>
+        ${kdvOzet ? [['KDV hariç', kdvOzet.haric], ...kdvOzet.kdv.map(x => [`KDV %${oranYaz(x.oran)}`, x.tutar])].map(([ad, n]) => `<tr><td style="color:#8a7a62;padding:2px 0;font-size:13px">${ad}</td><td style="text-align:right;color:#8a7a62;font-size:13px">${tl(n)} ₺</td></tr>`).join('') : ''}
+        <tr><td style="font-size:18px;font-weight:800;color:#2b2118;padding-top:6px">Toplam${kdvOzet ? ' <span style="font-size:12px;font-weight:600;color:#8a7a62">(KDV dahil)</span>' : ''}</td><td style="text-align:right;font-size:22px;font-weight:800;color:#c8372b;padding-top:6px">${tl(toplam)} ₺</td></tr>
       </table>
       ${notlar ? `<div style="margin:14px 0;padding:12px 14px;border-left:4px solid #c8372b;background:#fbf3e6;border-radius:8px;color:#2b2118"><b>Sipariş notu:</b><br>${esc(notlar).replace(/\n/g, '<br>')}</div>` : ''}
     </div>
-    <div style="padding:14px 28px 24px;color:#8a7a62;font-size:12px">Bu e-postayı yanıtlayarak doğrudan müşteriye yazabilirsiniz. Tutarlar müşterinin sipariş anında gördüğü fiyatlardır; döviz kalemleri TL karşılığıyla toplanmıştır.</div>
+    <div style="padding:14px 28px 24px;color:#8a7a62;font-size:12px">Bu e-postayı yanıtlayarak doğrudan müşteriye yazabilirsiniz. Tutarlar müşterinin sipariş anında gördüğü fiyatlardır; döviz kalemleri TL karşılığıyla toplanmıştır.${kdvOzet ? ' KDV hariç fiyatlı kalemlere KDV eklenerek toplanmıştır.' : ''}</div>
   </div></body></html>`;
 }
 
@@ -596,16 +598,19 @@ app.post('/api/siparis', async (req, res) => {
       const listeFiyat = Math.max(Number(k.listeFiyat) || birimFiyat, birimFiyat);
       const kur = Number(k.kur) > 0 ? Number(k.kur) : 1;
       if (!u || !(miktar > 0) || miktar > 1e6 || !(birimFiyat >= 0)) continue;
-      temiz.push({
+      const kalem = {
         urunId: u.id, ad: u.urun_adi, stokKodu: u.stok_kodu || '', birim: String(k.birim || 'adet').slice(0, 30),
         sembol: String(k.sembol || '₺').slice(0, 6), kur, miktar, birimFiyat, listeFiyat,
         tutar: miktar * birimFiyat, listeTutar: miktar * listeFiyat, kazanc: miktar * (listeFiyat - birimFiyat),
-      });
+        ...kdvAl(k), // fiyat satırının KDV oranı ve "fiyat KDV dahil mi"
+      };
+      kalem.kdvliTutar = kalemKdvli(kalem).kdvliTutar;
+      temiz.push(kalem);
     }
     if (temiz.length === 0) return res.status(400).json({ error: 'Sepetteki ürünler bulunamadı.' });
 
-    const toplam = temiz.reduce((s, k) => s + k.tutar * k.kur, 0);
-    const kazanc = temiz.reduce((s, k) => s + k.kazanc * k.kur, 0);
+    // Toplam ve kazanç KDV dahil: KDV hariç fiyatlı kalemlere KDV eklenir (müşteri ekranındaki sepetle aynı hesap)
+    const { toplam, kazanc, kdvVar, haric, kdv } = siparisToplamlari(temiz);
     const not = notlar ? String(notlar).slice(0, 1000) : null;
 
     const [ayar] = await db.promise().query("SELECT `key`, `value` FROM site_settings WHERE `key` IN ('site_adi','siparis_eposta','siparis_whatsapp')");
@@ -627,7 +632,7 @@ app.post('/api/siparis', async (req, res) => {
 
     if (kanal === 'eposta') {
       const alicilar = a.siparis_eposta.split(/[,;\s]+/).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
-      mailHtml = siparisMailHtml({ no, siteAdi: a.site_adi || 'Bostan', musteri: { ad: m.ad_soyad, telefon: m.telefon, eposta: m.eposta, adres: m.adres }, kalemler: temiz, toplam, kazanc, notlar: not });
+      mailHtml = siparisMailHtml({ no, siteAdi: a.site_adi || 'Bostan', musteri: { ad: m.ad_soyad, telefon: m.telefon, eposta: m.eposta, adres: m.adres }, kalemler: temiz, toplam, kazanc, kdvOzet: kdvVar ? { haric, kdv } : null, notlar: not });
       try {
         await resend.emails.send({
           from: process.env.MAIL_FROM || 'Bostan Manav <onboarding@resend.dev>',

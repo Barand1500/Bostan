@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
-import { fmtQty, normalizeWhatsApp, whatsappText } from './cart';
+import { fmtQty, fmtRate, kdvLabel, normalizeWhatsApp, whatsappText } from './cart';
 import { nameText } from './facts';
 import { Money } from './Items';
 import Packshot from './Packshot';
@@ -16,7 +16,7 @@ import QtyControl from './QtyControl';
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
 
-export default function CartPanel({ dock, customer, siteName, siteSettings, dv, lines, sum, onQty, onRemove, onClose, onSent, lastOrder, onReorder }) {
+export default function CartPanel({ dock, customer, siteName, siteSettings, dv, kdvOn = true, lines, sum, onQty, onRemove, onClose, onSent, lastOrder, onReorder }) {
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -55,7 +55,7 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
     kalemler: okLines.map(l => ({
       urunId: l.pid, miktar: l.qty, birim: l.unit.toLocaleLowerCase('tr-TR'),
       birimFiyat: Math.round(l.price * 100) / 100, listeFiyat: Math.round(l.listPrice * 100) / 100,
-      sembol: l.pr.sembol, kur: l.kur,
+      sembol: l.pr.sembol, kur: l.kur, kdvOran: l.kdvRate, kdvDahil: l.kdvDahil,
     })),
   });
 
@@ -145,7 +145,8 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
           <ul className="cp-lines">
             {okLines.map(l => {
               const u = String(l.unit || '').toLocaleLowerCase('tr-TR');
-              const pack = l.pr.carpan > 1 ? `1 ${u} = ${fmtQty(l.pr.carpan)} adet` : '';
+              // Alt satır: koli içi ve kartla aynı KDV etiketi ("%20 KDV hariç")
+              const pack = [l.pr.carpan > 1 ? `1 ${u} = ${fmtQty(l.pr.carpan)} adet` : '', kdvOn ? kdvLabel(l) : ''].filter(Boolean).join(' · ');
               return (
                 <li key={l.key} className="cp-line">
                   <span className="cp-line-img"><Packshot src={l.p.image} dv={dv} name={l.p.name} /></span>
@@ -192,7 +193,16 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
                 <div className="is-save"><dt>İndirim</dt><dd>−<Money n={sum.saving} /></dd></div>
               </>
             )}
-            <div className="is-total"><dt>Toplam</dt><dd><Money n={sum.total} /></dd></div>
+            {/* KDV dökümü: Ayarlar'da KDV gösterimi kapalı olsa da görünür (kartta KDV hariç fiyatı gören müşteri farkı anlasın) */}
+            {sum.hasKdv && (
+              <>
+                <div className="is-kdv is-first"><dt>KDV hariç</dt><dd><Money n={sum.haric} /></dd></div>
+                {sum.kdv.map(k => (
+                  <div key={k.rate} className="is-kdv"><dt>KDV %{fmtRate(k.rate)}</dt><dd><Money n={k.amount} /></dd></div>
+                ))}
+              </>
+            )}
+            <div className="is-total"><dt>Toplam{sum.hasKdv && <small>KDV dahil</small>}</dt><dd><Money n={sum.total} /></dd></div>
           </dl>
           {err && <p className="cp-err"><Ico.alert size={15} /> {err}</p>}
           {!wa && !mail ? (

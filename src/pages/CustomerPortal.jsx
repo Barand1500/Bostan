@@ -972,7 +972,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
         {docked && (
           <CartPanel
-            dock customer={customer} siteName={siteName || 'Bostan'} siteSettings={siteSettings} dv={dv}
+            dock customer={customer} siteName={siteName || 'Bostan'} siteSettings={siteSettings} dv={dv} kdvOn={gorunum.kdv}
             lines={cartLines} sum={cartSum} onQty={onQty} onRemove={onRemove} onClose={() => setShowCart(false)}
             onSent={onSent} lastOrder={lastOrder} onReorder={reorder}
           />
@@ -1011,7 +1011,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
       {showCart && !docked && (
         <CartPanel
-          customer={customer} siteName={siteName || 'Bostan'} siteSettings={siteSettings} dv={dv}
+          customer={customer} siteName={siteName || 'Bostan'} siteSettings={siteSettings} dv={dv} kdvOn={gorunum.kdv}
           lines={cartLines} sum={cartSum} onQty={onQty} onRemove={onRemove} onClose={() => setShowCart(false)}
           onSent={onSent} lastOrder={lastOrder} onReorder={reorder}
         />

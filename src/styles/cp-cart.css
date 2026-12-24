@@ -66,6 +66,11 @@
 .cp-sum > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; color: var(--mute); }
 .cp-sum dd { color: var(--ink-2); font-weight: 700; }
 .cp-sum .is-save dt, .cp-sum .is-save dd { color: var(--deal-deep); font-weight: 750; }
+/* KDV dökümü: toplamın üstünde, ikincil */
+.cp-sum .is-kdv { font-size: 12.5px; }
+.cp-sum .is-kdv dd { color: var(--mute); font-weight: 650; }
+.cp-sum .is-kdv.is-first:not(:first-child) { margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--line); }
+.cp-sum .is-total dt small { margin-left: 7px; font-size: 11.5px; font-weight: 650; color: var(--mute); }
 .cp-sum .is-total { margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line-2); color: var(--ink); font-size: 15px; font-weight: 750; }
 .cp-sum .is-total dd .cp-m { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
 .cp-send { display: grid; gap: 8px; }
