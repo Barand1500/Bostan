@@ -23,7 +23,16 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
     : undefined;
 
   return (
-    <form className="pr-plform" onSubmit={(e) => { e.preventDefault(); onSave(); }}>
+    <div
+      className="pr-plform"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target?.tagName === 'INPUT') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!saving) onSave();
+        }
+      }}
+    >
       <label className="pr-field is-barcode"><span>Barkod</span>
         <input value={form.barkod} onChange={(e) => upd('barkod', e.target.value)} placeholder="Barkod" />
       </label>
@@ -87,9 +96,9 @@ export function PriceRowForm({ form, setForm, units, kdvOranlari, paraBirimleri,
       </label>
       <div className="pr-plform-act">
         <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
-        <button type="submit" className="adm-btn" disabled={saving}>{saving ? '…' : 'Kaydet'}</button>
+        <button type="button" className="adm-btn" disabled={saving} onClick={onSave}>{saving ? '…' : 'Kaydet'}</button>
       </div>
-    </form>
+    </div>
   );
 }
 
