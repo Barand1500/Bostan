@@ -122,6 +122,10 @@ export default class Sound {
       case 'ui':
         this.tone(880, 0.06, { gain: 0.06 });
         break;
+      case 'alarm':
+        // güvenlik kapısı gibi: dıt dıt dıt
+        for (let i = 0; i < 3; i++) this.tone(1175, 0.12, { type: 'square', gain: 0.045, at: i * 0.19 });
+        break;
       case 'arrive':
         this.tone(784, 0.18, { gain: 0.1 });
         this.tone(1046.5, 0.3, { gain: 0.1, at: 0.12 });

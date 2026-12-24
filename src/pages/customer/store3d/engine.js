@@ -13,6 +13,7 @@ import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
 
 const CELL = { w: 112, h: 140 };          // raf ürünü atlas hücresi (ITEM_W : ITEM_H oranında)
 const PITCH0 = -0.2;
+const DOOR_SOLID = [{ x0: -DIM.DOOR_W / 2 - 0.2, x1: DIM.DOOR_W / 2 + 0.2, z0: -0.1, z1: 0.1 }];
 const EYE = DIM.EYE;
 const START = { x: 0, z: 12.5, yaw: 0 };
 const INSIDE = { x: 0, z: -4.4, yaw: 0 };
@@ -149,6 +150,9 @@ export default class StoreEngine {
     this.curAisle = -2;
     this.locked = false;
     this.unlockedAt = 0;
+    this.cartItems = 0; // arabadaki kalem sayısı: doluyken kapı dışarı açılmaz
+    this.blockedAt = 0;
+    this.shake = 0;
     this.tStream = 0;
     this.t = 0;
     this.clock = new THREE.Clock();
@@ -609,7 +613,7 @@ export default class StoreEngine {
     const kc = art.kunyeCanvas(info);
     const kt = canvasTex(kc);
     const bh = 0.36;
-    const back = new THREE.Mesh(quad(0, 0, -0.004, 0, -1, bh * (kc.width / kc.height), bh), new THREE.MeshBasicMaterial({ map: kt, toneMapped: false }));
+    const back = new THREE.Mesh(quad(0, 0, -0.004, 0, -1, bh * (kc.width / kc.height), bh), new THREE.MeshBasicMaterial({ map: kt, toneMapped: false, alphaTest: 0.5 }));
     back.userData.kind = 'hand';
     g.add(back);
     g.position.set(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z);
@@ -703,6 +707,7 @@ export default class StoreEngine {
 
   /** Arabadaki ürünler: sepetin satırları (her satırdan en çok 3 kutu) */
   setBasket(lines, { initial = false } = {}) {
+    this.cartItems = lines.length;
     const want = new Map();
     lines.forEach(l => {
       const n = Math.min(3, Math.max(1, Math.ceil(l.qty)));
@@ -1025,7 +1030,21 @@ export default class StoreEngine {
     const acc = Math.min(1, dt * (A ? 6 : 9));
     this.vel.x += (tx - this.vel.x) * acc;
     this.vel.y += (tz - this.vel.y) * acc;
-    const [nx, nz] = collide(this.solids, this.pos.x + this.vel.x * dt, this.pos.y + this.vel.y * dt);
+    let [nx, nz] = collide(this.solids, this.pos.x + this.vel.x * dt, this.pos.y + this.vel.y * dt);
+    // Araba doluyken kapıdan çıkılmaz: kapının önünde durur, hafifçe geri sekip uyarı çıkar
+    const EXIT_Z = -1.3;
+    if (this.cartItems > 0 && this.mode === 'walk' && this.pos.y < 0.05 && nz > Math.max(EXIT_Z, this.pos.y) && Math.abs(nx) < DIM.DOOR_W / 2 + 0.7) {
+      nz = Math.max(EXIT_Z, this.pos.y) - 0.02;
+      this.vel.y = -1.4;
+      if (this.auto && !this.auto.intro) { this.auto = null; this.ring.visible = false; }
+      const now = performance.now();
+      if (now - this.blockedAt > 2200) {
+        this.blockedAt = now;
+        this.shake = 1;
+        this.sound?.play('alarm');
+        this.on.exitBlocked?.();
+      }
+    }
     const moved = Math.hypot(nx - this.pos.x, nz - this.pos.y);
     this.pos.set(nx, nz);
 
@@ -1039,7 +1058,8 @@ export default class StoreEngine {
 
   updateDoors(dt) {
     const near = Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
-    const target = near ? 1 : 0;
+    const held = this.cartItems > 0 && this.pos.y < -0.05; // içerideyken araba doluysa kapı kapalı kalır
+    const target = near && !held ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 3.2);
     this.world.doors.forEach(d => { d.position.x = d.userData.sgn * (0.8 + this.doorOpen * 1.42); });
     const open = this.doorOpen > 0.3;
@@ -1134,7 +1154,13 @@ export default class StoreEngine {
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
     let free = 2.4;
-    for (const o of [-0.3, 0, 0.3]) free = Math.min(free, rayFree(this.solids, this.pos.x + fz * -o, this.pos.y + fx * o, fx, fz, 2.4));
+    const doorShut = this.cartItems > 0 && this.pos.y < -0.05; // kapalı kapı araba için de duvar
+    for (const o of [-0.3, 0, 0.3]) {
+      const px = this.pos.x + fz * -o;
+      const pz = this.pos.y + fx * o;
+      free = Math.min(free, rayFree(this.solids, px, pz, fx, fz, 2.4));
+      if (doorShut) free = Math.min(free, rayFree(DOOR_SOLID, px, pz, fx, fz, 2.4));
+    }
     const pull = Math.max(-0.12, Math.min(0.62, free - 0.98));
     cg.position.z += (-pull - cg.position.z) * Math.min(1, dt * 8);
     cg.position.y = Math.abs(Math.sin(this.bob)) * 0.008;
@@ -1175,6 +1201,9 @@ export default class StoreEngine {
     this.body.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
     this.camera.position.y = EYE + Math.sin(this.bob * 2) * 0.016;
+    // Kapıda durdurulunca kısa bir "hop" sarsıntısı
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
+    this.camera.position.x = this.reduced ? 0 : Math.sin(this.t * 55) * 0.022 * this.shake;
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }

@@ -498,9 +498,16 @@ export function drawLabel(ctx, ox, oy, info) {
 
 /* ---------- Ürün görseli: beyaz zemini kenardan silip ürünü rafa dikme ---------- */
 
-/**
- * Görselin kenarına değen beyaz (ya da şeffaf) zemin silinir; içerideki beyaz (etiket, kapak) korunur.
- * Kalan kısmın sınırı ve ortalama rengi döner. Zemin beyaz değilse görsel olduğu gibi (kutu gibi) durur.
+/*
+ * Ürün fotoğrafının arka planını kaldırır; ürünün kendisine dokunmamak önceliklidir.
+ *   1. Kenarlar zaten şeffafsa (kesilmiş PNG): görselin kendi şeffaflığı kullanılır.
+ *   2. Arka plan rengi ve gürültüsü kenar şeridinden ölçülür. Arka plan düz ve açık değilse (sahne, renkli zemin)
+ *      fotoğraf kesilmez, köşeleri yuvarlatılmış kart olarak kalır.
+ *   3. Kenardan içeri doldurma yalnız arka plan rengine çok yakın pikselleri siler ve bir renk geçişine
+ *      (ürünün çizgisine) gelince durur; beyaz teneke, şişe, poşet yenmez.
+ *   4. Doldurma yine de ürünün içine sızdıysa: satırda ve sütunda ürünün iki yanında kalan silinmiş pikseller geri konur.
+ *   5. Sonuç şüpheliyse (ürün neredeyse tamamen silindiyse) fotoğraf kesilmeden kart olarak kalır.
+ * Dönen: { canvas, w, h, avg } (avg: ürünün ortalama rengi)
  */
 export function cutout(img, maxDim = 256) {
   const k = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width || 1, img.naturalHeight || img.height || 1));
@@ -513,14 +520,58 @@ export function cutout(img, maxDim = 256) {
   try { data = x.getImageData(0, 0, w, h); } catch { return null; }
   const d = data.data;
   const N = w * h;
-  const bg = (i) => d[i * 4 + 3] < 28 || (d[i * 4] > 232 && d[i * 4 + 1] > 232 && d[i * 4 + 2] > 232);
-  const seen = new Uint8Array(N);
+
+  // Kenar şeridi (2 piksel)
+  const ring = [];
+  for (let b = 0; b < 2; b++) {
+    for (let i = 0; i < w; i++) ring.push(b * w + i, (h - 1 - b) * w + i);
+    for (let j = 2; j < h - 2; j++) ring.push(j * w + b, j * w + w - 1 - b);
+  }
+  const clear = ring.filter(i => d[i * 4 + 3] < 28).length;
+
+  const removed = new Uint8Array(N);
+  if (clear / ring.length > 0.6) {
+    // 1. Zaten kesilmiş görsel
+    for (let i = 0; i < N; i++) if (d[i * 4 + 3] < 28) removed[i] = 1;
+    return finish();
+  }
+
+  // 2. Arka plan rengi: kenardaki opak piksellerin ortancası
+  const solid = ring.filter(i => d[i * 4 + 3] >= 28);
+  const mid = (ch) => { const a = solid.map(i => d[i * 4 + ch]).sort((p, q) => p - q); return a[a.length >> 1] ?? 255; };
+  const br = mid(0);
+  const bgc = mid(1);
+  const bb = mid(2);
+  const dist = (i) => Math.max(Math.abs(d[i * 4] - br), Math.abs(d[i * 4 + 1] - bgc), Math.abs(d[i * 4 + 2] - bb));
+  let near = 0;
+  let noise = 0;
+  for (const i of solid) { const v = dist(i); if (v <= 16) { near++; noise += v; } }
+  const uniform = solid.length ? near / solid.length : 0;
+  noise = near ? noise / near : 0;
+  const light = 0.299 * br + 0.587 * bgc + 0.114 * bb;
+  if (light < 212 || uniform < 0.72) return asCard();
+
+  // 3. Renk geçişi (Sobel, parlaklık üzerinden)
+  const L = new Float32Array(N);
+  for (let i = 0; i < N; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  const grad = new Float32Array(N);
+  for (let y = 1; y < h - 1; y++) {
+    for (let px = 1; px < w - 1; px++) {
+      const i = y * w + px;
+      const gx = (L[i - w + 1] + 2 * L[i + 1] + L[i + w + 1]) - (L[i - w - 1] + 2 * L[i - 1] + L[i + w - 1]);
+      const gy = (L[i + w - 1] + 2 * L[i + w] + L[i + w + 1]) - (L[i - w - 1] + 2 * L[i - w] + L[i - w + 1]);
+      grad[i] = Math.abs(gx) + Math.abs(gy);
+    }
+  }
+  // Zemin ne kadar temizse eşikler o kadar hassas: temiz stüdyo beyazında ürünün en silik çizgisinde bile durulur
+  const T = Math.max(5, Math.min(14, noise * 2.5 + 4));
+  const G = Math.max(14, Math.min(40, 12 + noise * 9));
+  const removable = (i) => d[i * 4 + 3] < 28 || (dist(i) <= T && grad[i] < G);
   const q = new Int32Array(N);
   let qh = 0;
   let qt = 0;
-  const seed = (i) => { if (!seen[i] && bg(i)) { seen[i] = 1; q[qt++] = i; } };
-  for (let i = 0; i < w; i++) { seed(i); seed((h - 1) * w + i); }
-  for (let j = 0; j < h; j++) { seed(j * w); seed(j * w + w - 1); }
+  const seed = (i) => { if (!removed[i] && removable(i)) { removed[i] = 1; q[qt++] = i; } };
+  ring.forEach(seed);
   while (qh < qt) {
     const i = q[qh++];
     const px = i % w;
@@ -529,35 +580,93 @@ export function cutout(img, maxDim = 256) {
     if (i >= w) seed(i - w);
     if (i < N - w) seed(i + w);
   }
-  let minX = w;
-  let minY = h;
-  let maxX = -1;
-  let maxY = -1;
-  let sr = 0;
-  let sg = 0;
-  let sb = 0;
-  let cnt = 0;
+
+  // 4. Sızıntıyı geri al: satırda ürünün iki yanı arasında kalan ve o sütunda ürünün üst ucunun altındaki silinmiş
+  //    pikseller ürüne aittir (şişe boynunun yanı, poşetin çukur üst kenarı, iki ürün arası boşluk geri gelmez)
+  const rowA = new Int32Array(h).fill(w);
+  const rowB = new Int32Array(h).fill(-1);
+  const colA = new Int32Array(w).fill(h);
+  let kept = 0;
   for (let i = 0; i < N; i++) {
-    if (seen[i]) { d[i * 4 + 3] = 0; continue; }
-    // Kenardaki açık renkli ince hale
+    if (removed[i]) continue;
+    kept++;
     const px = i % w;
-    const near = (px > 0 && seen[i - 1]) || (px < w - 1 && seen[i + 1]) || (i >= w && seen[i - w]) || (i < N - w && seen[i + w]);
-    if (near && d[i * 4] > 208 && d[i * 4 + 1] > 208 && d[i * 4 + 2] > 208) { d[i * 4 + 3] = 0; continue; }
     const py = (i - px) / w;
-    if (px < minX) minX = px;
-    if (px > maxX) maxX = px;
-    if (py < minY) minY = py;
-    if (py > maxY) maxY = py;
-    if ((i & 3) === 0) { sr += d[i * 4]; sg += d[i * 4 + 1]; sb += d[i * 4 + 2]; cnt++; }
+    if (px < rowA[py]) rowA[py] = px;
+    if (px > rowB[py]) rowB[py] = px;
+    if (py < colA[px]) colA[px] = py;
   }
-  if (maxX < minX || maxY < minY) return null;
-  x.putImageData(data, 0, 0);
-  const tw = maxX - minX + 1;
-  const th = maxY - minY + 1;
-  const out = makeCanvas(tw, th);
-  out.getContext('2d').drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
-  const avg = cnt ? [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)] : [200, 205, 220];
-  return { canvas: out, w: tw, h: th, avg };
+  // 5. Neredeyse hepsi silindiyse kesim güvenilmez
+  if (kept < N * 0.05) return asCard();
+  for (let i = 0; i < N; i++) {
+    if (!removed[i] || d[i * 4 + 3] < 28) continue;
+    const px = i % w;
+    const py = (i - px) / w;
+    if (px > rowA[py] && px < rowB[py] && py > colA[px]) removed[i] = 0;
+  }
+  // Kenarda kalan, arka plana çok yakın ince hale (yalnız ölçülen arka plan rengine göre)
+  const trim = [];
+  for (let i = 0; i < N; i++) {
+    if (removed[i]) continue;
+    const px = i % w;
+    const edge = (px > 0 && removed[i - 1]) || (px < w - 1 && removed[i + 1]) || (i >= w && removed[i - w]) || (i < N - w && removed[i + w]);
+    if (edge && dist(i) <= T * 1.6) trim.push(i);
+  }
+  trim.forEach(i => { removed[i] = 1; });
+  return finish();
+
+  function finish() {
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    let cnt = 0;
+    for (let i = 0; i < N; i++) {
+      if (removed[i]) { d[i * 4 + 3] = 0; continue; }
+      const px = i % w;
+      const py = (i - px) / w;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+      if ((i & 3) === 0) { sr += d[i * 4]; sg += d[i * 4 + 1]; sb += d[i * 4 + 2]; cnt++; }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    x.putImageData(data, 0, 0);
+    const tw = maxX - minX + 1;
+    const th = maxY - minY + 1;
+    const out = makeCanvas(tw, th);
+    out.getContext('2d').drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
+    const avg = cnt ? [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)] : [200, 205, 220];
+    return { canvas: out, w: tw, h: th, avg };
+  }
+
+  // Kesilmeyen fotoğraf: olduğu gibi, köşeleri yuvarlatılmış, ince çerçeveli kart
+  function asCard() {
+    const out = makeCanvas(w, h);
+    const o = out.getContext('2d');
+    const r = Math.round(Math.min(w, h) * 0.07);
+    o.save();
+    o.beginPath();
+    o.roundRect(0.5, 0.5, w - 1, h - 1, r);
+    o.clip();
+    o.drawImage(img, 0, 0, w, h);
+    o.restore();
+    o.strokeStyle = 'rgba(18, 26, 62, 0.16)';
+    o.lineWidth = Math.max(1, Math.round(Math.min(w, h) / 120));
+    o.beginPath();
+    o.roundRect(0.5, 0.5, w - 1, h - 1, r);
+    o.stroke();
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    let cnt = 0;
+    for (let i = 0; i < N; i += 4) { sr += d[i * 4]; sg += d[i * 4 + 1]; sb += d[i * 4 + 2]; cnt++; }
+    return { canvas: out, w, h, avg: [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)] };
+  }
 }
 
 /** Kesilmiş görseli hücreye oturtur: alta ve ortaya hizalı, oranı korunur */

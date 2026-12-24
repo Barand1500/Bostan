@@ -24,8 +24,40 @@ const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpper
 const trimN = (n) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const HELP_KEY = 's3_help_v2';
 
+/** Aranan kelimeleri adın içinde vurgular (fold harf sayısını değiştirmez, konumlar birebir tutar) */
+function Hi({ text, toks }) {
+  const f = fold(text);
+  const marks = [];
+  toks.forEach(t => { for (let i = f.indexOf(t); i >= 0; i = f.indexOf(t, i + t.length)) marks.push([i, i + t.length]); });
+  if (!marks.length) return text;
+  marks.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let at = 0;
+  marks.forEach(([a, b]) => {
+    if (b <= at) return;
+    const s = Math.max(a, at);
+    if (s > at) out.push(text.slice(at, s));
+    out.push(<mark key={s}>{text.slice(s, b)}</mark>);
+    at = b;
+  });
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+// Ödemeden çıkmaya çalışınca dönüşümlü uyarılar (n: arabadaki kalem)
+const EXIT_MSG = [
+  { t: 'Hey hey, nereye?', s: (n) => `Sanırım ödemeyi unuttunuz. Arabanızda ${n} kalem var, kasa hemen şurada.` },
+  { t: 'Kapı sizi tanıdı', s: () => 'Araba dolu, sipariş yok. Bu kapı ancak siparişten sonra açılıyor.' },
+  { t: 'Az kalsın!', s: (n) => `${n} kalem arabada sizi bekliyor. Önce kasaya uğrayalım mı?` },
+];
+
 const I = {
   back: (p) => <Ico.chev {...p} className="s3-flip-x" />,
+  exit: ({ size = 22 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="m9 16-4-4 4-4" /><path d="M5 12h10" />
+    </svg>
+  ),
   pin: ({ size = 18 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" />
@@ -157,11 +189,15 @@ export default function Store3D({
   const [aisleIdx, setAisleIdx] = useState(-1);
   const [route, setRoute] = useState(null);
   const [search, setSearch] = useState('');
+  const [sel, setSel] = useState(0); // aramada klavyeyle seçili satır
+  const resRef = useRef(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [bigMap, setBigMap] = useState(false);
   const hiRef = useRef(-1);
   const [toast, setToast] = useState(null);
+  const [exitWarn, setExitWarn] = useState(null);
+  const [chipEdge, setChipEdge] = useState({ l: false, r: false });
   const [locked, setLocked] = useState(false); // fare kilitli: oyunlardaki gibi bakış
   const [lockedOnce, setLockedOnce] = useState(false);
 
@@ -237,6 +273,7 @@ export default function Store3D({
       aisle: (i) => setAisleIdx(i),
       route: (r) => setRoute(r),
       lock: (v) => { setLocked(v); if (v) setLockedOnce(true); },
+      exitBlocked: () => setExitWarn(w => ({ id: Date.now(), n: (w?.n ?? -1) + 1 })),
       // "Beni götür" ile gelince ürün zaten ele gelir; kendi yürüyüp gelince haber ver
       arrive: (pid, auto) => { if (!auto) setToast({ text: 'Geldiniz, ürün tam karşınızda', id: Date.now() }); },
     },
@@ -280,6 +317,34 @@ export default function Store3D({
     const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (!exitWarn) return undefined;
+    const t = setTimeout(() => setExitWarn(null), 7000);
+    return () => clearTimeout(t);
+  }, [exitWarn]);
+
+  // Reyon şeridi: fare tekerleği yana kaydırır; kenarlarda devamı varsa ok düğmeleri görünür
+  useEffect(() => {
+    const el = chipsRef.current;
+    if (!el) return undefined;
+    const edges = () => {
+      const l = el.scrollLeft > 4;
+      const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setChipEdge(p => (p.l === l && p.r === r ? p : { l, r }));
+    };
+    const onWheel = (e) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('scroll', edges, { passive: true });
+    const ro = new ResizeObserver(edges);
+    ro.observe(el);
+    return () => { el.removeEventListener('wheel', onWheel); el.removeEventListener('scroll', edges); ro.disconnect(); };
+  }, []);
+  const chipScroll = (dir) => chipsRef.current?.scrollBy({ left: dir * chipsRef.current.clientWidth * 0.7, behavior: reduced ? 'auto' : 'smooth' });
 
   // Geçerli reyon şeritte ortaya kayar
   useEffect(() => {
@@ -344,20 +409,52 @@ export default function Store3D({
     setSearch('');
     engRef.current?.routeTo(p.id);
   };
+  const goAisle = (a) => {
+    setSearchOpen(false);
+    setSearch('');
+    engRef.current?.walkToAisle(a.idx);
+  };
+  const choose = (o) => { if (o) { if (o.kind === 'a') goAisle(o.a); else goTo(o.p); } };
 
+  /*
+   * Arama: kelimeler sırasız eşleşir ("abali yag" → ABALI AYÇİÇEK YAĞI); en iyi eşleşen üstte:
+   * tam kod/barkod > adın başı > kelime başı > adın içinde. Adı eşleşen reyonlar en üstte önerilir.
+   */
   const results = useMemo(() => {
-    const q = fold(search.trim());
-    if (q.length < 2) return [];
-    const out = [];
+    const q = fold(search.trim()).replace(/\s+/g, ' ');
+    if (q.length < 2) return { toks: [], opts: [], total: 0 };
+    const toks = q.split(' ').filter(Boolean);
+    const digits = /^\d+$/.test(q);
+    const aisles = layout.aisles
+      .filter(a => toks.every(t => fold(a.label).includes(t)))
+      .slice(0, 3)
+      .map(a => ({ kind: 'a', a }));
+    const scored = [];
     for (const p of products) {
       if (!layout.where.has(p.id)) continue;
-      if (fold(p.name).includes(q) || String(p.stokKodu || '').includes(q) || String(p.barkod || '').includes(q)) {
-        out.push(p);
-        if (out.length >= 8) break;
+      const name = fold(p.name);
+      const sp = ` ${name}`;
+      const code = fold(p.stokKodu);
+      const bar = String(p.barkod || '');
+      let s = 0;
+      if (code === q || bar === q) s = 1000;
+      else if (digits && (code.startsWith(q) || bar.startsWith(q))) s = 700;
+      else if (code.includes(q) || (digits && bar.includes(q))) s = 350;
+      if (toks.every(t => name.includes(t))) {
+        let n = 100;
+        if (name.startsWith(q)) n = 600;
+        else if (sp.includes(` ${q}`)) n = 500;
+        else if (toks.every(t => sp.includes(` ${t}`))) n = 400;
+        s = Math.max(s, n);
       }
+      if (s) scored.push([s - name.length * 0.01, p]);
     }
-    return out;
+    scored.sort((a, b) => b[0] - a[0]);
+    const items = scored.slice(0, 30).map(([, p]) => ({ kind: 'p', p }));
+    return { toks, opts: [...aisles, ...items], total: scored.length, shown: items.length, aisles: aisles.length };
   }, [search, products, layout]);
+  // Seçili satır listede görünür kalır
+  useEffect(() => { resRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
 
   const hoverP = hoverPid != null ? productById.get(hoverPid) : null;
   const hoverD = hoverP ? describe(hoverP) : null;
@@ -386,6 +483,7 @@ export default function Store3D({
         <button type="button" className="s3-btn s3-glass s3-back" onClick={close} aria-label="Kataloğa dön">
           <I.back size={18} /><span>Kataloğa dön</span>
         </button>
+        <div className={`s3-chipbar${chipEdge.l ? ' can-l' : ''}${chipEdge.r ? ' can-r' : ''}`}>
         <nav className="s3-chips s3-glass" ref={chipsRef} aria-label="Reyonlar">
           {layout.aisles.map(a => (
             <button key={a.key} type="button" data-i={a.idx} className={`s3-chip${a.idx === aisleIdx ? ' is-on' : ''}`} onClick={() => engRef.current?.walkToAisle(a.idx)} title={`${a.label}: oraya yürü`}>
@@ -393,13 +491,22 @@ export default function Store3D({
             </button>
           ))}
         </nav>
+          <button type="button" className="s3-chipnav is-l" onClick={() => chipScroll(-1)} aria-label="Önceki reyonlar" tabIndex={-1}><I.back size={16} /></button>
+          <button type="button" className="s3-chipnav is-r" onClick={() => chipScroll(1)} aria-label="Sonraki reyonlar" tabIndex={-1}><Ico.chev size={16} /></button>
+        </div>
         <div className={`s3-find${searchOpen ? ' is-open' : ''}`}>
           {searchOpen ? (
             <div className="s3-search s3-glass">
               <Ico.search size={17} />
               <input
-                ref={searchRef} autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Ürün ara, yol tarifi al"
-                onKeyDown={e => { if (e.key === 'Enter' && results[0]) goTo(results[0]); }}
+                ref={searchRef} autoFocus value={search} onChange={e => { setSearch(e.target.value); setSel(0); }} placeholder="Ürün, kod ya da barkod ara"
+                onKeyDown={e => {
+                  const n = results.opts.length;
+                  if (e.key === 'ArrowDown' && n) { e.preventDefault(); setSel(s => (s + 1) % n); }
+                  else if (e.key === 'ArrowUp' && n) { e.preventDefault(); setSel(s => (s - 1 + n) % n); }
+                  else if (e.key === 'Enter') choose(results.opts[Math.min(sel, n - 1)]);
+                }}
+                aria-activedescendant={results.opts.length ? `s3-opt-${Math.min(sel, results.opts.length - 1)}` : undefined}
                 aria-label="Ürün ara"
               />
               <button type="button" className="s3-x" onClick={() => { setSearchOpen(false); setSearch(''); }} aria-label="Aramayı kapat"><Ico.x size={15} /></button>
@@ -408,17 +515,39 @@ export default function Store3D({
             <button type="button" className="s3-ibtn s3-glass" onClick={() => setSearchOpen(true)} aria-label="Ürün ara" title="Ürün ara, yol tarifi al"><Ico.search size={19} /></button>
           )}
           {searchOpen && search.trim().length >= 2 && (
-            <div className="s3-results s3-glass" role="listbox" aria-label="Arama sonuçları">
-              {results.length === 0 && <p className="s3-empty">Bulunamadı</p>}
-              {results.map(p => {
+            <div className="s3-results s3-glass" role="listbox" aria-label="Arama sonuçları" ref={resRef}>
+              {results.opts.length === 0 && (
+                <p className="s3-empty"><b>“{search.trim()}” bulunamadı</b>Ürün adının bir kısmını, stok kodunu ya da barkodu yazmayı deneyin.</p>
+              )}
+              {results.opts.map((o, i) => {
+                const on = i === Math.min(sel, results.opts.length - 1);
+                const head = i === 0 && o.kind === 'a' ? 'Reyonlar' : (i === results.aisles && o.kind === 'p' ? `${results.total} ürün${results.total > results.shown ? ` · en iyi ${results.shown}` : ''}` : null);
+                if (o.kind === 'a') {
+                  return [
+                    head && <p className="s3-res-head" key="ha">{head}</p>,
+                    <button key={`a${o.a.idx}`} id={`s3-opt-${i}`} type="button" role="option" aria-selected={on} className={on ? 'is-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => goAisle(o.a)}>
+                      <span className="s3-res-num">{o.a.num}</span>
+                      <span className="s3-res-txt"><b><Hi text={o.a.label} toks={results.toks} /></b><small>{o.a.products.length} ürün · oraya yürü</small></span>
+                      <I.walk size={16} />
+                    </button>,
+                  ];
+                }
+                const p = o.p;
                 const a = layout.aisles[layout.where.get(p.id).a];
-                return (
-                  <button key={p.id} type="button" role="option" aria-selected="false" onClick={() => goTo(p)}>
+                const d = describe(p);
+                return [
+                  head && <p className="s3-res-head" key="hp">{head}</p>,
+                  <button key={p.id} id={`s3-opt-${i}`} type="button" role="option" aria-selected={on} className={on ? 'is-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => goTo(p)}>
                     <span className="s3-res-img"><Packshot src={p.image} dv={dv} name={p.name} /></span>
-                    <span className="s3-res-txt"><b>{p.name}</b><small><I.pin size={12} /> Reyon {a.num} · {a.label}</small></span>
-                    <I.walk size={16} />
-                  </button>
-                );
+                    <span className="s3-res-txt">
+                      <b><Hi text={p.name} toks={results.toks} /></b>
+                      <small><I.pin size={12} /> Reyon {a.num} · {a.label}{p.stokKodu ? <> · <Hi text={String(p.stokKodu)} toks={results.toks} /></> : null}</small>
+                    </span>
+                    {d.out
+                      ? <span className="s3-res-out">Stokta Yok</span>
+                      : <span className={`s3-res-price${d.crossed != null ? ' is-deal' : ''}`}>{fmtNum(d.price)} <small>{d.sym}</small></span>}
+                  </button>,
+                ];
               })}
             </div>
           )}
@@ -521,7 +650,7 @@ export default function Store3D({
 
       {/* Bilgisayar: fare kilitliyken ortada nişangâh; kilit hiç açılmadıysa nasıl açılacağı */}
       {!mobile && ready && !intro && !hand && locked && <div className="s3-cross" aria-hidden="true" />}
-      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && (
+      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && !exitWarn && (
         <div className="s3-lockhint" aria-hidden="true"><I.mouse size={16} /> Fareyle etrafa bakmak için boş bir yere tıklayın</div>
       )}
 
@@ -590,6 +719,22 @@ export default function Store3D({
       </div>
 
       {toast && <div className="s3-toast" key={toast.id} role="status"><Ico.check size={15} /> {toast.text}</div>}
+
+      {/* Ödemeden çıkış denemesi */}
+      {exitWarn && !hand && (() => {
+        const m = EXIT_MSG[exitWarn.n % EXIT_MSG.length];
+        return (
+          <div className="s3-exit s3-glass" key={exitWarn.id} role="alert">
+            <span className="s3-exit-ico"><I.exit /></span>
+            <span className="s3-exit-txt"><b>{m.t}</b><small>{m.s(cartCount)}</small></span>
+            <button type="button" className="s3-x" onClick={() => setExitWarn(null)} aria-label="Kapat"><Ico.x size={15} /></button>
+            <div className="s3-exit-act">
+              <button type="button" className="cp-cta" onClick={() => { setExitWarn(null); engRef.current?.walkToCheckout(); }}><Ico.basket size={16} /> Kasaya git</button>
+              <button type="button" className="s3-exit-ghost" onClick={() => { setExitWarn(null); onOpenCart(); }}>Sepeti aç</button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
