@@ -10,6 +10,7 @@ export const DEFAULT_MUSTERI_GORUNUM = {
   son_guncelleme: true,
   fiyat_gosterim: 'birim', // 'birim' (Adet fiyatı, sepette çarpanlı) veya dinamik birim adı ('Koli', 'Paket', 'Poşet'...)
   stoksuz: 'goster',        // 'goster' (soluk, "Stokta Yok" etiketiyle, en sonda) | 'gizle' (hiç görünmez)
+  magaza3d: true,           // müşteri ekranında "3D Mağaza" düğmesi; kapalıyken hiç görünmez
 };
 
 export const MUSTERI_GORUNUM_FIELDS = [

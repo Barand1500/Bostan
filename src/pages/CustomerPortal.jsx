@@ -178,6 +178,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [lastOrder, setLastOrder] = useState(() => readLS(`cp3_last_${customer.id}`, null));
   const [lastOpen, setLastOpen] = useState(false);
   const [store3d, setStore3d] = useState(false);
+  const in3d = store3d && gorunum.magaza3d; // yönetici kapatırsa açık mağaza da kapanır
 
   const wide = useMedia('(min-width: 1180px)');
   const reduced = useMedia('(prefers-reduced-motion: reduce)');
@@ -594,8 +595,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, []);
 
   // Açık bir sayfa varken arka plan kaymaz
-  const docked = showCart && wide && !detail && !store3d;
-  const locked = !!detail || !!sheet || showProfile || (showCart && !docked) || !!ticket || !!zoom || showLogout || store3d;
+  const docked = showCart && wide && !detail && !in3d;
+  const locked = !!detail || !!sheet || showProfile || (showCart && !docked) || !!ticket || !!zoom || showLogout || in3d;
   useEffect(() => {
     document.documentElement.classList.toggle('cp-lock', locked);
     return () => document.documentElement.classList.remove('cp-lock');
@@ -898,9 +899,11 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                 <button type="button" className={view === 'raf' ? 'is-on' : ''} onClick={() => setView('raf')} aria-pressed={view === 'raf'} title="Raf"><Ico.grid size={17} /></button>
                 <button type="button" className={view === 'liste' ? 'is-on' : ''} onClick={() => setView('liste')} aria-pressed={view === 'liste'} title="Liste"><Ico.list size={17} /></button>
               </div>
-              <button type="button" className="cp-3d" onClick={() => setStore3d(true)} title="3D Mağaza: raflar arasında yürüyerek alışveriş">
-                <Ico.cube size={17} /><span>3D Mağaza</span>
-              </button>
+              {gorunum.magaza3d && (
+                <button type="button" className="cp-3d" onClick={() => setStore3d(true)} title="3D Mağaza: raflar arasında yürüyerek alışveriş">
+                  <Ico.cube size={17} /><span>3D Mağaza</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1060,11 +1063,13 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     </button>
                   ))}
                 </div>
-                <button type="button" className="cp-filt-3d" onClick={() => { close(); setStore3d(true); }}>
-                  <Ico.cube size={20} />
-                  <span><b>3D Mağaza</b><small>Raflar arasında yürüyerek gezin</small></span>
-                  <Ico.chev size={16} />
-                </button>
+                {gorunum.magaza3d && (
+                  <button type="button" className="cp-filt-3d" onClick={() => { close(); setStore3d(true); }}>
+                    <Ico.cube size={20} />
+                    <span><b>3D Mağaza</b><small>Raflar arasında yürüyerek gezin</small></span>
+                    <Ico.chev size={16} />
+                  </button>
+                )}
               </section>
               <section>
                 <h3>Sıralama</h3>
@@ -1100,7 +1105,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         </div>
       )}
 
-      {store3d && (
+      {in3d && (
         <Suspense fallback={<div className="cp-3d-boot" aria-hidden="true"><span className="cp-spin" /></div>}>
           <Store3D
             products={base} kids={kids} catById={catById} ozelFiyatlar={ozelFiyatlar} listOn={listOn}
