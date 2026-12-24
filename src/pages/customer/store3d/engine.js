@@ -91,8 +91,9 @@ export default class StoreEngine {
     this.renderer = r;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf3f4f8);
-    scene.fog = new THREE.Fog(0xf3f4f8, this.mobile ? 15 : 20, this.mobile ? 40 : 54);
+    // Sis hafif sıcak: uzaktaki krem zemin beyaza dönmeden yumuşakça kaybolur
+    scene.background = new THREE.Color(0xf1eee8);
+    scene.fog = new THREE.Fog(0xf1eee8, this.mobile ? 15 : 20, this.mobile ? 40 : 54);
     const pmrem = new THREE.PMREMGenerator(r);
     const room = new RoomEnvironment();
     this.envRT = pmrem.fromScene(room, 0.04);
@@ -146,6 +147,8 @@ export default class StoreEngine {
     this.stepAcc = 0;
     this.turnRate = 0;
     this.curAisle = -2;
+    this.locked = false;
+    this.unlockedAt = 0;
     this.tStream = 0;
     this.t = 0;
     this.clock = new THREE.Clock();
@@ -467,7 +470,7 @@ export default class StoreEngine {
 
   /* ================= Açık yöntemler (React) ================= */
 
-  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); } }
+  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); } }
   setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
   getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw }; }
   getRoute() { return this.route?.points || null; }
@@ -595,6 +598,7 @@ export default class StoreEngine {
     this.mode = 'hand';
     this.keys.clear();
     this.vel.set(0, 0);
+    this.unlock(); // paneldeki düğmeler için imleç geri gelir
 
     const g = new THREE.Group();
     const frontMat = new THREE.MeshBasicMaterial({ map: rt.photos.tex, alphaTest: 0.5, toneMapped: false });
@@ -779,22 +783,45 @@ export default class StoreEngine {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
 
+    /*
+     * Fare (bilgisayar): oyunlardaki gibi. Bir kez tıklayınca imleç kilitlenir, fare basılı tutmadan bakar
+     * (sağa → sağa döner), ortadaki nişangâhın gösterdiği şeye tıklanır; Esc imleci bırakır.
+     * Kilit yokken sürüklemek de aynı yönde çevirir. Dokunmatik: Google Sokak Görünümü gibi (parmak dünyayı çeker).
+     */
+    const look = (dx, dy, k) => {
+      this.yaw -= dx * k;
+      this.turnTo = null;
+      this.pitch = Math.max(-1.05, Math.min(0.9, this.pitch - dy * k * 0.85));
+    };
+    this.onLockChange = () => {
+      const on = document.pointerLockElement === c;
+      if (on === this.locked) return;
+      this.locked = on;
+      if (!on) this.unlockedAt = performance.now();
+      else { this.hover.inside = true; this.hover.dirty = true; }
+      this.on.lock?.(on);
+    };
+    document.addEventListener('pointerlockchange', this.onLockChange);
+
     let down = null;
     this.onDown = (e) => {
       if (down && e.pointerId !== down.id) return;
-      c.setPointerCapture?.(e.pointerId);
+      if (!this.locked) c.setPointerCapture?.(e.pointerId);
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), drag: false };
     };
     this.onMove = (e) => {
+      if (this.locked) {
+        if (this.mode === 'walk' && !blocked()) look(e.movementX || 0, e.movementY || 0, 0.0023);
+        this.hover.dirty = true;
+        return;
+      }
       if (down && e.pointerId === down.id) {
         const dx = e.clientX - down.lx;
         const dy = e.clientY - down.ly;
         if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.drag = true;
         if (down.drag && this.mode === 'walk') {
-          const k = e.pointerType === 'touch' ? 0.0055 : 0.0042;
-          this.yaw += dx * k;
-          this.turnTo = null;
-          this.pitch = Math.max(-1.05, Math.min(0.9, this.pitch + dy * k * 0.85));
+          if (e.pointerType === 'touch') look(-dx, -dy, 0.0055);
+          else look(dx, dy, 0.0042);
           this.setHover(null);
         }
         down.lx = e.clientX;
@@ -807,8 +834,10 @@ export default class StoreEngine {
       const wasDrag = down.drag;
       const quick = performance.now() - down.t < 600;
       down = null;
-      if (wasDrag || !quick || blocked()) return;
-      this.click(e.clientX, e.clientY);
+      if (blocked()) return;
+      if (this.locked) { const [x, y] = this.center(); this.click(x, y); return; }
+      if (wasDrag || !quick) return;
+      this.click(e.clientX, e.clientY, e.pointerType === 'mouse');
     };
     this.onCancel = () => { down = null; };
     this.onLeave = () => { this.hover.inside = false; this.frame.visible = false; this.setHover(null); };
@@ -857,7 +886,28 @@ export default class StoreEngine {
     return null;
   }
 
-  click(cx, cy) {
+  center() {
+    const r = this.canvas.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }
+
+  /** İmleci kilitle (fareyle bakış); tarayıcı izin vermezse sürükleyerek bakmak yine çalışır */
+  lock() {
+    if (this.mobile || this.locked || this.mode !== 'walk' || this.paused || !this.canvas.requestPointerLock) return;
+    try {
+      const p = this.canvas.requestPointerLock();
+      if (p && p.catch) p.catch(() => {});
+    } catch { /* desteklenmiyor */ }
+  }
+
+  unlock() {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+  }
+
+  /** Esc imleci bırakırken mağazayı da kapatmasın diye */
+  justUnlocked() { return this.locked || performance.now() - (this.unlockedAt || 0) < 300; }
+
+  click(cx, cy, mouse = false) {
     if (this.mode === 'intro') { this.skipIntro(); return; }
     if (this.mode === 'hand') {
       const H = this.hand;
@@ -867,6 +917,8 @@ export default class StoreEngine {
     }
     if (this.mode !== 'walk') return;
     const hit = this.hitTest(cx, cy);
+    // İmleç serbestken ürüne, arabaya ya da kasaya tıklamak doğrudan çalışır; boş yere tıklamak fareyle bakışı açar
+    if (mouse && !this.locked && !this.mobile && (!hit || hit.kind === 'floor')) { this.lock(); return; }
     if (!hit) return;
     if (hit.kind === 'product') this.pick(hit.rt, hit.si);
     else if (hit.kind === 'cart') this.on.cart?.();
@@ -1125,6 +1177,7 @@ export default class StoreEngine {
     this.camera.position.y = EYE + Math.sin(this.bob * 2) * 0.016;
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
+    if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
     if (!this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
     this.renderer.render(this.scene, this.camera);
   }
@@ -1132,6 +1185,8 @@ export default class StoreEngine {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
+    document.removeEventListener('pointerlockchange', this.onLockChange);
+    this.unlock();
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);

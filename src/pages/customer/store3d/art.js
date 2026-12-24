@@ -102,8 +102,9 @@ export function floorCanvas() {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 4; j++) {
-      const v = 242 + Math.round(rnd() * 5);
-      x.fillStyle = `rgb(${v}, ${v - 1}, ${v - 4})`;
+      // hafif krem karo: göz almaz, beyaz rafları ve ürünleri öne çıkarır
+      const v = 236 + Math.round(rnd() * 4);
+      x.fillStyle = `rgb(${v}, ${v - 8}, ${v - 21})`;
       x.fillRect(i * 256, j * 256, 256, 256);
     }
   }
@@ -111,7 +112,7 @@ export function floorCanvas() {
     x.fillStyle = `rgba(120, 110, 95, ${rnd() * 0.05})`;
     x.fillRect(rnd() * 1024, rnd() * 1024, 2, 2);
   }
-  x.fillStyle = '#e2ddd3';
+  x.fillStyle = '#d8cdb9';
   for (let i = 0; i <= 4; i++) {
     x.fillRect(i * 256 - 2, 0, 4, 1024);
     x.fillRect(0, i * 256 - 2, 1024, 4);
@@ -158,7 +159,7 @@ export function skyCanvas() {
   g.addColorStop(0, '#bcd2fb');
   g.addColorStop(0.45, '#dfe9fd');
   g.addColorStop(0.62, '#f7f9ff');
-  g.addColorStop(1, '#f3f4f8');
+  g.addColorStop(1, '#f1eee8');
   x.fillStyle = g;
   x.fillRect(0, 0, 8, 512);
   return c;

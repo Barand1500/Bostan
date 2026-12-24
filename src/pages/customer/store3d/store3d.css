@@ -1,6 +1,6 @@
 /* 3D Mağaza — müşteri ekranının jetonlarıyla (.cp-root içinde). Önek: s3- */
 
-.s3-root { position: fixed; inset: 0; z-index: 65; overflow: hidden; background: #f3f4f8; color: var(--ink); font-family: var(--font); touch-action: none; user-select: none; -webkit-user-select: none; animation: s3-in .35s var(--ease); }
+.s3-root { position: fixed; inset: 0; z-index: 65; overflow: hidden; background: #f1eee8; color: var(--ink); font-family: var(--font); touch-action: none; user-select: none; -webkit-user-select: none; animation: s3-in .35s var(--ease); }
 .s3-root button { font: inherit; }
 .s3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 @keyframes s3-in { from { opacity: 0; } }
@@ -120,6 +120,10 @@
 /* Bilgisayar ipucu */
 .s3-keys { position: absolute; left: 18px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 2; display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; border-radius: 18px; background: rgb(255 255 255 / .74); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgb(225 230 244 / .9); font-size: 12.5px; font-weight: 650; color: var(--ink-2); pointer-events: none; }
 .s3-keys span { display: flex; align-items: center; gap: 4px; }
+/* Fare kilitliyken ortadaki nişangâh: ince halka ve nokta, her zeminde okunur */
+.s3-cross { position: absolute; left: 50%; top: 50%; z-index: 2; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .95); box-shadow: 0 0 0 1px rgb(18 26 62 / .35), inset 0 0 0 1px rgb(18 26 62 / .35); pointer-events: none; }
+.s3-cross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1.5px #fff; }
+.s3-lockhint { position: absolute; left: 50%; top: 56%; z-index: 2; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: rgb(18 26 62 / .78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font-size: 13.5px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: s3-rise .4s var(--ease) .3s backwards; }
 .s3-keys kbd { min-width: 22px; height: 22px; font-size: 11px; }
 
 /* ---------- Elde tutulan ürün ---------- */

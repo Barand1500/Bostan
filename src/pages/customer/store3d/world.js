@@ -202,7 +202,8 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   floorG.rotateX(-Math.PI / 2);
   floorG.translate((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ + 0.3) / 2);
   worldUV(floorG, 0.25, 0.25);
-  const floor = new THREE.Mesh(floorG, std({ map: tex.floor, roughness: 0.34, metalness: 0, envMapIntensity: 0.9 }));
+  // Parlaklık kısık: tavan ışığını beyaz yansıtıp göze batmasın
+  const floor = new THREE.Mesh(floorG, std({ map: tex.floor, roughness: 0.62, metalness: 0, envMapIntensity: 0.5 }));
   floor.userData.kind = 'floor';
   root.add(floor);
 

@@ -22,7 +22,7 @@ import './store3d.css';
 
 const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
 const trimN = (n) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
-const HELP_KEY = 's3_help_v1';
+const HELP_KEY = 's3_help_v2';
 
 const I = {
   back: (p) => <Ico.chev {...p} className="s3-flip-x" />,
@@ -162,6 +162,8 @@ export default function Store3D({
   const [bigMap, setBigMap] = useState(false);
   const hiRef = useRef(-1);
   const [toast, setToast] = useState(null);
+  const [locked, setLocked] = useState(false); // fare kilitli: oyunlardaki gibi bakış
+  const [lockedOnce, setLockedOnce] = useState(false);
 
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
@@ -234,6 +236,7 @@ export default function Store3D({
       cart: () => onOpenCart(),
       aisle: (i) => setAisleIdx(i),
       route: (r) => setRoute(r),
+      lock: (v) => { setLocked(v); if (v) setLockedOnce(true); },
       // "Beni götür" ile gelince ürün zaten ele gelir; kendi yürüyüp gelince haber ver
       arrive: (pid, auto) => { if (!auto) setToast({ text: 'Geldiniz, ürün tam karşınızda', id: Date.now() }); },
     },
@@ -303,6 +306,8 @@ export default function Store3D({
 
   const onEsc = useEffectEvent((e) => {
     if (e.key !== 'Escape' || document.querySelector('.cp-layer, .cp-pdp, .cp-umenu')) return;
+    // Bu Esc fare kilidini bıraktıysa başka bir şey kapatmaz
+    if (engRef.current?.justUnlocked()) return;
     if (hand) engRef.current?.dropHand();
     else if (bigMap) setBigMap(false);
     else if (help) closeHelp();
@@ -508,8 +513,16 @@ export default function Store3D({
         <div className="s3-keys" aria-hidden="true">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / oklar yürü</span>
           <span><kbd>Shift</kbd> koş</span>
-          <span>Sürükle: bak · Tıkla: ürünü al ya da oraya yürü</span>
+          {locked
+            ? <span>Tıkla: ürünü al ya da oraya yürü · <kbd>Esc</kbd> imleç</span>
+            : <span>Boş yere tıkla: fareyle bak · Ürüne tıkla: eline al</span>}
         </div>
+      )}
+
+      {/* Bilgisayar: fare kilitliyken ortada nişangâh; kilit hiç açılmadıysa nasıl açılacağı */}
+      {!mobile && ready && !intro && !hand && locked && <div className="s3-cross" aria-hidden="true" />}
+      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && (
+        <div className="s3-lockhint" aria-hidden="true"><I.mouse size={16} /> Fareyle etrafa bakmak için boş bir yere tıklayın</div>
       )}
 
       {/* Elde tutulan ürün */}
@@ -555,8 +568,8 @@ export default function Store3D({
                 <>
                   <li><span className="s3-k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span><b>ya da oklar</b> yürü, dön</span></li>
                   <li><span className="s3-k"><kbd>Shift</kbd></span><span><b>basılı tut</b> koş</span></li>
-                  <li><span className="s3-k"><I.mouse /></span><span><b>Sürükle</b> etrafa bak · tekerlek: ileri, geri</span></li>
-                  <li><span className="s3-k"><Ico.bag size={16} /></span><span><b>Ürüne tıkla</b> eline al · <b>yere tıkla</b> oraya yürü</span></li>
+                  <li><span className="s3-k"><I.mouse /></span><span><b>Boş yere bir kez tıkla</b> fareyle etrafa bak, basılı tutmadan · <b>Esc</b> imleci bırakır</span></li>
+                  <li><span className="s3-k"><Ico.bag size={16} /></span><span><b>Ortadaki işaretle ürüne tıkla</b> eline al · <b>yere tıkla</b> oraya yürü</span></li>
                 </>
               )}
               <li><span className="s3-k"><I.pin size={16} /></span><span><b>Ara</b> yerde yol tarifi çıkar</span></li>
