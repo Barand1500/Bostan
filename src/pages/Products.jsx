@@ -207,6 +207,7 @@ export default function Products() {
         status={status}
         onStatus={onStatus}
         counts={{ categories: categories.length, units: units.length, markalar: markalar.length, kdv: kdvOranlari.length }}
+        onAdd={addNew}
         onImport={() => setExcelOpen(true)}
         onManage={setManage}
       />

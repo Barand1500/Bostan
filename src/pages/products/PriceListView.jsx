@@ -104,10 +104,10 @@ export default function PriceListView({ products, listId, listName, state, paraB
 
             {rows.length === 0 && !addingNew && <div className="pr-pl-none">Bu listede özel fiyat yok (müşteri Varsayılan fiyatı görür).</div>}
 
-            {rows.map((f) => (
+            {rows.map((f, fIdx) => (
               edit?.fiyatId === f.id
                 ? <PriceRowForm key={f.id} {...formProps} />
-                : <PriceRowDisplay key={f.id} f={f} onEdit={(row) => openEdit(row, p)} onRemove={remove} />
+                : <PriceRowDisplay key={f.id} f={f} onEdit={(row) => openEdit(row, p)} onRemove={remove} showInfo={rows.length > 1} rowKey={fIdx} />
             ))}
 
             {addingNew && <PriceRowForm {...formProps} />}

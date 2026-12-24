@@ -46,6 +46,7 @@
 .pr-btn-sm { height: 40px; padding: 0 15px; border-radius: 12px; font-size: 14px; gap: 7px; }
 .pr-btn-main svg { transition: transform .4s var(--bx-spring); }
 .pr-btn-main:hover svg { transform: rotate(90deg) scale(1.1); }
+.pr-btn-madd { display: none; }
 .pr-grow { flex: 1; }
 .pr-caret { transition: transform .3s var(--bx-ease); margin-left: -2px; }
 .pr-btn.is-open .pr-caret { transform: rotate(180deg); }
@@ -418,7 +419,8 @@
 .pr-m-price span { font-size: 12.5px; color: var(--bx-mute); }
 .pr-m-gr { font-size: 11.5px; font-weight: 500; color: var(--bx-mute-2); margin-left: 2px; }
 .pr-m-stock { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.pr-m-stock .pr-switch { margin: -8px -8px -4px 0; padding: 8px; }
+.pr-m-stocktop { display: flex; align-items: center; gap: 4px; margin: -4px -4px -2px 0; }
+.pr-m-stocktop .pr-switch { margin: -4px -4px -4px 0; padding: 6px; }
 .pr-m-stock .pr-qty-pack { padding-right: 0; max-width: 128px; text-align: right; }
 .pr-m-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -652,6 +654,9 @@
 .pr-drawer-head > div { flex: 1; min-width: 0; }
 .pr-drawer-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -.035em; line-height: 1.15; }
 .pr-drawer-head p { margin-top: 4px; font-size: 13.5px; color: var(--bx-mute); }
+.pr-drawer-head-act { display: flex; align-items: center; gap: 6px; flex: none; }
+.pr-drawer-head-act .pr-cell.is-pop.pr-infobtn { width: 38px; height: 38px; min-width: 38px; min-height: 38px; border-radius: 50%; background: var(--bx-paper); }
+.pr-drawer-head-act .pr-cell.is-pop.pr-infobtn:hover { background: var(--bx-paper-2); }
 .pr-drawer-body { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 10px 26px 26px; overflow-y: auto; overscroll-behavior: contain; }
 .pr-drawer .pr-field > input, .pr-drawer .pr-field > .pr-selbtn, .pr-drawer .pr-igroup.is-lg, .pr-drawer .pr-stockbox { height: 44px; }
 .pr-drawer .pr-field > input, .pr-drawer .pr-field > .pr-selbtn { padding: 2px 12px 0; }
@@ -883,7 +888,9 @@
   .pr-title p { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .pr-title .pr-help-btn { margin-left: auto; width: 28px; height: 28px; font-size: 13px; flex: none; }
   .pr-actions { width: 100%; gap: 8px; }
-  .pr-actions .pr-btn { flex: 1; height: 38px; padding: 0 12px; border-radius: 12px; font-size: 13.5px; }
+  .pr-actions .pr-btn { flex: 1; height: 38px; padding: 0 10px; border-radius: 12px; font-size: 13px; gap: 5px; white-space: nowrap; }
+  .pr-actions .pr-btn-madd { display: inline-flex; flex: 1.15; }
+  .pr-actions .pr-btn-excel { flex: 0.85; }
   .pr-actions .pr-btn-main { display: none; }
   .pr-menu { flex: 1; }
   .pr-menu .pr-btn { width: 100%; }

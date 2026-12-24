@@ -1,6 +1,8 @@
 import { memo } from 'react';
 import Thumb from './Thumb';
 import Switch from './Switch';
+import { PopCell } from './cells';
+import { PriceBreakdownContent } from './PriceRowEditor';
 import { I } from './icons';
 import { calcStockPackCheck, fmtMoney, fmtWeight, getPackInfo, isDahil, iskontoLabel, leafCategories } from './helpers';
 
@@ -35,7 +37,36 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
         </div>
       </div>
       <div className="pr-m-stock">
-        <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />
+        <div className="pr-m-stocktop" onClick={(e) => e.stopPropagation()}>
+          <PopCell
+            r={index}
+            c={99}
+            title="Fiyat Dökümü ve Bilgi"
+            width={300}
+            maxHeight={520}
+            align="right"
+            asButton
+            display={<I.info size={16} />}
+            className="pr-infobtn"
+          >
+            {() => (
+              <PriceBreakdownContent
+                unitPrice={p.price}
+                carpan={carpan}
+                unitLabel={p.unit || 'Koli'}
+                iskontoOrani={p.iskontoOrani}
+                iskontoTipi={p.iskontoTipi}
+                kdvOrani={p.kdvOrani}
+                kdvDahil={p.kdvDahil}
+                adetGr={p.adetGr}
+                sembol={p.pbSembol || '₺'}
+                mode="main"
+                dates={{ createdAt: p.createdAt, lastInfoChange: p.lastInfoChange, lastPriceChange: p.lastPriceChange }}
+              />
+            )}
+          </PopCell>
+          <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />
+        </div>
         {p.stokMiktari != null && <span className={`pr-qty${p.stokMiktari <= 0 ? ' is-zero' : ''}`}>Mik: {p.stokMiktari}</span>}
         {packCheck && (
           <small className={`pr-qty-pack${packCheck.exact ? '' : ' is-warn'}`} title={packCheck.warning || packCheck.summary}>
