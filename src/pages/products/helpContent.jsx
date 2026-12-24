@@ -34,8 +34,9 @@ export function PageHelp() {
 export function PageHelpMobile() {
   return (
     <div className="pr-help">
-      <Tip icon="pencil" title="Ürünü Düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın.</Tip>
-      <Tip icon="filter" title="Arama ve Filtreler">Üstteki arama kutusunun altındaki <strong>Kategori</strong> ve <strong>Stok Durumu</strong> filtrelerini kullanın.</Tip>
+      <Tip icon="plus" title="Yeni Ürün Eklemek">Üstteki <strong>+ Yeni Ürün</strong> düğmesine dokunarak yeni ürün ekleyebilirsiniz.</Tip>
+      <Tip icon="pencil" title="Ürünü Düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın. Fiyat dökümü için karttaki <strong>bilgi (i)</strong> simgesine dokunun.</Tip>
+      <Tip icon="filter" title="Arama ve Filtreler">Arama kutusunun yanındaki <strong>filtre simgesiyle</strong> kategori seçebilir, altındaki <strong>Stok Durumu</strong> seçicisiyle listeyi daraltabilirsiniz.</Tip>
       <Tip icon="check" title="Stok Durumu">Kartın sağındaki anahtara dokunarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapın.</Tip>
       <Tip icon="sliders" title="Kategori, Birim, Marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden yönetin.</Tip>
     </div>
@@ -95,7 +96,7 @@ export default function HelpSheet({ isMobile = false }) {
               {isMobile ? <PageHelpMobile /> : <PageHelp />}
             </div>
             <div className="pr-help-foot">
-              <span className="pr-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>
+              {!isMobile && <span className="pr-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
               <button type="button" className="adm-btn pr-btn-sm" onClick={() => setOpen(false)}>Anladım</button>
             </div>
           </div>

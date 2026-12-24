@@ -251,6 +251,9 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
   .adm-sheet { width: 100%; max-height: 94dvh; border-radius: var(--bx-r-xl) var(--bx-r-xl) 0 0; animation: adm-up .6s var(--bx-ease) both; }
   .adm-grip { display: block; position: absolute; top: 9px; left: 50%; width: 42px; height: 5px; margin-left: -21px; border-radius: 5px; background: var(--bx-line-2); }
   .adm-sheet-head { padding-top: 28px; }
+  .adm-layer.is-center .adm-sheet { max-height: min(86dvh, calc(100dvh - 32px)); border-radius: var(--bx-r-xl); animation: adm-sheet .45s var(--bx-ease) both; }
+  .adm-layer.is-center .adm-grip { display: none; }
+  .adm-layer.is-center .adm-sheet-head { padding-top: 22px; }
 }
 @keyframes adm-badge-in { from { transform: scale(0); } }
 @keyframes adm-dock { from { transform: translateY(160%); } }
