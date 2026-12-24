@@ -89,6 +89,14 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-seg button { width: 34px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--mute); transition: background .2s, color .2s; }
 .cp-seg button:hover { color: var(--ink); }
 .cp-seg button.is-on { background: var(--acc); color: #fff; }
+/* 3D Mağaza düğmesi: görünüm seçicinin yanında, hafif vurgulu */
+.cp-3d { position: relative; height: 40px; padding: 0 14px 0 11px; border-radius: 12px; display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(135deg, var(--acc), var(--acc-deep)); color: #fff; font-weight: 750; font-size: 13px; box-shadow: 0 10px 20px -12px var(--acc); overflow: hidden; transition: transform .12s, box-shadow .2s; }
+.cp-3d::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / .35) 50%, transparent 70%); transform: translateX(-120%); animation: cp-3d-shine 4.5s ease-in-out 1.5s infinite; pointer-events: none; }
+.cp-3d:hover { box-shadow: 0 14px 26px -12px var(--acc); }
+.cp-3d:active { transform: scale(.97); }
+@keyframes cp-3d-shine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .cp-3d::after { animation: none; } }
+.cp-3d-boot { position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; background: #f3f4f8; }
 
 /* ---------- Bölümler ---------- */
 .cp-sec + .cp-sec { margin-top: 38px; }

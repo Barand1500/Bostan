@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
@@ -20,6 +20,9 @@ import '../styles/cp-base.css';
 import '../styles/cp-catalog.css';
 import '../styles/cp-product.css';
 import '../styles/cp-cart.css';
+
+// 3D Mağaza ayrı parça olarak yalnızca açılınca iner (three.js ana sayfayı yavaşlatmaz)
+const Store3D = lazy(() => import('./customer/store3d/Store3D'));
 
 /*
  * MÜŞTERİ EKRANI — "Bostan Rafı"
@@ -174,6 +177,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [ticket, setTicket] = useState(null);
   const [lastOrder, setLastOrder] = useState(() => readLS(`cp3_last_${customer.id}`, null));
   const [lastOpen, setLastOpen] = useState(false);
+  const [store3d, setStore3d] = useState(false);
 
   const wide = useMedia('(min-width: 1180px)');
   const reduced = useMedia('(prefers-reduced-motion: reduce)');
@@ -567,7 +571,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         digits = /^\d$/.test(e.key) ? digits + e.key : '';
         last = e.timeStamp;
       }
-      if (e.key === '/' && !typing && !document.querySelector('.cp-pdp, .cp-layer')) { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === '/' && !typing && !document.querySelector('.cp-pdp, .cp-layer, .s3-root')) { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === 'Escape' && showLogout) setShowLogout(false);
     };
     window.addEventListener('keydown', onKey);
@@ -590,8 +594,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }, []);
 
   // Açık bir sayfa varken arka plan kaymaz
-  const docked = showCart && wide && !detail;
-  const locked = !!detail || !!sheet || showProfile || (showCart && !docked) || !!ticket || !!zoom || showLogout;
+  const docked = showCart && wide && !detail && !store3d;
+  const locked = !!detail || !!sheet || showProfile || (showCart && !docked) || !!ticket || !!zoom || showLogout || store3d;
   useEffect(() => {
     document.documentElement.classList.toggle('cp-lock', locked);
     return () => document.documentElement.classList.remove('cp-lock');
@@ -894,6 +898,9 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                 <button type="button" className={view === 'raf' ? 'is-on' : ''} onClick={() => setView('raf')} aria-pressed={view === 'raf'} title="Raf"><Ico.grid size={17} /></button>
                 <button type="button" className={view === 'liste' ? 'is-on' : ''} onClick={() => setView('liste')} aria-pressed={view === 'liste'} title="Liste"><Ico.list size={17} /></button>
               </div>
+              <button type="button" className="cp-3d" onClick={() => setStore3d(true)} title="3D Mağaza: raflar arasında yürüyerek alışveriş">
+                <Ico.cube size={17} /><span>3D Mağaza</span>
+              </button>
             </div>
           </div>
 
@@ -1053,6 +1060,11 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     </button>
                   ))}
                 </div>
+                <button type="button" className="cp-filt-3d" onClick={() => { close(); setStore3d(true); }}>
+                  <Ico.cube size={20} />
+                  <span><b>3D Mağaza</b><small>Raflar arasında yürüyerek gezin</small></span>
+                  <Ico.chev size={16} />
+                </button>
               </section>
               <section>
                 <h3>Sıralama</h3>
@@ -1086,6 +1098,19 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             <button type="button" className="cp-cta is-soft" onClick={() => setZoom(null)} autoFocus>Kapat</button>
           </div>
         </div>
+      )}
+
+      {store3d && (
+        <Suspense fallback={<div className="cp-3d-boot" aria-hidden="true"><span className="cp-spin" /></div>}>
+          <Store3D
+            products={base} kids={kids} catById={catById} ozelFiyatlar={ozelFiyatlar} listOn={listOn}
+            pricing={{ discount, categories, markalar, order, gorunum, dv }}
+            cart={cart} cartLines={cartLines} cartSum={cartSum} cartCount={cartCount} onQty={onQty}
+            covered={showCart || !!detail || !!ticket || showProfile || !!sheet || showLogout || !!zoom}
+            onOpenCart={() => setShowCart(true)} onOpenProduct={openProduct}
+            siteName={siteName} logo={logo} reduced={reduced} onClose={() => setStore3d(false)}
+          />
+        </Suspense>
       )}
 
       {ticket && <OrderTicket order={ticket} siteName={siteName} onClose={() => setTicket(null)} />}

@@ -1,0 +1,138 @@
+/*
+ * Sesler dosyasız, Web Audio ile üretilir: ayak sesi, kapı zili, ürünü alma, arabaya düşme, hafif market uğultusu.
+ * Varsayılan kapalı; açılınca (kullanıcının dokunuşuyla) ses motoru kurulur.
+ */
+export default class Sound {
+  constructor() {
+    this.on = false;
+    this.ctx = null;
+    this.master = null;
+    this.amb = null;
+    this.noiseBuf = null;
+    this.stepSide = 0;
+  }
+
+  enable(on) {
+    this.on = on;
+    if (on && !this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { this.on = false; return; }
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.55;
+      this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (!this.ctx) return;
+    if (on) this.ctx.resume?.();
+    this.ambient(on);
+  }
+
+  noise(dur, { type = 'lowpass', freq = 1000, q = 0.7, gain = 0.3, attack = 0.004, at = 0 } = {}) {
+    const c = this.ctx;
+    const t = c.currentTime + at;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.05);
+    return f;
+  }
+
+  tone(freq, dur, { type = 'sine', gain = 0.2, at = 0, to = null } = {}) {
+    const c = this.ctx;
+    const t = c.currentTime + at;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  ambient(on) {
+    if (!this.ctx) return;
+    if (on && !this.amb) {
+      const c = this.ctx;
+      const src = c.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 380;
+      const g = c.createGain();
+      g.gain.value = 0;
+      g.gain.linearRampToValueAtTime(0.05, c.currentTime + 1.2);
+      src.connect(f).connect(g).connect(this.master);
+      src.start();
+      this.amb = { src, g };
+    } else if (!on && this.amb) {
+      const { src, g } = this.amb;
+      g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
+      src.stop(this.ctx.currentTime + 0.35);
+      this.amb = null;
+    }
+  }
+
+  play(name) {
+    if (!this.on || !this.ctx) return;
+    switch (name) {
+      case 'step': {
+        this.stepSide ^= 1;
+        this.noise(0.09, { freq: this.stepSide ? 620 : 520, gain: 0.16 });
+        this.tone(this.stepSide ? 92 : 84, 0.07, { gain: 0.08 });
+        break;
+      }
+      case 'chime':
+        this.tone(659.25, 0.9, { gain: 0.16 });
+        this.tone(523.25, 1.2, { gain: 0.16, at: 0.32 });
+        break;
+      case 'door':
+        this.noise(0.7, { type: 'bandpass', freq: 900, q: 0.6, gain: 0.07, attack: 0.25 });
+        break;
+      case 'pick':
+        this.tone(520, 0.12, { gain: 0.12, to: 880 });
+        this.noise(0.05, { type: 'highpass', freq: 2400, gain: 0.05 });
+        break;
+      case 'drop':
+        this.tone(150, 0.18, { gain: 0.3, to: 70 });
+        this.noise(0.12, { type: 'bandpass', freq: 2600, q: 3, gain: 0.12, at: 0.03 });
+        this.noise(0.08, { type: 'bandpass', freq: 3400, q: 4, gain: 0.07, at: 0.11 });
+        break;
+      case 'back':
+        this.tone(700, 0.12, { gain: 0.08, to: 420 });
+        break;
+      case 'ui':
+        this.tone(880, 0.06, { gain: 0.06 });
+        break;
+      case 'arrive':
+        this.tone(784, 0.18, { gain: 0.1 });
+        this.tone(1046.5, 0.3, { gain: 0.1, at: 0.12 });
+        break;
+      default:
+    }
+  }
+
+  dispose() {
+    this.ambient(false);
+    this.ctx?.close?.();
+    this.ctx = null;
+  }
+}

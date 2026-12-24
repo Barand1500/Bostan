@@ -1,0 +1,708 @@
+import { fmtNum } from '../pricing';
+import { ean13Bars, isEan13 } from '../../../utils/ean13';
+import { code128Bars } from '../../../utils/code128';
+
+/*
+ * 3D mağazanın bütün çizimleri (canvas): raf etiketi, künye kartı, tabelalar, ahşap, zemin, ürün kesimi.
+ * Renkler müşteri ekranının jetonlarıyla aynı: indigo vurgu, turuncu indirim, kırmızı yalnızca "Stokta Yok".
+ */
+export const C = {
+  ink: '#121a3e', ink2: '#2c3560', mute: '#5b6485', mute2: '#8c94b3', line: '#e1e6f4', tint: '#eef2fe', wall: '#f4f6fc',
+  acc: '#4f63e0', accDeep: '#2f3fb8', deal: '#ea580c', dealDeep: '#c2410c', dealSoft: '#fff1e7', ok: '#16a34a', bad: '#d92d20',
+};
+export const FONT = '"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
+const font = (w, px) => `${w} ${px}px ${FONT}`;
+
+export function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+function rr(ctx, x, y, w, h, r) {
+  const k = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + k, y);
+  ctx.arcTo(x + w, y, x + w, y + h, k);
+  ctx.arcTo(x + w, y + h, x, y + h, k);
+  ctx.arcTo(x, y + h, x, y, k);
+  ctx.arcTo(x, y, x + w, y, k);
+  ctx.closePath();
+}
+
+/** Sığmayan metni "…" ile kısaltır */
+export function fitText(ctx, text, max) {
+  const s = String(text || '');
+  if (ctx.measureText(s).width <= max) return s;
+  let lo = 0;
+  let hi = s.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(`${s.slice(0, mid).trimEnd()}…`).width <= max) lo = mid; else hi = mid - 1;
+  }
+  return `${s.slice(0, lo).trimEnd()}…`;
+}
+
+/** Kelime kelime satırlara böler; son satır sığmazsa kısaltılır */
+export function wrapText(ctx, text, max, lines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const out = [];
+  let cur = '';
+  for (let i = 0; i < words.length; i++) {
+    const next = cur ? `${cur} ${words[i]}` : words[i];
+    if (ctx.measureText(next).width <= max || !cur) { cur = next; continue; }
+    out.push(cur);
+    cur = words[i];
+    if (out.length === lines - 1) { cur = words.slice(i).join(' '); break; }
+  }
+  if (cur) out.push(cur);
+  return out.slice(0, lines).map((l, i, a) => (i === a.length - 1 ? fitText(ctx, l, max) : l));
+}
+
+/** Yazıyı kutuya sığacak en büyük puntoyla yazar */
+function fitFont(ctx, text, weight, maxPx, minPx, maxW) {
+  let px = maxPx;
+  ctx.font = font(weight, px);
+  while (px > minPx && ctx.measureText(text).width > maxW) { px -= 2; ctx.font = font(weight, px); }
+  return px;
+}
+
+const money = (n, sym = '₺') => `${fmtNum(n)} ${sym}`;
+
+/* ---------- Doku çizimleri ---------- */
+
+/** Açık meşe raf tahtası (boyuna tekrarlanır) */
+export function woodCanvas() {
+  const c = makeCanvas(1024, 64);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 64);
+  g.addColorStop(0, '#efdcbb');
+  g.addColorStop(1, '#e3c79c');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 1024, 64);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) {
+    const y = rnd() * 64;
+    x.strokeStyle = `rgba(150, 102, 48, ${0.05 + rnd() * 0.11})`;
+    x.lineWidth = 0.6 + rnd() * 1.6;
+    x.beginPath();
+    for (let px = 0; px <= 1024; px += 16) x.lineTo(px, y + Math.sin(px / (60 + rnd() * 40) + i) * (1.5 + rnd() * 2));
+    x.stroke();
+  }
+  return c;
+}
+
+/** Açık renk zemin karosu; 1 karo = 1 m, doku 4 × 4 karo */
+export function floorCanvas() {
+  const c = makeCanvas(1024, 1024);
+  const x = c.getContext('2d');
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      const v = 242 + Math.round(rnd() * 5);
+      x.fillStyle = `rgb(${v}, ${v - 1}, ${v - 4})`;
+      x.fillRect(i * 256, j * 256, 256, 256);
+    }
+  }
+  for (let k = 0; k < 9000; k++) {
+    x.fillStyle = `rgba(120, 110, 95, ${rnd() * 0.05})`;
+    x.fillRect(rnd() * 1024, rnd() * 1024, 2, 2);
+  }
+  x.fillStyle = '#e2ddd3';
+  for (let i = 0; i <= 4; i++) {
+    x.fillRect(i * 256 - 2, 0, 4, 1024);
+    x.fillRect(0, i * 256 - 2, 1024, 4);
+  }
+  return c;
+}
+
+/** Dış meydan: açık taş */
+export function stoneCanvas() {
+  const c = makeCanvas(512, 512);
+  const x = c.getContext('2d');
+  x.fillStyle = '#e9e6df';
+  x.fillRect(0, 0, 512, 512);
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 8; j++) {
+      const off = j % 2 ? 64 : 0;
+      const v = 226 + Math.round(rnd() * 10);
+      x.fillStyle = `rgb(${v}, ${v - 2}, ${v - 7})`;
+      x.fillRect(i * 128 + off + 2, j * 64 + 2, 124, 60);
+      x.fillRect(i * 128 + off - 512 + 2, j * 64 + 2, 124, 60);
+    }
+  }
+  return c;
+}
+
+/** Rafın arka paneli: beyaz, ince delikli */
+export function panelCanvas() {
+  const c = makeCanvas(256, 256);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fbfcfe';
+  x.fillRect(0, 0, 256, 256);
+  x.fillStyle = 'rgba(18, 26, 62, 0.07)';
+  for (let i = 8; i < 256; i += 16) for (let j = 8; j < 256; j += 16) { x.beginPath(); x.arc(i, j, 1.8, 0, Math.PI * 2); x.fill(); }
+  return c;
+}
+
+/** Gökyüzü: dışarıdan bakınca açık, ferah */
+export function skyCanvas() {
+  const c = makeCanvas(8, 512);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#bcd2fb');
+  g.addColorStop(0.45, '#dfe9fd');
+  g.addColorStop(0.62, '#f7f9ff');
+  g.addColorStop(1, '#f3f4f8');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 8, 512);
+  return c;
+}
+
+/** Ürün altındaki yumuşak gölge */
+export function shadowCanvas() {
+  const c = makeCanvas(128, 64);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 32, 2, 64, 32, 62);
+  g.addColorStop(0, 'rgba(18, 26, 62, 0.42)');
+  g.addColorStop(0.55, 'rgba(18, 26, 62, 0.14)');
+  g.addColorStop(1, 'rgba(18, 26, 62, 0)');
+  x.fillStyle = g;
+  x.save();
+  x.scale(1, 0.5);
+  x.fillRect(0, 0, 128, 128);
+  x.restore();
+  return c;
+}
+
+/** Yerde hedef halkası (yere tıklayınca / dokununca) */
+export function ringCanvas() {
+  const c = makeCanvas(128, 128);
+  const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  x.lineWidth = 10;
+  x.beginPath(); x.arc(64, 64, 50, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = C.acc;
+  x.lineWidth = 5;
+  x.beginPath(); x.arc(64, 64, 50, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = 'rgba(79, 99, 224, 0.18)';
+  x.beginPath(); x.arc(64, 64, 46, 0, Math.PI * 2); x.fill();
+  return c;
+}
+
+/** Yol tarifi şeridi: indigo bant, üstünde beyaz oklar (v boyunca tekrarlanır) */
+export function routeCanvas() {
+  const c = makeCanvas(64, 128);
+  const x = c.getContext('2d');
+  x.fillStyle = C.acc;
+  rr(x, 4, 0, 56, 128, 0);
+  x.fill();
+  x.fillStyle = 'rgba(255, 255, 255, 0.18)';
+  x.fillRect(4, 0, 6, 128);
+  x.fillRect(54, 0, 6, 128);
+  x.strokeStyle = '#fff';
+  x.lineWidth = 9;
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  x.beginPath();
+  x.moveTo(16, 82); x.lineTo(32, 56); x.lineTo(48, 82);
+  x.stroke();
+  return c;
+}
+
+/** Üstüne gelinen ürünün çerçevesi */
+export function frameCanvas() {
+  const c = makeCanvas(256, 320);
+  const x = c.getContext('2d');
+  x.shadowColor = 'rgba(79, 99, 224, 0.75)';
+  x.shadowBlur = 18;
+  x.strokeStyle = C.acc;
+  x.lineWidth = 9;
+  rr(x, 16, 16, 224, 288, 30);
+  x.stroke();
+  return c;
+}
+
+/** Sepet sepeti teli: şeffaf zeminde ızgara */
+export function wireCanvas() {
+  const c = makeCanvas(256, 256);
+  const x = c.getContext('2d');
+  x.strokeStyle = '#ffffff';
+  x.lineWidth = 7;
+  for (let i = 0; i <= 256; i += 32) {
+    x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.stroke();
+    x.beginPath(); x.moveTo(0, i); x.lineTo(256, i); x.stroke();
+  }
+  return c;
+}
+
+/* ---------- Tabelalar ---------- */
+
+/** Koridorun üstündeki asılı tabela: numara + reyon adı + ürün sayısı */
+export function signCanvas({ num, name, count }) {
+  const W = 1024;
+  const H = 300;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, C.acc);
+  g.addColorStop(1, C.accDeep);
+  x.fillStyle = g;
+  rr(x, 0, 0, W, H, 46);
+  x.fill();
+  x.fillStyle = 'rgba(255, 255, 255, 0.10)';
+  rr(x, 10, 10, W - 20, H - 20, 38);
+  x.fill();
+  // numara
+  x.fillStyle = '#fff';
+  x.beginPath(); x.arc(150, H / 2, 98, 0, Math.PI * 2); x.fill();
+  x.fillStyle = C.accDeep;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  fitFont(x, String(num), 800, 110, 60, 160);
+  x.fillText(String(num), 150, H / 2 + 6);
+  // ad
+  x.textAlign = 'left';
+  x.fillStyle = '#fff';
+  const px = fitFont(x, name, 800, 104, 46, W - 310);
+  x.fillText(fitText(x, name, W - 310), 280, count != null ? H / 2 - 22 : H / 2 + 4);
+  if (count != null) {
+    x.font = font(650, Math.min(46, px * 0.55));
+    x.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    x.fillText(`${count} ürün`, 282, H / 2 + 62);
+  }
+  return c;
+}
+
+/** Raf ucu (koridora bakan yan): dikey reyon adı */
+export function endcapCanvas({ num, name }) {
+  const W = 256;
+  const H = 1024;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  x.fillStyle = C.acc;
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  x.fillRect(0, 0, W, 14);
+  x.fillStyle = '#fff';
+  x.beginPath(); x.arc(W / 2, 130, 82, 0, Math.PI * 2); x.fill();
+  x.fillStyle = C.accDeep;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  fitFont(x, String(num), 800, 96, 50, 130);
+  x.fillText(String(num), W / 2, 136);
+  x.save();
+  x.translate(W / 2 + 6, 610);
+  x.rotate(-Math.PI / 2);
+  x.fillStyle = '#fff';
+  fitFont(x, name, 800, 96, 40, 700);
+  x.fillText(fitText(x, name, 700), 0, 0);
+  x.restore();
+  return c;
+}
+
+/** Raf başlığı: alt reyon adı */
+export function topperCanvas(name) {
+  const c = makeCanvas(1024, 112);
+  const x = c.getContext('2d');
+  x.fillStyle = C.tint;
+  x.fillRect(0, 0, 1024, 112);
+  x.fillStyle = C.acc;
+  x.fillRect(0, 104, 1024, 8);
+  x.fillStyle = C.accDeep;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  fitFont(x, name, 800, 64, 34, 960);
+  x.fillText(fitText(x, name, 960), 512, 54);
+  return c;
+}
+
+/** Düz yazılı bant (cephe tabelası, kasa) */
+export function bandCanvas(text, { sub = '', w = 2048, h = 320, logo = null } = {}) {
+  const c = makeCanvas(w, h);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0, C.acc);
+  g.addColorStop(1, C.accDeep);
+  x.fillStyle = g;
+  rr(x, 0, 0, w, h, h * 0.22);
+  x.fill();
+  let left = h * 0.34;
+  if (logo !== false) {
+    const s = h * 0.66;
+    x.fillStyle = '#fff';
+    rr(x, left, (h - s) / 2, s, s, s * 0.26);
+    x.fill();
+    if (logo && logo.width) {
+      const k = Math.min((s * 0.78) / logo.width, (s * 0.78) / logo.height);
+      x.drawImage(logo, left + (s - logo.width * k) / 2, (h - logo.height * k) / 2, logo.width * k, logo.height * k);
+    } else {
+      x.fillStyle = C.acc;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = font(800, s * 0.56);
+      x.fillText((String(text).trim().charAt(0) || 'B').toLocaleUpperCase('tr-TR'), left + s / 2, h / 2 + s * 0.04);
+    }
+    left += s + h * 0.26;
+  }
+  x.textAlign = 'left';
+  x.textBaseline = 'middle';
+  x.fillStyle = '#fff';
+  const maxW = w - left - h * 0.3;
+  fitFont(x, text, 800, h * 0.46, h * 0.2, maxW);
+  x.fillText(fitText(x, text, maxW), left, sub ? h * 0.4 : h / 2 + h * 0.02);
+  if (sub) {
+    x.font = font(650, h * 0.17);
+    x.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    x.fillText(fitText(x, sub, maxW), left + 2, h * 0.73);
+  }
+  return c;
+}
+
+/** Girişteki reyon panosu: numara ve ad, sütun sütun */
+export function directoryCanvas(aisles, siteName) {
+  const cols = aisles.length > 30 ? 3 : aisles.length > 12 ? 2 : 1;
+  const perCol = Math.ceil(aisles.length / cols);
+  const W = 1024;
+  const rowH = 52;
+  const H = Math.max(520, 210 + perCol * rowH + 40);
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  rr(x, 0, 0, W, H, 40);
+  x.fill();
+  x.fillStyle = C.acc;
+  rr(x, 0, 0, W, 150, 40);
+  x.fill();
+  x.fillRect(0, 110, W, 40);
+  x.fillStyle = '#fff';
+  x.textBaseline = 'middle';
+  x.font = font(800, 62);
+  x.fillText('Reyonlar', 56, 64);
+  x.font = font(650, 30);
+  x.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  x.fillText(fitText(x, siteName || '', W - 120), 58, 116);
+  const colW = (W - 80) / cols;
+  aisles.forEach((a, i) => {
+    const col = Math.floor(i / perCol);
+    const row = i % perCol;
+    const px = 40 + col * colW;
+    const py = 200 + row * rowH;
+    x.fillStyle = C.tint;
+    x.beginPath(); x.arc(px + 24, py, 21, 0, Math.PI * 2); x.fill();
+    x.fillStyle = C.accDeep;
+    x.textAlign = 'center';
+    x.font = font(800, 21);
+    x.fillText(String(a.num), px + 24, py + 1);
+    x.textAlign = 'left';
+    x.fillStyle = C.ink;
+    x.font = font(700, 27);
+    x.fillText(fitText(x, a.label, colW - 70), px + 58, py + 1);
+  });
+  return c;
+}
+
+/* ---------- Raf etiketi (atlas hücresi) ---------- */
+
+export const LABEL = { w: 384, h: 92 };
+
+/**
+ * Raf etiketi, patronun kurallarıyla: ad (yazıldığı gibi) → birim; fiyatta eski fiyat üstte (çizili), yeni fiyat
+ * altta; altında "%1 KDV dahil". İndirimde solda turuncu şerit ve oran. Stokta yoksa fiyatın yerinde kırmızı yazı.
+ */
+export function drawLabel(ctx, ox, oy, info) {
+  const { w, h } = LABEL;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#ffffff';
+  rr(ctx, 2, 2, w - 4, h - 4, 10);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  let left = 16;
+  if (info.deal && !info.out) {
+    ctx.fillStyle = C.deal;
+    rr(ctx, 2, 2, 12, h - 4, 6);
+    ctx.fill();
+    ctx.fillRect(8, 2, 6, h - 4);
+    left = 24;
+  }
+  const rightW = 150;
+  const nameW = w - left - rightW - 14;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.ink;
+  ctx.font = font(750, 19);
+  const lines = wrapText(ctx, info.name, nameW, 2);
+  lines.forEach((l, i) => ctx.fillText(l, left, 30 + i * 22));
+  ctx.font = font(650, 15);
+  ctx.fillStyle = C.mute;
+  const unitY = lines.length > 1 ? 80 : 60;
+  let ux = left;
+  if (info.deal && !info.out) {
+    const t = info.deal;
+    ctx.font = font(800, 15);
+    const tw = ctx.measureText(t).width + 14;
+    ctx.fillStyle = C.deal;
+    rr(ctx, ux, unitY - 15, tw, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(t, ux + 7, unitY);
+    ux += tw + 8;
+    ctx.font = font(650, 15);
+    ctx.fillStyle = C.mute;
+  }
+  ctx.fillText(fitText(ctx, info.unit || '', left + nameW - ux), ux, unitY);
+
+  // fiyat bölümü
+  const rx = w - 14;
+  ctx.textAlign = 'right';
+  if (info.out) {
+    ctx.fillStyle = C.bad;
+    ctx.font = font(800, 21);
+    ctx.fillText('Stokta Yok', rx, 54);
+  } else {
+    if (info.crossed != null) {
+      ctx.font = font(650, 15);
+      ctx.fillStyle = C.mute2;
+      const t = money(info.crossed, info.sym);
+      ctx.fillText(t, rx, 22);
+      const tw = ctx.measureText(t).width;
+      ctx.strokeStyle = C.mute2;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(rx - tw, 17); ctx.lineTo(rx, 17); ctx.stroke();
+    }
+    ctx.fillStyle = C.ink;
+    const priceY = info.crossed != null ? 52 : 46;
+    const txt = money(info.price, info.sym);
+    let px = 30;
+    ctx.font = font(800, px);
+    while (px > 18 && ctx.measureText(txt).width > rightW) { px -= 1; ctx.font = font(800, px); }
+    ctx.fillText(txt, rx, priceY);
+    if (info.kdv) {
+      ctx.font = font(650, 13.5);
+      ctx.fillStyle = C.mute;
+      ctx.fillText(info.kdv, rx, h - 14);
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- Ürün görseli: beyaz zemini kenardan silip ürünü rafa dikme ---------- */
+
+/**
+ * Görselin kenarına değen beyaz (ya da şeffaf) zemin silinir; içerideki beyaz (etiket, kapak) korunur.
+ * Kalan kısmın sınırı ve ortalama rengi döner. Zemin beyaz değilse görsel olduğu gibi (kutu gibi) durur.
+ */
+export function cutout(img, maxDim = 256) {
+  const k = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width || 1, img.naturalHeight || img.height || 1));
+  const w = Math.max(8, Math.round((img.naturalWidth || img.width) * k));
+  const h = Math.max(8, Math.round((img.naturalHeight || img.height) * k));
+  const c = makeCanvas(w, h);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, w, h);
+  let data;
+  try { data = x.getImageData(0, 0, w, h); } catch { return null; }
+  const d = data.data;
+  const N = w * h;
+  const bg = (i) => d[i * 4 + 3] < 28 || (d[i * 4] > 232 && d[i * 4 + 1] > 232 && d[i * 4 + 2] > 232);
+  const seen = new Uint8Array(N);
+  const q = new Int32Array(N);
+  let qh = 0;
+  let qt = 0;
+  const seed = (i) => { if (!seen[i] && bg(i)) { seen[i] = 1; q[qt++] = i; } };
+  for (let i = 0; i < w; i++) { seed(i); seed((h - 1) * w + i); }
+  for (let j = 0; j < h; j++) { seed(j * w); seed(j * w + w - 1); }
+  while (qh < qt) {
+    const i = q[qh++];
+    const px = i % w;
+    if (px > 0) seed(i - 1);
+    if (px < w - 1) seed(i + 1);
+    if (i >= w) seed(i - w);
+    if (i < N - w) seed(i + w);
+  }
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+  let sr = 0;
+  let sg = 0;
+  let sb = 0;
+  let cnt = 0;
+  for (let i = 0; i < N; i++) {
+    if (seen[i]) { d[i * 4 + 3] = 0; continue; }
+    // Kenardaki açık renkli ince hale
+    const px = i % w;
+    const near = (px > 0 && seen[i - 1]) || (px < w - 1 && seen[i + 1]) || (i >= w && seen[i - w]) || (i < N - w && seen[i + w]);
+    if (near && d[i * 4] > 208 && d[i * 4 + 1] > 208 && d[i * 4 + 2] > 208) { d[i * 4 + 3] = 0; continue; }
+    const py = (i - px) / w;
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+    if ((i & 3) === 0) { sr += d[i * 4]; sg += d[i * 4 + 1]; sb += d[i * 4 + 2]; cnt++; }
+  }
+  if (maxX < minX || maxY < minY) return null;
+  x.putImageData(data, 0, 0);
+  const tw = maxX - minX + 1;
+  const th = maxY - minY + 1;
+  const out = makeCanvas(tw, th);
+  out.getContext('2d').drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
+  const avg = cnt ? [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)] : [200, 205, 220];
+  return { canvas: out, w: tw, h: th, avg };
+}
+
+/** Kesilmiş görseli hücreye oturtur: alta ve ortaya hizalı, oranı korunur */
+export function drawFitted(ctx, src, cx, cy, cw, ch, pad = 4) {
+  const k = Math.min((cw - pad * 2) / src.width, (ch - pad * 2) / src.height);
+  const dw = src.width * k;
+  const dh = src.height * k;
+  ctx.drawImage(src, cx + (cw - dw) / 2, cy + ch - pad - dh, dw, dh);
+}
+
+/** Görseli olmayan ürün: üstünde adı yazan koli (ya da ayara göre elma çizimi) */
+export function drawCarton(ctx, cx, cy, cw, ch, name, hue, kind = 'kutu') {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (kind === 'elma') {
+    const r = Math.min(cw, ch) * 0.32;
+    const mx = cw / 2;
+    const my = ch - r - 6;
+    ctx.fillStyle = '#e5484d';
+    ctx.beginPath(); ctx.arc(mx - r * 0.42, my, r * 0.8, 0, Math.PI * 2); ctx.arc(mx + r * 0.42, my, r * 0.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath(); ctx.ellipse(mx - r * 0.55, my - r * 0.3, r * 0.18, r * 0.32, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7a4b25'; ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath(); ctx.moveTo(mx, my - r * 0.6); ctx.lineTo(mx + r * 0.1, my - r * 1.05); ctx.stroke();
+    ctx.fillStyle = '#3fa34d';
+    ctx.beginPath(); ctx.ellipse(mx + r * 0.38, my - r * 0.98, r * 0.32, r * 0.16, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return [229, 72, 77];
+  }
+  const bw = cw * 0.86;
+  const bh = ch * 0.74;
+  const bx = (cw - bw) / 2;
+  const by = ch - bh - 4;
+  const col = `hsl(${hue}, 46%, 80%)`;
+  const dark = `hsl(${hue}, 40%, 62%)`;
+  ctx.fillStyle = col;
+  rr(ctx, bx, by, bw, bh, 8);
+  ctx.fill();
+  ctx.fillStyle = dark;
+  ctx.fillRect(bx + bw * 0.42, by, bw * 0.16, bh * 0.24);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  rr(ctx, bx + bw * 0.1, by + bh * 0.34, bw * 0.8, bh * 0.52, 6);
+  ctx.fill();
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fs = Math.max(9, Math.round(bw * 0.1));
+  ctx.font = font(800, fs);
+  const lines = wrapText(ctx, name, bw * 0.72, 3);
+  const top = by + bh * 0.6 - ((lines.length - 1) * fs * 1.15) / 2;
+  lines.forEach((l, i) => ctx.fillText(l, bx + bw / 2, top + i * fs * 1.15));
+  ctx.restore();
+  const hsl = (h, s, l) => {
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+    return [f(0), f(8), f(4)];
+  };
+  return hsl(hue, 0.46, 0.8);
+}
+
+export const nameHue = (name) => [...String(name || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+
+/* ---------- Künye: ürünün arka etiketi ---------- */
+
+/**
+ * Ürün elde çevrilince arkasında künye: ad, patronun sırasıyla satırlar (kod, barkod, koli çarpanı, gramaj,
+ * KDV oranı, hariç, dahil, indirim, net fiyat, stok) ve bilet koçanında barkod çizimi.
+ * İndirim turuncu, net fiyat (indirim yoksa KDV dahil) yeşil, stok mavi bantta (kartın künyesiyle aynı).
+ */
+export function kunyeCanvas({ name, rows, barcode }) {
+  const W = 560;
+  const rowH = 50;
+  const head = 150;
+  const stub = barcode ? 190 : 24;
+  const H = head + rows.length * rowH + stub + 26;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  rr(x, 0, 0, W, H, 34);
+  x.fill();
+  x.strokeStyle = C.line;
+  x.lineWidth = 3;
+  rr(x, 1.5, 1.5, W - 3, H - 3, 33);
+  x.stroke();
+  x.fillStyle = C.ink;
+  x.font = font(800, 31);
+  x.textBaseline = 'alphabetic';
+  const lines = wrapText(x, name, W - 64, 2);
+  lines.forEach((l, i) => x.fillText(l, 32, 58 + i * 38));
+  x.font = font(700, 18);
+  x.fillStyle = C.acc;
+  x.fillText('KÜNYE', 33, lines.length > 1 ? 136 : 100);
+
+  rows.forEach((r, i) => {
+    const y = head + i * rowH;
+    const band = r.deal ? C.deal : r.final ? C.ok : r.stock ? C.acc : null;
+    if (band) {
+      x.fillStyle = band;
+      rr(x, 18, y + 4, W - 36, rowH - 8, 12);
+      x.fill();
+    } else if (i > 0) {
+      x.fillStyle = C.line;
+      x.fillRect(32, y, W - 64, 2);
+    }
+    x.textBaseline = 'middle';
+    x.textAlign = 'left';
+    x.font = font(650, 21);
+    x.fillStyle = band ? 'rgba(255, 255, 255, 0.9)' : C.mute;
+    x.fillText(r.label, 34, y + rowH / 2 + 1);
+    x.textAlign = 'right';
+    x.font = font(800, 23);
+    x.fillStyle = band ? '#fff' : C.ink;
+    const v = `${r.pct ? `${r.pct}  ` : ''}${r.v}${r.per && r.per !== 'adet' ? ` /${r.per}` : ''}`;
+    x.fillText(fitText(x, v, W - 260), W - 34, y + rowH / 2 + 1);
+  });
+  x.textAlign = 'left';
+
+  if (barcode) {
+    const y0 = head + rows.length * rowH + 16;
+    // delikli çizgi ve kenar çentikleri (bilet koçanı)
+    x.strokeStyle = C.line;
+    x.lineWidth = 3;
+    x.setLineDash([10, 9]);
+    x.beginPath(); x.moveTo(30, y0); x.lineTo(W - 30, y0); x.stroke();
+    x.setLineDash([]);
+    x.globalCompositeOperation = 'destination-out';
+    x.beginPath(); x.arc(0, y0, 16, 0, Math.PI * 2); x.arc(W, y0, 16, 0, Math.PI * 2); x.fill();
+    x.globalCompositeOperation = 'source-over';
+    drawBarcode(x, barcode, 60, y0 + 26, W - 120, 108);
+  }
+  return c;
+}
+
+/** Barkod çizimi: geçerli EAN-13 ise EAN-13 (rakamlar altta), değilse Code 128 */
+export function drawBarcode(x, code, bx, by, bw, bh) {
+  const s = String(code || '').trim();
+  const ean = isEan13(s);
+  const data = ean ? { bars: ean13Bars(s), modules: 95 } : code128Bars(s);
+  if (!data) return;
+  const unit = bw / (data.modules + 18);
+  const left = bx + unit * 9;
+  x.fillStyle = C.ink;
+  data.bars.forEach(b => x.fillRect(left + b.x * unit, by, Math.max(1, b.w * unit), bh - 30));
+  x.font = font(700, 22);
+  x.textAlign = 'center';
+  x.textBaseline = 'alphabetic';
+  x.fillText(s, bx + bw / 2, by + bh);
+  x.textAlign = 'left';
+}

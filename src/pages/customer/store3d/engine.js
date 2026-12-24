@@ -1,0 +1,1163 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { DIM, aisleAt, standFor } from './layout';
+import { buildNav, collide, rayFree } from './nav';
+import * as art from './art';
+import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
+
+/*
+ * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
+ * ürünü ele alma / çevirme / arabaya atma, yol tarifi, kapılar, arabadaki ürünler.
+ * React tarafı "on" geri çağırmalarıyla haberdar olur; motoru yalnızca açık yöntemleriyle sürer.
+ */
+
+const CELL = { w: 112, h: 140 };          // raf ürünü atlas hücresi (ITEM_W : ITEM_H oranında)
+const PITCH0 = -0.2;
+const EYE = DIM.EYE;
+const START = { x: 0, z: 12.5, yaw: 0 };
+const INSIDE = { x: 0, z: -4.4, yaw: 0 };
+
+const ease = (t) => 1 - (1 - t) ** 3;
+const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
+const bounce = (t) => {
+  const n = 7.5625;
+  const d = 2.75;
+  if (t < 1 / d) return n * t * t;
+  if (t < 2 / d) { const u = t - 1.5 / d; return n * u * u + 0.75; }
+  if (t < 2.5 / d) { const u = t - 2.25 / d; return n * u * u + 0.9375; }
+  const u = t - 2.625 / d;
+  return n * u * u + 0.984375;
+};
+const angDiff = (a, b) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
+
+/* ---------- Görsel kesimi önbelleği (motor kapanıp açılınca da kalır) ---------- */
+function loadImage(url) {
+  return new Promise((res) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.decoding = 'async';
+    im.onload = () => res(im);
+    im.onerror = () => res(null);
+    im.src = url;
+  });
+}
+const CUTS = new Map();
+function cutOf(url, maxDim) {
+  const key = `${maxDim}|${url}`;
+  if (CUTS.has(key)) {
+    const v = CUTS.get(key);
+    CUTS.delete(key);
+    CUTS.set(key, v);
+    return v;
+  }
+  const p = loadImage(url).then(im => (im ? art.cutout(im, maxDim) : null)).catch(() => null);
+  CUTS.set(key, p);
+  if (CUTS.size > 520) CUTS.delete(CUTS.keys().next().value);
+  return p;
+}
+
+function kindOf(o) {
+  for (let x = o; x; x = x.parent) if (x.userData?.kind) return x.userData.kind;
+  return null;
+}
+
+export default class StoreEngine {
+  /**
+   * o: { layout, products (Map id → ürün), describe(p), kunye(p), dv, siteName, logoImg, mobile, reduced,
+   *      sound, tipEl, start (konum ya da null → giriş), on: { ready, introDone, hover, handOpen, handClosed,
+   *      cart, aisle, arrive, route } }
+   */
+  constructor(canvas, o) {
+    this.o = o;
+    this.on = o.on || {};
+    this.layout = o.layout;
+    this.mobile = !!o.mobile;
+    this.reduced = !!o.reduced;
+    this.sound = o.sound;
+    this.canvas = canvas;
+    this.nav = buildNav(o.layout);
+    this.solids = o.layout.solids;
+
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !this.mobile, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.mobile ? 1.5 : 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = 1.02;
+    this.renderer = r;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf3f4f8);
+    scene.fog = new THREE.Fog(0xf3f4f8, this.mobile ? 15 : 20, this.mobile ? 40 : 54);
+    const pmrem = new THREE.PMREMGenerator(r);
+    const room = new RoomEnvironment();
+    this.envRT = pmrem.fromScene(room, 0.04);
+    room.traverse(x => { x.geometry?.dispose?.(); });
+    pmrem.dispose();
+    scene.environment = this.envRT.texture;
+    scene.environmentIntensity = 0.8;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xece6db, 0.95));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(-6, 14, 9);
+    scene.add(sun);
+    this.scene = scene;
+
+    this.camera = new THREE.PerspectiveCamera(66, 1, 0.04, 400);
+    this.camera.rotation.order = 'YXZ';
+    this.body = new THREE.Group();
+    this.body.add(this.camera);
+    this.camera.position.y = EYE;
+    scene.add(this.body);
+
+    this.world = buildWorld(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile });
+    scene.add(this.world.root);
+
+    this.cart = buildCart();
+    this.cart.group.position.set(0, 0, -0.62);
+    this.body.add(this.cart.group);
+
+    this.ray = new THREE.Raycaster();
+    this.queue = [];
+    this.inflight = 0;
+    this.basket = new Map();
+    this.initAisles();
+    this.initFx();
+
+    const s = o.start || START;
+    this.pos = new THREE.Vector2(s.x, s.z);
+    this.yaw = s.yaw;
+    this.pitch = s.pitch ?? PITCH0;
+    this.vel = new THREE.Vector2();
+    this.keys = new Set();
+    this.stick = { x: 0, y: 0 };
+    this.push = 0;
+    this.auto = null;
+    this.hand = null;
+    this.route = null;
+    this.mode = o.start ? 'walk' : 'intro';
+    this.paused = false;
+    this.doorOpen = 0;
+    this.doorWas = false;
+    this.bob = 0;
+    this.stepAcc = 0;
+    this.turnRate = 0;
+    this.curAisle = -2;
+    this.tStream = 0;
+    this.t = 0;
+    this.clock = new THREE.Clock();
+    this.hover = { dirty: false, x: 0, y: 0, pid: null };
+
+    // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
+    this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
+
+    this.bindInput();
+    this.resize();
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas.parentElement || canvas);
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+
+    if (this.mode === 'intro') {
+      this.auto = { path: [{ x: 0, z: 2.2 }, { x: INSIDE.x, z: INSIDE.z }], i: 0, speed: this.reduced ? 6 : 2.7, faceYaw: 0, intro: true, done: () => this.endIntro() };
+    }
+    queueMicrotask(() => this.on.ready?.());
+  }
+
+  /* ================= Raflardaki ürünler: yakına gelince yüklenir ================= */
+
+  initAisles() {
+    const sh = [];
+    this.layout.aisles.forEach(a => a.slots.forEach(s => {
+      if (a.products[s.pi].p.inStock === false) return;
+      const g = new THREE.PlaneGeometry(0.24, DIM.ITEM_W * 1.05);
+      g.rotateX(-Math.PI / 2);
+      g.translate(s.faceX - s.nx * 0.15, s.y + 0.003, s.z);
+      sh.push(g);
+    }));
+    if (sh.length) {
+      const m = new THREE.Mesh(mergeAll(sh), new THREE.MeshBasicMaterial({ map: canvasTex(art.shadowCanvas(), { mip: false }), transparent: true, depthWrite: false, toneMapped: false }));
+      m.renderOrder = 1;
+      this.scene.add(m);
+      this.shadows = m;
+    }
+    this.rt = this.layout.aisles.map(a => ({ a, photos: null, labels: null, d: Infinity }));
+  }
+
+  drawPlaceholder(ctx, x, y) {
+    ctx.clearRect(x, y, CELL.w, CELL.h);
+    ctx.fillStyle = '#e7eaf3';
+    ctx.beginPath();
+    ctx.roundRect?.(x + 16, y + 40, CELL.w - 32, CELL.h - 46, 10);
+    if (!ctx.roundRect) ctx.rect(x + 16, y + 40, CELL.w - 32, CELL.h - 46);
+    ctx.fill();
+  }
+
+  drawNoImage(ph, pi, p) {
+    const { ctx } = ph;
+    const { x, y } = ph.cellRect(pi);
+    const dv = this.o.dv || {};
+    if (dv.url) {
+      this.drawPlaceholder(ctx, x, y);
+      cutOf(dv.url, 256).then(c => {
+        if (!ph.alive) return;
+        ctx.clearRect(x, y, CELL.w, CELL.h);
+        if (c) art.drawFitted(ctx, c.canvas, x, y, CELL.w, CELL.h, 6);
+        else art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), 'kutu');
+        ph.dirty = true;
+      });
+      return;
+    }
+    ctx.clearRect(x, y, CELL.w, CELL.h);
+    art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), dv.kind || 'kutu');
+  }
+
+  loadPhotos(rt) {
+    if (rt.photos) return;
+    const a = rt.a;
+    const np = a.products.length;
+    const cols = Math.min(16, Math.ceil(Math.sqrt(np)));
+    const rows = Math.ceil(np / cols);
+    const canvas = art.makeCanvas(cols * CELL.w, rows * CELL.h);
+    const ctx = canvas.getContext('2d');
+    const cellRect = (pi) => ({ x: (pi % cols) * CELL.w, y: Math.floor(pi / cols) * CELL.h });
+    const uvOf = (pi) => {
+      const { x, y } = cellRect(pi);
+      return [x / canvas.width, 1 - (y + CELL.h) / canvas.height, (x + CELL.w) / canvas.width, 1 - y / canvas.height];
+    };
+    const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, lastUp: 0 };
+    a.products.forEach((pr, pi) => {
+      if (pr.p.image) { const { x, y } = cellRect(pi); this.drawPlaceholder(ctx, x, y); } else this.drawNoImage(ph, pi, pr.p);
+    });
+    ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
+    const front = [];
+    const back = [];
+    ph.slotQuad = [];
+    ph.quadSlot = [];
+    a.slots.forEach((s, si) => {
+      if (a.products[s.pi].p.inStock === false) { ph.slotQuad.push(-1); return; }
+      const uv = uvOf(s.pi);
+      ph.slotQuad.push(front.length);
+      ph.quadSlot.push(si);
+      front.push(quad(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z, s.nx, 0, DIM.ITEM_W, DIM.ITEM_H, uv));
+      back.push(quad(s.faceX - s.nx * 0.26, s.y + DIM.ITEM_H / 2, s.z, s.nx, 0, DIM.ITEM_W, DIM.ITEM_H, uv));
+    });
+    if (front.length) {
+      ph.mf = new THREE.Mesh(mergeAll(front), new THREE.MeshBasicMaterial({ map: ph.tex, alphaTest: 0.5, toneMapped: false }));
+      ph.mb = new THREE.Mesh(mergeAll(back), new THREE.MeshBasicMaterial({ map: ph.tex, alphaTest: 0.5, toneMapped: false, color: 0xb4b9c8 }));
+      ph.mf.userData = { kind: 'photos', rt };
+      ph.orig = ph.mf.geometry.attributes.position.array.slice();
+      ph.origB = ph.mb.geometry.attributes.position.array.slice();
+      this.scene.add(ph.mf, ph.mb);
+    }
+    rt.photos = ph;
+    a.products.forEach((pr, pi) => { if (pr.p.image) this.queue.push({ rt, ph, pi, url: pr.p.image, p: pr.p }); });
+  }
+
+  unloadPhotos(rt) {
+    const ph = rt.photos;
+    if (!ph) return;
+    if (this.hand?.rt === rt) return;
+    ph.alive = false;
+    [ph.mf, ph.mb].forEach(m => { if (m) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } });
+    ph.tex.dispose();
+    rt.photos = null;
+  }
+
+  loadLabels(rt) {
+    if (rt.labels) return;
+    const a = rt.a;
+    const np = a.products.length;
+    const cols = Math.min(8, np);
+    const rows = Math.ceil(np / cols);
+    const { w, h } = art.LABEL;
+    const canvas = art.makeCanvas(cols * w, rows * h);
+    const ctx = canvas.getContext('2d');
+    const cellRect = (pi) => ({ x: (pi % cols) * w, y: Math.floor(pi / cols) * h });
+    const qs = [];
+    const quadPi = [];
+    a.products.forEach((pr, pi) => {
+      const s = a.slots[pr.slots[0]];
+      if (!s) return;
+      const { x, y } = cellRect(pi);
+      const uv = [x / canvas.width, 1 - (y + h) / canvas.height, (x + w) / canvas.width, 1 - y / canvas.height];
+      qs.push(quad(s.faceX + s.nx * 0.004, s.y - 0.042, s.z, s.nx, 0, 0.288, 0.069, uv));
+      quadPi.push(pi);
+    });
+    const tex = canvasTex(canvas, { aniso: this.mobile ? 4 : 8 });
+    const lb = { canvas, ctx, cellRect, tex, quadPi, todo: a.products.map((_, i) => i), alive: true, dirty: false };
+    if (qs.length) {
+      lb.mesh = new THREE.Mesh(mergeAll(qs), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+      lb.mesh.userData = { kind: 'labels', rt };
+      this.scene.add(lb.mesh);
+    }
+    rt.labels = lb;
+  }
+
+  unloadLabels(rt) {
+    const lb = rt.labels;
+    if (!lb) return;
+    lb.alive = false;
+    if (lb.mesh) { this.scene.remove(lb.mesh); lb.mesh.geometry.dispose(); lb.mesh.material.dispose(); }
+    lb.tex.dispose();
+    rt.labels = null;
+  }
+
+  stream() {
+    const px = this.pos.x;
+    const pz = this.pos.y;
+    const R_IN = this.mobile ? 13 : 18;
+    const L_IN = this.mobile ? 9 : 12;
+    this.rt.forEach(rt => {
+      const a = rt.a;
+      const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
+      const dz = Math.max(a.zb - pz, 0, pz - a.zf);
+      rt.d = Math.hypot(dx, dz);
+    });
+    const list = [...this.rt].sort((p, q) => p.d - q.d);
+    let built = 0;
+    for (const rt of list) {
+      if (rt.photos && rt.d > R_IN + 10) this.unloadPhotos(rt);
+      if (rt.labels && rt.d > L_IN + 7) this.unloadLabels(rt);
+      if (built < 2 && !rt.photos && rt.d < R_IN) { this.loadPhotos(rt); built++; }
+      if (built < 2 && !rt.labels && rt.d < L_IN) { this.loadLabels(rt); built++; }
+    }
+  }
+
+  pumpQueue() {
+    while (this.inflight < 6 && this.queue.length) {
+      const job = this.queue.shift();
+      if (!job.ph.alive) continue;
+      this.inflight++;
+      cutOf(job.url, 160).then(c => {
+        this.inflight--;
+        if (!job.ph.alive) return;
+        const { x, y } = job.ph.cellRect(job.pi);
+        if (c) {
+          job.ph.ctx.clearRect(x, y, CELL.w, CELL.h);
+          art.drawFitted(job.ph.ctx, c.canvas, x, y, CELL.w, CELL.h, 5);
+        } else this.drawNoImage(job.ph, job.pi, job.p);
+        job.ph.dirty = true;
+      });
+    }
+  }
+
+  pumpLabels() {
+    let budget = 18;
+    for (const rt of this.rt) {
+      const lb = rt.labels;
+      if (!lb || !lb.todo.length) continue;
+      while (lb.todo.length && budget > 0) {
+        const pi = lb.todo.shift();
+        const { x, y } = lb.cellRect(pi);
+        art.drawLabel(lb.ctx, x, y, this.o.describe(rt.a.products[pi].p));
+        budget--;
+      }
+      lb.dirty = true;
+      if (budget <= 0) break;
+    }
+  }
+
+  flushTextures() {
+    for (const rt of this.rt) {
+      const ph = rt.photos;
+      if (ph?.dirty && this.t - ph.lastUp > 0.2) { ph.tex.needsUpdate = true; ph.dirty = false; ph.lastUp = this.t; }
+      const lb = rt.labels;
+      if (lb?.dirty && (!lb.todo.length || this.t - (lb.lastUp || 0) > 0.25)) { lb.tex.needsUpdate = true; lb.dirty = false; lb.lastUp = this.t; }
+    }
+  }
+
+  /** Elde tutulan ürünün raftaki yeri boş görünsün */
+  hideSlot(rt, si, hidden) {
+    const ph = rt.photos;
+    if (!ph?.mf) return;
+    const qi = ph.slotQuad[si];
+    if (qi < 0) return;
+    [[ph.mf, ph.orig], [ph.mb, ph.origB]].forEach(([m, orig]) => {
+      const arr = m.geometry.attributes.position.array;
+      for (let k = qi * 12; k < qi * 12 + 12; k++) arr[k] = hidden ? orig[qi * 12 + (k % 3)] : orig[k];
+      m.geometry.attributes.position.needsUpdate = true;
+    });
+  }
+
+  /** Fiyatlar ya da stok değişince: raflar yeniden kurulur (görseller önbellekten hızla gelir) */
+  refresh() {
+    this.rt.forEach(rt => {
+      if (rt.labels) rt.labels.todo = rt.a.products.map((_, i) => i);
+    });
+  }
+
+  /* ================= Efektler: çerçeve, halka, yol, iğne ================= */
+
+  initFx() {
+    this.frame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: canvasTex(art.frameCanvas(), { mip: false }), transparent: true, depthWrite: false, toneMapped: false }));
+    this.frame.visible = false;
+    this.frame.renderOrder = 3;
+    this.scene.add(this.frame);
+
+    const ringG = new THREE.PlaneGeometry(0.7, 0.7);
+    ringG.rotateX(-Math.PI / 2);
+    this.ring = new THREE.Mesh(ringG, new THREE.MeshBasicMaterial({ map: canvasTex(art.ringCanvas(), { mip: false }), transparent: true, depthWrite: false, toneMapped: false }));
+    this.ring.visible = false;
+    this.ring.renderOrder = 2;
+    this.scene.add(this.ring);
+
+    this.routeTex = canvasTex(art.routeCanvas(), { repeat: true });
+    this.routeMat = new THREE.MeshBasicMaterial({ map: this.routeTex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 });
+
+    const pin = new THREE.Group();
+    const pm = new THREE.MeshStandardMaterial({ color: art.C.acc, roughness: 0.35, emissive: art.C.acc, emissiveIntensity: 0.25 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 16), pm);
+    head.position.y = 0.3;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.26, 20), pm);
+    cone.rotation.x = Math.PI;
+    cone.position.y = 0.13;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    dot.position.set(0, 0.3, 0.12);
+    pin.add(head, cone, dot);
+    pin.visible = false;
+    this.pin = pin;
+    this.scene.add(pin);
+  }
+
+  placeFrame(rt, si, scale = 1) {
+    const s = rt.a.slots[si];
+    this.frame.position.set(s.faceX - s.nx * 0.05 + s.nx * 0.012, s.y + DIM.ITEM_H / 2 + 0.005, s.z);
+    this.frame.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    this.frame.scale.set(DIM.ITEM_W * 1.16 * scale, DIM.ITEM_H * 1.1 * scale, 1);
+    this.frame.visible = true;
+  }
+
+  buildRibbon(points) {
+    if (this.routeMesh) { this.scene.remove(this.routeMesh); this.routeMesh.geometry.dispose(); this.routeMesh = null; }
+    if (!points || points.length < 2) return 0;
+    const W = 0.34;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    let acc = 0;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const a = points[Math.max(0, i - 1)];
+      const b = points[Math.min(points.length - 1, i + 1)];
+      let dx = b.x - a.x;
+      let dz = b.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len; dz /= len;
+      if (i > 0) acc += Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z);
+      const nx = -dz * (W / 2);
+      const nz = dx * (W / 2);
+      pos.push(p.x - nx, 0.014, p.z - nz, p.x + nx, 0.014, p.z + nz);
+      uv.push(0, acc / 0.55, 1, acc / 0.55);
+      // yüzü yukarı baksın (saat yönünün tersi, yukarıdan bakınca)
+      if (i > 0) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    this.routeMesh = new THREE.Mesh(g, this.routeMat);
+    this.routeMesh.renderOrder = 2;
+    this.scene.add(this.routeMesh);
+    return acc;
+  }
+
+  /* ================= Açık yöntemler (React) ================= */
+
+  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); } }
+  setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
+  getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw }; }
+  getRoute() { return this.route?.points || null; }
+
+  endIntro() {
+    if (this.mode !== 'intro') return;
+    this.mode = 'walk';
+    this.auto = null;
+    this.on.introDone?.();
+  }
+
+  skipIntro() {
+    if (this.mode !== 'intro') return;
+    this.pos.set(INSIDE.x, INSIDE.z);
+    this.yaw = INSIDE.yaw;
+    this.pitch = PITCH0;
+    this.endIntro();
+  }
+
+  cancelAuto() {
+    if (this.auto && !this.auto.intro) { this.auto = null; this.ring.visible = false; }
+  }
+
+  goPath(path, opts = {}) {
+    if (!path || !path.length) return false;
+    this.turnTo = null;
+    this.auto = { path, i: 0, speed: this.reduced ? 7 : 3.9, ...opts };
+    return true;
+  }
+
+  walkToPoint(x, z, opts = {}) {
+    if (this.mode !== 'walk') return false;
+    const path = this.nav.find(this.pos.x, this.pos.y, x, z);
+    if (!path) return false;
+    const end = path[path.length - 1];
+    this.ring.position.set(end.x, 0.016, end.z);
+    this.ring.visible = true;
+    return this.goPath(path, { done: () => { this.ring.visible = false; }, ...opts });
+  }
+
+  walkToAisle(idx) {
+    const a = this.layout.aisles[idx];
+    if (!a || this.mode !== 'walk') return;
+    this.walkToPoint(a.xc, a.zf + 1.1, { faceYaw: 0 });
+  }
+
+  walkToCheckout() {
+    const k = this.layout.checkout;
+    this.walkToPoint(k.x, k.z - 1.3, { faceYaw: Math.PI, done: () => { this.ring.visible = false; this.on.cart?.(); } });
+  }
+
+  /** Yol tarifi: yerde ürüne giden çizgi ve ürünün üstünde iğne; dönen mesafe metre */
+  routeTo(pid) {
+    const st = standFor(this.layout, pid);
+    if (!st) return null;
+    this.route = { pid, st, tRe: 0, points: null, dist: 0 };
+    const a = this.layout.aisles[st.aisle];
+    const s = a.slots[st.slot];
+    this.pin.position.set(s.faceX - s.nx * 0.25, DIM.GON_H + 0.42, s.z);
+    this.pin.visible = true;
+    this.updateRoute();
+    // Duruyorsan yüzünü yola çevir: yerdeki çizgi hemen görünsün
+    const P = this.route?.points;
+    if (!this.auto && P?.length > 1) {
+      const t = P.find(p => Math.hypot(p.x - this.pos.x, p.z - this.pos.y) > 1.5) || P[P.length - 1];
+      this.turnTo = Math.atan2(-(t.x - this.pos.x), -(t.z - this.pos.y));
+    }
+    return this.route?.dist ?? null;
+  }
+
+  updateRoute() {
+    const R = this.route;
+    if (!R) return;
+    const path = this.nav.find(this.pos.x, this.pos.y, R.st.x, R.st.z);
+    if (!path) return;
+    R.points = [{ x: this.pos.x, z: this.pos.y }, ...path];
+    R.dist = this.buildRibbon(R.points);
+    if (this.auto?.route) { this.auto.path = path; this.auto.i = 0; }
+    this.on.route?.({ pid: R.pid, dist: R.dist });
+  }
+
+  followRoute() {
+    const R = this.route;
+    if (!R || this.mode !== 'walk') return;
+    this.updateRoute();
+    const pid = R.pid;
+    this.goPath(R.points.slice(1), { route: true, faceYaw: R.st.yaw, done: () => this.arrive(pid, true) });
+  }
+
+  cancelRoute() {
+    this.route = null;
+    this.buildRibbon(null);
+    this.pin.visible = false;
+    if (this.auto?.route) this.auto = null;
+    this.on.route?.(null);
+  }
+
+  arrive(pid, auto) {
+    const R = this.route;
+    if (!R || R.pid !== pid) return;
+    this.route = null;
+    this.buildRibbon(null);
+    this.sound?.play('arrive');
+    this.on.route?.(null);
+    this.on.arrive?.(pid, auto);
+    setTimeout(() => { if (!this.route) this.pin.visible = false; }, 1800);
+    if (auto) {
+      const st = R.st;
+      const rt = this.rt[st.aisle];
+      if (!rt.photos) this.loadPhotos(rt);
+      setTimeout(() => this.pick(rt, st.slot), 260);
+    }
+  }
+
+  /** Ürünü ele al: raftan kalkıp kameranın önüne uçar */
+  pick(rt, si) {
+    if (this.mode !== 'walk' || !rt?.photos) return;
+    const a = rt.a;
+    const s = a.slots[si];
+    const p = a.products[s.pi].p;
+    if (this.route?.pid === p.id) this.cancelRoute();
+    this.auto = null;
+    this.ring.visible = false;
+    this.frame.visible = false;
+    this.mode = 'hand';
+    this.keys.clear();
+    this.vel.set(0, 0);
+
+    const g = new THREE.Group();
+    const frontMat = new THREE.MeshBasicMaterial({ map: rt.photos.tex, alphaTest: 0.5, toneMapped: false });
+    const front = new THREE.Mesh(quad(0, 0, 0, 0, 1, DIM.ITEM_W, DIM.ITEM_H, rt.photos.uvOf(s.pi)), frontMat);
+    front.userData.kind = 'hand';
+    g.add(front);
+    const info = this.o.kunye(p);
+    const kc = art.kunyeCanvas(info);
+    const kt = canvasTex(kc);
+    const bh = 0.36;
+    const back = new THREE.Mesh(quad(0, 0, -0.004, 0, -1, bh * (kc.width / kc.height), bh), new THREE.MeshBasicMaterial({ map: kt, toneMapped: false }));
+    back.userData.kind = 'hand';
+    g.add(back);
+    g.position.set(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z);
+    g.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    this.scene.add(g);
+    this.hideSlot(rt, si, true);
+    this.hand = {
+      rt, si, pid: p.id, g, front, back, kt, t: 0, phase: 'in', flip: 0, flipTo: 0,
+      fromPos: g.position.clone(), fromQ: g.quaternion.clone(), owned: [frontMat],
+    };
+    if (p.image) {
+      cutOf(p.image, 512).then(c => {
+        const H = this.hand;
+        if (!c || !H || H.pid !== p.id) return;
+        const t = canvasTex(c.canvas);
+        let hh = 0.3;
+        let ww = hh * (c.w / c.h);
+        if (ww > 0.27) { ww = 0.27; hh = ww * (c.h / c.w); }
+        H.front.geometry.dispose();
+        H.front.geometry = quad(0, 0, 0, 0, 1, ww, hh);
+        H.front.material.map = t;
+        H.front.material.needsUpdate = true;
+        H.ownTex = t;
+      });
+    }
+    this.sound?.play('pick');
+    this.setHover(null);
+  }
+
+  /** Panelde birim değişince elde tutulan ürünün arkasındaki künye de değişir */
+  setHandInfo(info) {
+    const H = this.hand;
+    if (!H) return;
+    const kc = art.kunyeCanvas(info);
+    const kt = canvasTex(kc);
+    H.back.geometry.dispose();
+    H.back.geometry = quad(0, 0, -0.004, 0, -1, 0.36 * (kc.width / kc.height), 0.36);
+    H.back.material.map = kt;
+    H.back.material.needsUpdate = true;
+    H.kt.dispose();
+    H.kt = kt;
+  }
+
+  flipHand() {
+    if (!this.hand || this.hand.phase !== 'idle') return;
+    this.hand.flipTo = this.hand.flipTo ? 0 : 1;
+    this.sound?.play('ui');
+    this.on.flip?.(!!this.hand.flipTo);
+  }
+
+  dropHand() {
+    const H = this.hand;
+    if (!H || (H.phase !== 'idle' && H.phase !== 'in')) return;
+    H.phase = 'back';
+    H.t = 0;
+    H.fromPos = H.g.position.clone();
+    H.fromQ = H.g.quaternion.clone();
+    this.sound?.play('back');
+  }
+
+  /** Ürün arabaya uçar; bitince done() (React sepete ekler, araba dolar) */
+  handToCart(done) {
+    const H = this.hand;
+    if (!H || H.phase !== 'idle') return;
+    H.phase = 'cart';
+    H.t = 0;
+    H.done = done;
+    H.fromPos = H.g.position.clone();
+    H.fromQ = H.g.quaternion.clone();
+    const used = new Set([...this.basket.values()].map(b => b.slot));
+    let si = 0;
+    while (used.has(si) && si < this.cart.slots.length - 1) si++;
+    H.toLocal = this.cart.slots[si].clone();
+  }
+
+  finishHand() {
+    const H = this.hand;
+    if (!H) return;
+    this.scene.remove(H.g);
+    H.front.geometry.dispose();
+    H.back.geometry.dispose();
+    H.front.material.dispose();
+    H.back.material.dispose();
+    H.kt.dispose();
+    H.ownTex?.dispose();
+    this.hideSlot(H.rt, H.si, false);
+    this.hand = null;
+    this.mode = 'walk';
+    this.on.handClosed?.();
+  }
+
+  /** Arabadaki ürünler: sepetin satırları (her satırdan en çok 3 kutu) */
+  setBasket(lines, { initial = false } = {}) {
+    const want = new Map();
+    lines.forEach(l => {
+      const n = Math.min(3, Math.max(1, Math.ceil(l.qty)));
+      for (let k = 0; k < n; k++) want.set(`${l.key}#${k}`, l);
+    });
+    for (const [key, b] of this.basket) {
+      if (!want.has(key)) {
+        this.cart.group.remove(b.mesh);
+        b.mesh.geometry.dispose();
+        b.mats.forEach(m => m.dispose());
+        b.tex?.dispose();
+        this.basket.delete(key);
+      }
+    }
+    let dropped = false;
+    for (const [key, l] of want) {
+      if (this.basket.has(key)) continue;
+      const used = new Set([...this.basket.values()].map(b => b.slot));
+      let slot = 0;
+      while (used.has(slot) && slot < this.cart.slots.length - 1) slot++;
+      const p = this.o.products.get(l.pid);
+      if (!p) continue;
+      const hue = art.nameHue(p.name);
+      const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(`hsl(${hue}, 40%, 78%)`), roughness: 0.6 });
+      const face = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+      const mats = [side, side, side, side, face, face];
+      const geo = new THREE.BoxGeometry(0.12, 0.15, 0.08);
+      const mesh = new THREE.Mesh(geo, mats);
+      const at = this.cart.slots[slot];
+      mesh.position.copy(at);
+      mesh.rotation.y = ((slot * 37) % 11 - 5) * 0.05;
+      mesh.userData.kind = 'cart';
+      this.cart.group.add(mesh);
+      const b = { mesh, mats: [side, face], slot, t: initial ? 1 : 0, y: at.y };
+      this.basket.set(key, b);
+      if (!initial) dropped = true;
+      const paint = (c) => {
+        if (!this.basket.has(key)) return;
+        const cv = art.makeCanvas(96, 120);
+        const x = cv.getContext('2d');
+        x.fillStyle = '#ffffff';
+        x.fillRect(0, 0, 96, 120);
+        if (c) art.drawFitted(x, c.canvas, 0, 0, 96, 120, 6);
+        else art.drawCarton(x, 0, 0, 96, 120, p.name, hue, 'kutu');
+        const t = canvasTex(cv, { aniso: 2 });
+        face.map = t;
+        face.needsUpdate = true;
+        b.tex = t;
+        if (c?.avg) side.color.setRGB(c.avg[0] / 255, c.avg[1] / 255, c.avg[2] / 255, THREE.SRGBColorSpace).lerp(new THREE.Color(0xffffff), 0.35);
+      };
+      if (p.image) cutOf(p.image, 160).then(paint); else paint(null);
+    }
+    if (dropped) setTimeout(() => this.sound?.play('drop'), 60);
+  }
+
+  /* ================= Giriş: klavye, fare, dokunma ================= */
+
+  bindInput() {
+    const c = this.canvas;
+    const blocked = () => this.paused || !!document.querySelector('.cp-layer, .cp-umenu');
+    const typing = (e) => {
+      const t = e.target;
+      return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    };
+    const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+    this.onKeyDown = (e) => {
+      if (typing(e) || blocked() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!MOVE.has(e.code)) return;
+      if (this.mode === 'intro') { this.skipIntro(); return; }
+      if (this.mode !== 'walk') return;
+      e.preventDefault();
+      this.keys.add(e.code);
+      if (!e.code.startsWith('Shift')) this.cancelAuto();
+    };
+    this.onKeyUp = (e) => this.keys.delete(e.code);
+    this.onBlur = () => this.keys.clear();
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+
+    let down = null;
+    this.onDown = (e) => {
+      if (down && e.pointerId !== down.id) return;
+      c.setPointerCapture?.(e.pointerId);
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), drag: false };
+    };
+    this.onMove = (e) => {
+      if (down && e.pointerId === down.id) {
+        const dx = e.clientX - down.lx;
+        const dy = e.clientY - down.ly;
+        if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.drag = true;
+        if (down.drag && this.mode === 'walk') {
+          const k = e.pointerType === 'touch' ? 0.0055 : 0.0042;
+          this.yaw += dx * k;
+          this.turnTo = null;
+          this.pitch = Math.max(-1.05, Math.min(0.9, this.pitch + dy * k * 0.85));
+          this.setHover(null);
+        }
+        down.lx = e.clientX;
+        down.ly = e.clientY;
+      }
+      if (e.pointerType === 'mouse') { this.hover.x = e.clientX; this.hover.y = e.clientY; this.hover.dirty = true; this.hover.inside = true; }
+    };
+    this.onUp = (e) => {
+      if (!down || e.pointerId !== down.id) return;
+      const wasDrag = down.drag;
+      const quick = performance.now() - down.t < 600;
+      down = null;
+      if (wasDrag || !quick || blocked()) return;
+      this.click(e.clientX, e.clientY);
+    };
+    this.onCancel = () => { down = null; };
+    this.onLeave = () => { this.hover.inside = false; this.frame.visible = false; this.setHover(null); };
+    this.onWheel = (e) => {
+      if (this.mode !== 'walk' || blocked()) return;
+      e.preventDefault();
+      this.cancelAuto();
+      this.push = Math.max(-2.2, Math.min(2.2, this.push - e.deltaY * 0.004));
+    };
+    this.onCtx = (e) => e.preventDefault();
+    c.addEventListener('pointerdown', this.onDown);
+    c.addEventListener('pointermove', this.onMove);
+    c.addEventListener('pointerup', this.onUp);
+    c.addEventListener('pointercancel', this.onCancel);
+    c.addEventListener('pointerleave', this.onLeave);
+    c.addEventListener('wheel', this.onWheel, { passive: false });
+    c.addEventListener('contextmenu', this.onCtx);
+  }
+
+  pickables() {
+    const list = [this.world.floor, this.cart.group, this.world.checkout];
+    this.rt.forEach(rt => {
+      if (rt.photos?.mf && rt.d < 14) list.push(rt.photos.mf);
+      if (rt.labels?.mesh && rt.d < 14) list.push(rt.labels.mesh);
+    });
+    return list;
+  }
+
+  hitTest(cx, cy, list = this.pickables()) {
+    const r = this.canvas.getBoundingClientRect();
+    const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(v, this.camera);
+    const hits = this.ray.intersectObjects(list, true);
+    for (const h of hits) {
+      const kind = kindOf(h.object);
+      if (kind === 'photos' || kind === 'labels') {
+        if (h.distance > 7.5) return null;
+        const rt = h.object.userData.rt;
+        const qi = Math.floor(h.faceIndex / 2);
+        const si = kind === 'photos' ? rt.photos.quadSlot[qi] : rt.a.products[rt.labels.quadPi[qi]].slots[0];
+        return { kind: 'product', rt, si, pid: rt.a.slots[si].pid };
+      }
+      if (kind === 'cart' || kind === 'checkout' || kind === 'hand') return { kind };
+      if (kind === 'floor') return { kind, point: h.point, dist: h.distance };
+    }
+    return null;
+  }
+
+  click(cx, cy) {
+    if (this.mode === 'intro') { this.skipIntro(); return; }
+    if (this.mode === 'hand') {
+      const H = this.hand;
+      const hit = this.hitTest(cx, cy, [H.g]);
+      if (hit?.kind === 'hand') this.flipHand(); else this.dropHand();
+      return;
+    }
+    if (this.mode !== 'walk') return;
+    const hit = this.hitTest(cx, cy);
+    if (!hit) return;
+    if (hit.kind === 'product') this.pick(hit.rt, hit.si);
+    else if (hit.kind === 'cart') this.on.cart?.();
+    else if (hit.kind === 'checkout') this.walkToCheckout();
+    else if (hit.kind === 'floor' && hit.dist < 40) this.walkToPoint(hit.point.x, hit.point.z);
+  }
+
+  setHover(pid, x, y) {
+    if (this.hover.pid !== pid) {
+      this.hover.pid = pid;
+      this.on.hover?.(pid);
+      this.canvas.style.cursor = pid ? 'pointer' : '';
+    }
+    const tip = this.o.tipEl;
+    if (tip && pid) tip.style.transform = `translate(${Math.round(x + 16)}px, ${Math.round(y + 18)}px)`;
+  }
+
+  doHover() {
+    this.hover.dirty = false;
+    if (this.mode !== 'walk') { this.frame.visible = false; return; }
+    const hit = this.hitTest(this.hover.x, this.hover.y);
+    if (hit?.kind === 'product') {
+      this.placeFrame(hit.rt, hit.si);
+      this.setHover(hit.pid, this.hover.x, this.hover.y);
+      if (!this.auto) this.ring.visible = false;
+      return;
+    }
+    this.frame.visible = false;
+    this.setHover(null);
+    this.canvas.style.cursor = hit && (hit.kind === 'cart' || hit.kind === 'checkout') ? 'pointer' : '';
+    if (!this.auto) {
+      if (hit?.kind === 'floor' && hit.dist < 40) {
+        this.ring.position.set(hit.point.x, 0.016, hit.point.z);
+        this.ring.visible = true;
+      } else this.ring.visible = false;
+    }
+  }
+
+  /* ================= Döngü ================= */
+
+  updateMove(dt) {
+    if (this.mode === 'hand') return;
+    const k = this.keys;
+    let fwd = 0;
+    let side = 0;
+    let turn = 0;
+    if (this.mode === 'walk') {
+      fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.stick.y;
+      side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + this.stick.x;
+      turn = (k.has('ArrowLeft') || k.has('KeyQ') ? 1 : 0) - (k.has('ArrowRight') || k.has('KeyE') ? 1 : 0);
+    }
+    const run = k.has('ShiftLeft') || k.has('ShiftRight');
+    this.turnRate += (turn * 1.9 - this.turnRate) * Math.min(1, dt * 10);
+    this.yaw += this.turnRate * dt;
+
+    const sy = Math.sin(this.yaw);
+    const cy = Math.cos(this.yaw);
+    let tx = 0;
+    let tz = 0;
+    const A = this.auto;
+    if (A) {
+      const wp = A.path[A.i];
+      if (wp) {
+        const dx = wp.x - this.pos.x;
+        const dz = wp.z - this.pos.y;
+        const d = Math.hypot(dx, dz);
+        const last = A.i === A.path.length - 1;
+        if (d < (last ? 0.12 : 0.45)) { A.i++; } else {
+          const want = Math.atan2(-dx, -dz);
+          const diff = angDiff(this.yaw, want);
+          this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.4);
+          const align = Math.max(0.15, Math.cos(Math.min(Math.abs(diff), Math.PI / 2)));
+          const sp = A.speed * align * (last ? Math.min(1, d / 1.2 + 0.25) : 1);
+          tx = (dx / d) * sp;
+          tz = (dz / d) * sp;
+        }
+        this.pitch += (PITCH0 - this.pitch) * Math.min(1, dt * 2);
+      } else if (A.faceYaw != null && Math.abs(angDiff(this.yaw, A.faceYaw)) > 0.02) {
+        const diff = angDiff(this.yaw, A.faceYaw);
+        this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * 3.2);
+      } else {
+        this.auto = null;
+        A.done?.();
+      }
+    } else {
+      if (this.turnTo != null) {
+        const diff = angDiff(this.yaw, this.turnTo);
+        if (fwd || side || turn || this.push || Math.abs(diff) < 0.01) this.turnTo = null;
+        else this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.6);
+      }
+      const speed = run ? 6.2 : 3.4;
+      const f = Math.max(-1, Math.min(1, fwd));
+      const s = Math.max(-1, Math.min(1, side));
+      tx = (-sy * f + cy * s) * speed;
+      tz = (-cy * f - sy * s) * speed;
+      if (this.push) {
+        const step = Math.sign(this.push) * Math.min(Math.abs(this.push), dt * 5);
+        tx += (-sy * step) / dt;
+        tz += (-cy * step) / dt;
+        this.push -= step;
+        if (Math.abs(this.push) < 0.01) this.push = 0;
+      }
+    }
+    const acc = Math.min(1, dt * (A ? 6 : 9));
+    this.vel.x += (tx - this.vel.x) * acc;
+    this.vel.y += (tz - this.vel.y) * acc;
+    const [nx, nz] = collide(this.solids, this.pos.x + this.vel.x * dt, this.pos.y + this.vel.y * dt);
+    const moved = Math.hypot(nx - this.pos.x, nz - this.pos.y);
+    this.pos.set(nx, nz);
+
+    const sp = moved / Math.max(dt, 1e-4);
+    if (sp > 0.25 && !this.reduced) {
+      this.bob += dt * sp * 2.2;
+      this.stepAcc += moved;
+      if (this.stepAcc > (run ? 0.95 : 0.72)) { this.stepAcc = 0; this.sound?.play('step'); }
+    } else this.bob += (Math.round(this.bob / Math.PI) * Math.PI - this.bob) * Math.min(1, dt * 6);
+  }
+
+  updateDoors(dt) {
+    const near = Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
+    const target = near ? 1 : 0;
+    this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 3.2);
+    this.world.doors.forEach(d => { d.position.x = d.userData.sgn * (0.8 + this.doorOpen * 1.42); });
+    const open = this.doorOpen > 0.3;
+    if (open && !this.doorWas) { this.sound?.play('door'); this.sound?.play('chime'); }
+    this.doorWas = open;
+  }
+
+  updateHand(dt) {
+    const H = this.hand;
+    if (!H) return;
+    H.t += dt;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const dist = 0.62;
+    const vh = Math.tan((cam.fov * Math.PI) / 360) * dist;
+    const vw = vh * cam.aspect;
+    const portrait = cam.aspect < 0.9;
+    const off = portrait ? new THREE.Vector3(0, vh * 0.36, -dist) : new THREE.Vector3(-vw * 0.36, -vh * 0.02, -dist);
+    const target = cam.localToWorld(off);
+    const camQ = new THREE.Quaternion();
+    cam.getWorldQuaternion(camQ);
+    H.flip += (H.flipTo - H.flip) * Math.min(1, dt * 7);
+    const sway = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(H.t * 1.3) * 0.1 + H.flip * Math.PI);
+    const tq = camQ.clone().multiply(sway);
+
+    if (H.phase === 'in') {
+      const k = Math.min(1, H.t / (this.reduced ? 0.2 : 0.55));
+      const e = ease(k);
+      H.g.position.lerpVectors(H.fromPos, target, e);
+      H.g.position.y += Math.sin(Math.PI * k) * 0.12;
+      H.g.quaternion.slerpQuaternions(H.fromQ, tq, e);
+      if (k >= 1) { H.phase = 'idle'; H.t = 0; this.on.handOpen?.(H.pid); }
+    } else if (H.phase === 'idle') {
+      H.g.position.copy(target);
+      H.g.position.y += Math.sin(H.t * 2) * 0.006;
+      H.g.quaternion.copy(tq);
+    } else if (H.phase === 'back') {
+      const k = Math.min(1, H.t / (this.reduced ? 0.15 : 0.42));
+      const e = easeIO(k);
+      const s = H.rt.a.slots[H.si];
+      const to = new THREE.Vector3(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z);
+      const toQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.nx > 0 ? Math.PI / 2 : -Math.PI / 2);
+      H.g.position.lerpVectors(H.fromPos, to, e);
+      H.g.quaternion.slerpQuaternions(H.fromQ, toQ, e);
+      if (k >= 1) this.finishHand();
+    } else if (H.phase === 'cart') {
+      const k = Math.min(1, H.t / (this.reduced ? 0.2 : 0.62));
+      const e = easeIO(k);
+      this.cart.group.updateMatrixWorld();
+      const to = this.cart.group.localToWorld(H.toLocal.clone().add(new THREE.Vector3(0, 0.1, 0)));
+      H.g.position.lerpVectors(H.fromPos, to, e);
+      H.g.position.y += Math.sin(Math.PI * k) * 0.18;
+      const sc = 1 - e * 0.62;
+      H.g.scale.setScalar(sc);
+      H.g.quaternion.copy(H.fromQ);
+      if (k >= 1) {
+        const done = H.done;
+        this.finishHand();
+        done?.();
+      }
+    }
+  }
+
+  updateBasket(dt) {
+    for (const b of this.basket.values()) {
+      if (b.t >= 1) continue;
+      b.t = Math.min(1, b.t + dt * 1.9);
+      b.mesh.position.y = b.y + (1 - bounce(b.t)) * 0.5;
+    }
+  }
+
+  updateFx(dt) {
+    if (this.route) {
+      this.routeTex.offset.y -= dt * 1.1;
+      this.route.tRe -= dt;
+      const R = this.route;
+      if (Math.hypot(this.pos.x - R.st.x, this.pos.y - R.st.z) < 0.9 && !this.auto?.route) this.arrive(R.pid, false);
+      else if (R.tRe <= 0) { R.tRe = 0.7; this.updateRoute(); }
+    }
+    if (this.pin.visible) {
+      this.pin.rotation.y += dt * 1.6;
+      this.pin.position.y = DIM.GON_H + 0.42 + Math.sin(this.t * 2.6) * 0.06;
+    }
+    if (this.ring.visible) {
+      const s = 1 + Math.sin(this.t * 5) * 0.06;
+      this.ring.scale.set(s, 1, s);
+    }
+    // Araba: dönerken hafifçe geride kalır, yürürken sallanır
+    const cg = this.cart.group;
+    cg.rotation.y += (-this.turnRate * 0.05 - cg.rotation.y) * Math.min(1, dt * 6);
+    // Rafa yaklaşınca araba rafın içine girmez: önündeki boşluk kadar sana yanaşır
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    let free = 2.4;
+    for (const o of [-0.3, 0, 0.3]) free = Math.min(free, rayFree(this.solids, this.pos.x + fz * -o, this.pos.y + fx * o, fx, fz, 2.4));
+    const pull = Math.max(-0.12, Math.min(0.62, free - 0.98));
+    cg.position.z += (-pull - cg.position.z) * Math.min(1, dt * 8);
+    cg.position.y = Math.abs(Math.sin(this.bob)) * 0.008;
+  }
+
+  checkAisle() {
+    const i = aisleAt(this.layout, this.pos.x, this.pos.y);
+    if (i !== this.curAisle) { this.curAisle = i; this.on.aisle?.(i); }
+  }
+
+  resize() {
+    const host = this.canvas.parentElement || this.canvas;
+    const w = Math.max(1, host.clientWidth);
+    const h = Math.max(1, host.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = w / h < 0.9 ? 80 : 66;
+    this.camera.updateProjectionMatrix();
+  }
+
+  loop() {
+    this.raf = requestAnimationFrame(this.loop);
+    // Yavaş cihazda kare seyrek gelse de yürüyüş gerçek zamanda ilerler: hareket 0,05 sn'lik adımlara bölünür (duvardan geçmez)
+    const dt = Math.min(0.25, this.clock.getDelta());
+    if (document.hidden) return;
+    this.t += dt;
+    if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
+    this.updateDoors(dt);
+    this.updateHand(dt);
+    this.updateBasket(dt);
+    this.updateFx(dt);
+    this.tStream -= dt;
+    if (this.tStream <= 0) { this.tStream = 0.3; this.stream(); this.checkAisle(); }
+    this.pumpQueue();
+    this.pumpLabels();
+    this.flushTextures();
+    this.body.position.set(this.pos.x, 0, this.pos.y);
+    this.body.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+    this.camera.position.y = EYE + Math.sin(this.bob * 2) * 0.016;
+    // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
+    const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
+    if (!this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.ro?.disconnect();
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    const c = this.canvas;
+    c.removeEventListener('pointerdown', this.onDown);
+    c.removeEventListener('pointermove', this.onMove);
+    c.removeEventListener('pointerup', this.onUp);
+    c.removeEventListener('pointercancel', this.onCancel);
+    c.removeEventListener('pointerleave', this.onLeave);
+    c.removeEventListener('wheel', this.onWheel);
+    c.removeEventListener('contextmenu', this.onCtx);
+    this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
+    const seen = new Set();
+    this.scene.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      mats.forEach(m => {
+        if (seen.has(m)) return;
+        seen.add(m);
+        Object.values(m).forEach(v => { if (v?.isTexture && !seen.has(v)) { seen.add(v); v.dispose(); } });
+        m.dispose();
+      });
+    });
+    this.routeTex.dispose();
+    this.routeMat.dispose();
+    this.envRT.dispose();
+    this.renderer.dispose();
+  }
+}

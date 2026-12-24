@@ -11,6 +11,7 @@ export const Ico = {
   grid: (p) => <S {...p}><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></S>,
   list: (p) => <S {...p}><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3.5" cy="6" r=".6" fill="currentColor" /><circle cx="3.5" cy="12" r=".6" fill="currentColor" /><circle cx="3.5" cy="18" r=".6" fill="currentColor" /></S>,
   layers: (p) => <S {...p}><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></S>,
+  cube: (p) => <S {...p}><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" /></S>,
   sliders: (p) => <S {...p}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></S>,
   user: (p) => <S {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></S>,
   home: (p) => <S {...p}><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></S>,
