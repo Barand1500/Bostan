@@ -73,7 +73,7 @@ export default function SiparisSection() {
                     </div>
                     {mails.length > 0 && (
                       <div className="st-chips">
-                        {mails.map(m => <span key={m} className={EPOSTA_RE.test(m) ? '' : 'is-bad'}>{m}</span>)}
+                        {mails.map((m, idx) => <span key={`${m}-${idx}`} className={EPOSTA_RE.test(m) ? '' : 'is-bad'}>{m}</span>)}
                       </div>
                     )}
                   </>

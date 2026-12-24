@@ -6,6 +6,7 @@ import useOrders from './orders/useOrders';
 import Pulse from './orders/Pulse';
 import OrderRow from './orders/OrderRow';
 import Receipt, { Paper } from './orders/Receipt';
+import HelpSheet from './orders/HelpSheet';
 import { I } from './orders/icons';
 import { ago, dayKey, groupByDay, money, nf, norm, shortDay, timeOf } from './orders/helpers';
 import './orders/orders.css';
@@ -30,7 +31,7 @@ export default function Orders() {
   const [day, setDay] = useState(null);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null);
-  const [printing, setPrinting] = useState(false);
+  const [printTick, setPrintTick] = useState(0);
   const searchRef = useRef(null);
   const listRef = useRef(null);
 
@@ -80,20 +81,47 @@ export default function Orders() {
     return () => window.removeEventListener('keydown', onKey);
   }, [wide, list, current]);
 
-  // Yazdır: yalnızca fiş basılır (portal + body sınıfı)
-  const print = () => setPrinting(true);
+  // Yazdır: yalnızca fiş basılır (portal + body sınıfı); afterprint gelmezse focus yedeği kilidi açar
+  const print = () => setPrintTick((n) => n + 1);
   useEffect(() => {
-    if (!printing) return undefined;
+    if (printTick === 0) return undefined;
     document.body.classList.add('or-printing');
-    const done = () => { document.body.classList.remove('or-printing'); setPrinting(false); };
+    let closed = false;
+    const done = () => {
+      if (closed) return;
+      closed = true;
+      document.body.classList.remove('or-printing');
+      setPrintTick(0);
+    };
     window.addEventListener('afterprint', done, { once: true });
-    const t = setTimeout(() => window.print(), 80);
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('or-printing'); };
-  }, [printing]);
+    let focusAttached = false;
+    const t = setTimeout(() => {
+      window.print();
+      focusAttached = true;
+      window.addEventListener('focus', done, { once: true });
+    }, 80);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('afterprint', done);
+      if (focusAttached) window.removeEventListener('focus', done);
+      document.body.classList.remove('or-printing');
+    };
+  }, [printTick]);
+
+  const hasMobileSheet = !wide && !!current;
+  useEffect(() => {
+    if (!hasMobileSheet) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [hasMobileSheet]);
 
   const jumpToNew = () => {
     clearArrived();
-    if (list[0]) setSel(list[0].id);
+    setDay(null);
+    setQ('');
+    setRange('all');
+    if (orders[0]) setSel(orders[0].id);
     listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -181,6 +209,7 @@ export default function Orders() {
             <i className={busy ? 'is-busy' : ''} />{loadedAt ? `Güncel ${timeOf(loadedAt)}` : 'Bağlanıyor…'}
           </span>
           <button type="button" className={`or-roundbtn${busy ? ' is-busy' : ''}`} onClick={refresh} aria-label="Yenile" title="Şimdi yenile"><I.refresh size={19} /></button>
+          <HelpSheet isMobile={!wide} />
         </div>
       </header>
 
@@ -220,7 +249,7 @@ export default function Orders() {
         document.body
       )}
 
-      {printing && current && createPortal(
+      {printTick > 0 && current && createPortal(
         <div className="or-print-root"><Paper o={current} siteName={siteName} logo={logo} imgOf={imgOf} isNew={false} /></div>,
         document.body
       )}

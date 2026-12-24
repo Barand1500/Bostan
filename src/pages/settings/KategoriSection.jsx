@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
+import { foldTr } from '../../utils/turkishSearch';
 import { I } from './icons';
-import { buildTree, descendantIds } from './helpers';
+import { buildTree, descendantIds, kategoriYolu } from './helpers';
 import { useSection, useNotify } from './registry';
 import { Card, Confirm, Empty, ParentPicker, SectionHead, Spinner } from './ui';
 
@@ -28,15 +29,24 @@ export default function KategoriSection() {
   const local = raw.map(k => (k.id in siraEdit ? { ...k, sira: siraEdit[k.id] } : k));
   const tree = buildTree(local);
   const dirty = raw.some(k => k.id in siraEdit && siraEdit[k.id] !== k.sira);
+  const typed = yeniAd.trim();
+  const needle = foldTr(typed);
+  const isDup = typed !== '' && local.some(k => k.ad.trim().toLocaleLowerCase('tr-TR') === typed.toLocaleLowerCase('tr-TR') && (k.parentId || null) === (yeniUst || null));
 
-  // Üst kategorisi kapalı olanları gizle
+  // Arama varsa tüm eşleşenleri (kapalı üstlerin altındakiler dahil) göster; yoksa üst kategorisi kapalı olanları gizle
   const visible = [];
-  let hideBelow = null;
-  for (const k of tree) {
-    if (hideBelow !== null && k.depth > hideBelow) continue;
-    hideBelow = null;
-    visible.push(k);
-    if (collapsed.has(k.id) && k.childCount > 0) hideBelow = k.depth;
+  if (needle) {
+    for (const k of tree) {
+      if (foldTr(kategoriYolu(local, k.id)).includes(needle)) visible.push(k);
+    }
+  } else {
+    let hideBelow = null;
+    for (const k of tree) {
+      if (hideBelow !== null && k.depth > hideBelow) continue;
+      hideBelow = null;
+      visible.push(k);
+      if (collapsed.has(k.id) && k.childCount > 0) hideBelow = k.depth;
+    }
   }
 
   const idSet = new Set(local.map(k => k.id));
@@ -109,6 +119,7 @@ export default function KategoriSection() {
   const ekle = async () => {
     const ad = yeniAd.trim();
     if (!ad) { nameRef.current?.focus(); return; }
+    if (isDup) { notify({ ok: false, text: `"${ad}" adlı kategori bu seviyede zaten var.` }); return; }
     setAdding(true);
     try {
       const r = await fetch('/api/kategoriler', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ kategori_adi: ad, ust_kategori_id: yeniUst }) });
@@ -142,12 +153,17 @@ export default function KategoriSection() {
 
   const sil = async () => {
     const id = delAsk.id;
+    const removedSet = descendantIds(local, id);
+    removedSet.add(id);
     setDelAsk(null);
     try {
       const r = await fetch(`/api/kategoriler/${id}`, { method: 'DELETE' });
       const data = await r.json();
-      if (r.ok) { notify({ ok: true, text: 'Kategori silindi.' }); await fetchData(); }
-      else notify({ ok: false, text: data.error || 'Silinemedi.' });
+      if (r.ok) {
+        if (yeniUst && removedSet.has(yeniUst)) setYeniUst(null);
+        notify({ ok: true, text: 'Kategori silindi.' });
+        await fetchData();
+      } else notify({ ok: false, text: data.error || 'Silinemedi.' });
     } catch { notify({ ok: false, text: 'Sunucu hatası.' }); }
   };
 
@@ -163,29 +179,35 @@ export default function KategoriSection() {
     <>
       <SectionHead id="kategori" icon="folder" title="Kategoriler" desc="Ürünleri gruplandırın; alt kategorilerle istediğiniz kadar derinleşin." />
 
-      <Card className="st-addcard" title="Yeni Kategori" sub={yeniUst ? 'Seçili kategorinin altına eklenecek.' : 'Ana kategori olarak eklenecek. Adı yazıp Enter\'a basın.'}>
+      <Card className="st-addcard" title="Kategori Ara / Ekle" sub={isDup ? 'Bu isimde kategori zaten var.' : yeniUst ? 'Seçili kategorinin altına eklenecek.' : 'Yazarak arayın veya Enter ile yeni kategori ekleyin.'}>
         <div className="st-addbar" id="st-f-kategoriekle">
-          <div className="st-addbar-f">
-            <span>Kategori Adı</span>
-            <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Örn. Meyve" aria-label="Yeni Kategori Adı" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
+          <div className="st-addbar-f is-combo">
+            <span>Kategori Ara / Ekle</span>
+            <I.search size={16} className="st-addbar-ico" />
+            <input ref={nameRef} className="st-input" value={yeniAd} onChange={e => setYeniAd(e.target.value)} placeholder="Ara veya yeni yaz (Örn. Meyve)" aria-label="Kategori Ara veya Ekle" onKeyDown={e => { if (e.key === 'Enter') ekle(); }} />
+            {yeniAd && (
+              <button type="button" className="st-addbar-clr" onClick={() => { setYeniAd(''); nameRef.current?.focus(); }} aria-label="Temizle"><I.x size={14} /></button>
+            )}
           </div>
           <div className="st-addbar-f">
             <span>Üst Kategori</span>
             <ParentPicker items={local} value={yeniUst} onChange={setYeniUst} />
           </div>
-          <button type="button" className="st-btn st-addbar-go" onClick={ekle} disabled={adding || !yeniAd.trim()}>
+          <button type="button" className="st-btn st-addbar-go" onClick={ekle} disabled={adding || !typed || isDup}>
             {adding ? <Spinner size={16} /> : <I.plus size={17} />}Ekle
           </button>
         </div>
       </Card>
 
-      <Card className="st-tree-card" title="Kategori Ağacı" sub={tree.length ? 'Aynı seviyedeki kategorileri sürükleyerek sıralayın.' : undefined}>
+      <Card className="st-tree-card" title="Kategori Ağacı" sub={needle ? `${visible.length} / ${tree.length} kategori gösteriliyor` : tree.length ? 'Aynı seviyedeki kategorileri oklarla (masaüstünde sürükleyerek) sıralayın.' : undefined}>
         {tree.length === 0 ? (
           <Empty icon="folder" title="Henüz kategori yok" text="Yukarıdan ilk kategorinizi ekleyin." />
+        ) : visible.length === 0 ? (
+          <Empty icon="search" title="Sonuç bulunamadı" text={`"${typed}" ile eşleşen kategori yok. Ekle düğmesiyle oluşturabilirsiniz.`} />
         ) : (
           <ul className="st-tree" id="st-f-siralama">
             {visible.map(k => (
-              <li key={k.id} className={`st-tr${dragId === k.id ? ' is-drag' : ''}`} style={{ '--d': k.depth }}
+              <li key={k.id} className={`st-tr${dragId === k.id ? ' is-drag' : ''}`} style={{ '--d': needle ? 0 : k.depth }}
                 draggable={!edit}
                 onDragStart={e => { setDragId(k.id); e.dataTransfer.effectAllowed = 'move'; }}
                 onDragOver={e => e.preventDefault()}
@@ -208,7 +230,7 @@ export default function KategoriSection() {
                 ) : (
                   <span className="st-tr-name is-click" onClick={() => setEdit({ id: k.id, ad: k.ad, parentId: k.parentId || null })} title="Düzenlemek için tıklayın">{k.ad}</span>
                 )}
-                {k.childCount > 0 && !edit && <span className="st-tr-count">{k.childCount} alt</span>}
+                {k.childCount > 0 && edit?.id !== k.id && <span className="st-tr-count">{k.childCount} alt</span>}
                 <span className={`st-tr-act${edit?.id === k.id ? ' is-hidden' : ''}`}>
                   <button type="button" className="st-iconbtn is-sm" onClick={() => step(k.id, -1)} aria-label="Yukarı taşı"><I.up size={16} /></button>
                   <button type="button" className="st-iconbtn is-sm" onClick={() => step(k.id, 1)} aria-label="Aşağı taşı"><I.down size={16} /></button>

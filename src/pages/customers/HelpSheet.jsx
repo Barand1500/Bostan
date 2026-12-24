@@ -3,19 +3,28 @@ import { createPortal } from 'react-dom';
 import { createHelpId, registerSection, unregisterSection } from '../../utils/helpRegistry';
 import { I } from './icons';
 
-const TIPS = [
-  { ico: 'plus', t: 'Yeni müşteri ekleme', d: 'Sağ üstteki "Yeni müşteri" düğmesine basın. Ad, e-posta ve şifre yeterlidir; telefon, iskonto gibi diğer alanlar "Daha fazla alan" altındadır.' },
-  { ico: 'edit', t: 'Bilgi değiştirme', d: 'Bir müşteriye tıklayın, yan pencerede bilgileri görün. "Düzenle" ile ad, iletişim, şifre ve iskonto güncellenir. Kart üzerindeki kalem simgesi doğrudan düzenlemeyi açar.' },
-  { ico: 'key', t: 'Giriş bilgileri', d: 'Müşteriler ad veya e-posta ile şifrelerini kullanarak giriş yapar. Şifre, müşteri penceresinde göz simgesiyle görülür; zar simgesi güvenli bir şifre üretir.' },
-  { ico: 'percent', t: 'İskonto', d: 'Müşteriye özel indirim oranıdır. 10 yazarsanız %10, 20+20 yazarsanız zincirleme indirim (%36) uygulanır. Fiyat tipi seçilmişse fiyat tipi geçerli olur.' },
-  { ico: 'mail', t: 'Şifre sıfırlama', d: 'Müşteri şifresini unutursa giriş ekranından e-posta ile sıfırlayabilir. Bunun için e-posta alanı dolu olmalıdır.' },
-  { ico: 'search', t: 'Arama ve filtre', d: 'Arama kutusu ad, e-posta, telefon ve vergi numarasında anında arar. "/" tuşu aramaya odaklanır.' },
+const TIPS_DESKTOP = [
+  { ico: 'plus', t: 'Yeni Müşteri Ekleme', d: 'Tablonun en üstündeki satıra ad, e-posta ve şifre yazıp Enter\'a basın. Adres için sağdaki konum simgesini açabilirsiniz.' },
+  { ico: 'edit', t: 'Bilgi Değiştirme', d: 'Değiştirmek istediğiniz hücreye tıklayın; Enter veya dışarı tıklama kaydeder, Esc geri alır. Adres ve kayıt tarihi için satır sağındaki oka tıklayın.' },
+  { ico: 'key', t: 'Giriş Bilgileri', d: 'Müşteriler ad veya e-posta ile şifrelerini kullanarak giriş yapar. Göz simgesiyle şifreyi görebilir, zar simgesiyle güvenli şifre üretebilirsiniz.' },
+  { ico: 'percent', t: 'İskonto ve Fiyat Tipi', d: '10 yazarsanız %10, 20+20 yazarsanız zincirleme indirim (%36) uygulanır. Fiyat Tipi seçilmişse iskontonun yerine geçer.' },
+  { ico: 'mail', t: 'Şifre Sıfırlama', d: 'Müşteri şifresini unutursa giriş ekranından e-posta ile sıfırlayabilir. Bunun için e-posta alanı dolu olmalıdır.' },
+  { ico: 'search', t: 'Arama ve Filtre', d: 'Arama kutusu ad, e-posta, telefon ve vergi numarasında anında arar. "/" tuşu aramaya odaklanır.' },
 ];
 
-export function HelpBody() {
+const TIPS_MOBILE = [
+  { ico: 'plus', t: 'Yeni Müşteri Ekleme', d: 'Sağ alttaki + düğmesine dokunun. Ad, e-posta ve şifre yeterlidir; diğer alanları isteğe bağlı doldurabilirsiniz.' },
+  { ico: 'edit', t: 'Bilgi Değiştirme', d: 'Müşteri kartına dokunup açılan pencerede Düzenle\'ye basın. Bilgileri güncelleyip Kaydet ile kaydedin.' },
+  { ico: 'key', t: 'Giriş Bilgileri', d: 'Müşteriler ad veya e-posta ve şifreleriyle giriş yapar. Şifre göz simgesiyle görünür, zar simgesiyle üretilir.' },
+  { ico: 'percent', t: 'İskonto ve Fiyat Tipi', d: '10 yazarsanız %10, 20+20 yazarsanız zincirleme indirim (%36) uygulanır. Fiyat Tipi seçilmişse iskontonun yerine geçer.' },
+  { ico: 'search', t: 'Arama ve Filtre', d: 'Üstteki arama kutusu ad, e-posta, telefon ve VKN\'de arar; altındaki çiplerle listeyi süzebilirsiniz.' },
+];
+
+export function HelpBody({ isMobile = false }) {
+  const tips = isMobile ? TIPS_MOBILE : TIPS_DESKTOP;
   return (
     <div className="cu-help-list">
-      {TIPS.map(({ ico, t, d }) => {
+      {tips.map(({ ico, t, d }) => {
         const Icon = I[ico];
         return (
           <div key={t} className="cu-help-item">
@@ -29,14 +38,14 @@ export function HelpBody() {
 }
 
 /** Sayfa yardımı: üst menüdeki yardım düğmesi (openPageHelp), F1 listesi ve sayfa içi düğme. */
-export default function HelpSheet() {
+export default function HelpSheet({ isMobile = false }) {
   const [open, setOpen] = useState(false);
   const [id] = useState(createHelpId);
 
   useEffect(() => {
-    registerSection(id, 'Müşteri Yönetimi', <HelpBody />);
+    registerSection(id, 'Müşteri Yönetimi', <HelpBody isMobile={isMobile} />);
     return () => unregisterSection(id);
-  }, [id]);
+  }, [id, isMobile]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('pageHelpAvailable', { detail: true }));
@@ -49,27 +58,36 @@ export default function HelpSheet() {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   return (
     <>
-      <button type="button" className="cu-iconbtn cu-help-btn" onClick={() => setOpen(true)} title="Nasıl kullanılır? (F1)" aria-label="Nasıl kullanılır">
+      <button type="button" className="cu-iconbtn cu-help-btn" onClick={() => setOpen(true)} title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'} aria-label="Nasıl kullanılır">
         <I.help size={20} />
       </button>
       {open && createPortal(
-        <div className="adm-layer cu-layer is-center" role="dialog" aria-modal="true" aria-label="Nasıl kullanılır">
+        <div className="adm-layer cu-layer is-center" role="dialog" aria-modal="true" aria-label="Müşteriler nasıl kullanılır?">
           <div className="adm-scrim" onClick={() => setOpen(false)} />
           <div className="adm-sheet cu-help-sheet">
             <span className="adm-grip" />
             <div className="adm-sheet-head">
-              <div><h2>Müşteriler nasıl kullanılır?</h2><p>Kısa bir rehber</p></div>
+              <div><h2>Müşteriler Nasıl Kullanılır?</h2><p>Kısa bir rehber</p></div>
               <button type="button" className="adm-x" onClick={() => setOpen(false)} aria-label="Kapat"><I.x size={18} /></button>
             </div>
-            <div className="adm-sheet-body"><HelpBody /></div>
+            <div className="adm-sheet-body"><HelpBody isMobile={isMobile} /></div>
+            <div className="cu-help-foot">
+              {!isMobile && <span className="cu-help-key"><kbd>F1</kbd> ile de açabilirsiniz</span>}
+              <button type="button" className="adm-btn cu-help-ok" onClick={() => setOpen(false)}>Anladım</button>
+            </div>
           </div>
         </div>,
         document.body

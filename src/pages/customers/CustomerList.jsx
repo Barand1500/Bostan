@@ -11,7 +11,7 @@ function Badges({ c, priceName }) {
         ? <span className="cu-badge is-price" title="Fiyat tipi"><I.tag size={12} />{priceName}</span>
         : rate > 0
           ? <span className="cu-badge is-disc" title={chain ? `${chain} zincirleme iskonto` : 'İskonto'}>%{rate}{chain && <small>{chain}</small>}</span>
-          : <span className="cu-badge is-quiet">Liste fiyatı</span>}
+          : <span className="cu-badge is-quiet">Liste Fiyatı</span>}
       {priceName && rate > 0 && <span className="cu-badge is-muted" title="Fiyat tipi seçili olduğu için uygulanmaz"><s>%{rate}</s></span>}
     </>
   );

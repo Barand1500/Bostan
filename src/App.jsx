@@ -79,14 +79,6 @@ export default function App() {
     setSession(null);
   };
 
-  // Sayfa yüklendiğinde localStorage'dan session kontrol et
-  useEffect(() => {
-    const stored = getStoredSession();
-    if (stored && !session) {
-      setSessionState(stored);
-    }
-  }, []);
-
   // siteSettings geldiğinde favicon ve sayfa başlığını uygula
   useEffect(() => {
     if (siteSettings?.site_adi) document.title = siteSettings.site_adi;
@@ -149,20 +141,16 @@ export default function App() {
   }
 
   // STAFF VIEW
+  const isSysAdmin = session.role === 'admin';
+  const allowed = session.allowedPages || [];
+  const activePage = (!isSysAdmin && allowed.length > 0 && !allowed.includes(page)) ? allowed[0] : page;
+
   const renderPage = () => {
-    const isSysAdmin = session.role === 'admin';
-    const allowed = session.allowedPages || [];
-    
-    // Güvenlik: Eğer sayfa yetkisi yoksa veya ilk girişse, izinli olduğu ilk sayfaya yönlendir
-    if (!isSysAdmin && !allowed.includes(page)) {
-      if (allowed.length > 0) {
-        setPage(allowed[0]);
-      } else {
-        return <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2><p>Hiçbir sayfaya erişim yetkiniz yok. Lütfen yönetici ile iletişime geçin.</p></div>;
-      }
+    if (!isSysAdmin && allowed.length === 0) {
+      return <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2><p>Hiçbir sayfaya erişim yetkiniz yok. Lütfen yönetici ile iletişime geçin.</p></div>;
     }
 
-    switch (page) {
+    switch (activePage) {
       case 'products': return <Products />;
       case 'orders': return <Orders />;
       case 'customers': return <Customers />;
@@ -214,7 +202,7 @@ export default function App() {
       {f1Modal}
       <div className="app-container adm-root">
         <Navbar
-          active={page}
+          active={activePage}
           onNav={setPage}
           onLogout={handleLogout}
           session={session}

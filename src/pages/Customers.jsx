@@ -85,9 +85,11 @@ export default function Customers() {
 
   // Excel satırından ekleme: arama/filtreyi sıfırlar, yeni satırı görünür yapar ve vurgular
   const handleInlineAdd = async (data) => {
-    await addCustomer(data);
+    const res = await addCustomer(data);
+    if (res?.ok === false) return res;
     setSearch(''); setFilter('all'); setLimit(l => Math.max(l, customers.length + 2));
     setHighlight(data.email.toLowerCase());
+    return { ok: true };
   };
 
   useEffect(() => {
@@ -117,7 +119,8 @@ export default function Customers() {
       address: v.address.trim() || undefined,
     };
     if (mode === 'new') {
-      await addCustomer({ ...data, password: v.password });
+      const res = await addCustomer({ ...data, password: v.password });
+      if (res?.ok === false) return res.error || 'Müşteri eklenemedi.';
       setDrawer(null);
       return '';
     }
@@ -161,7 +164,7 @@ export default function Customers() {
           </p>
         </div>
         <div className="cu-head-act">
-          <HelpSheet />
+          <HelpSheet isMobile={mobile} />
           <button type="button" className="adm-btn cu-new" onClick={startNew}>
             <I.plus size={19} />Yeni Müşteri
           </button>

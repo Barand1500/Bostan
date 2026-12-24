@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import Layer from './Layer';
 import Switch from './Switch';
@@ -50,6 +50,26 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
+  const syncAfterPriceRowRef = useRef(false);
+
+  useEffect(() => {
+    if (isNew || !product || !syncAfterPriceRowRef.current) return;
+    syncAfterPriceRowRef.current = false;
+    const fresh = initialDraft(product, units, kdvOranlari);
+    setD((prev) => ({
+      ...prev,
+      price: fresh.price,
+      birim_id: fresh.birim_id,
+      carpan: fresh.carpan,
+      para_birimi_id: fresh.para_birimi_id,
+      kdv: fresh.kdv,
+      kdv_dahil: fresh.kdv_dahil,
+      barkod: fresh.barkod,
+      adet_gr: fresh.adet_gr,
+      iskonto_orani: fresh.iskonto_orani,
+      iskonto_tipi: fresh.iskonto_tipi,
+    }));
+  }, [isNew, product, units, kdvOranlari]);
 
   const set = (k, v) => { setD((p) => ({ ...p, [k]: v })); setError(''); };
 
@@ -136,7 +156,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         aciklama: d.aciklama.trim() || null,
       };
       if (isNew) {
-        await addProduct({
+        const res = await addProduct({
           ...common,
           image: d.image,
           imageFile: d.imageFile,
@@ -144,6 +164,11 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
           iskonto_orani: iskStr ? (iskStr.includes('+') ? iskStr : parseFloat(iskStr)) : null,
           iskonto_tipi: iskStr ? d.iskonto_tipi : null,
         });
+        if (res?.ok === false) {
+          setError(res.status === 409 ? 'Bu stok kodu zaten kullanılıyor.' : (res.error || 'Ürün eklenemedi.'));
+          setSaving(false);
+          return;
+        }
         await refetchProducts();
       } else {
         const res = await updateProduct(product.id, {
@@ -153,6 +178,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
           ...(imgChanged ? { image: d.image, ...(d.imageFile ? { imageFile: d.imageFile } : {}) } : {}),
         });
         if (res?.status === 409) { setError('Bu stok kodu zaten başka bir üründe kullanılıyor.'); setSaving(false); return; }
+        if (res?.ok === false) { setError(res.error || 'Kaydedilemedi. Lütfen tekrar deneyin.'); setSaving(false); return; }
       }
       if (packCheck && !packCheck.exact) notify?.(packCheck.warning, 'warn');
       else onSaved?.(isNew);
@@ -366,7 +392,10 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
               rows={product.fiyatlar || []}
               product={product}
               paraBirimleri={paraBirimleri}
-              onChanged={onPriceRowsChanged || refetchProducts}
+              onChanged={async () => {
+                syncAfterPriceRowRef.current = true;
+                await (onPriceRowsChanged || refetchProducts)();
+              }}
               onAskDelete={onAskDelete}
               notify={notify}
               protectLastRow

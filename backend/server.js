@@ -2303,7 +2303,7 @@ app.post('/api/musteriler', (req, res) => {
       }
       return res.status(500).json({ error: err.message });
     }
-    res.json({ id: result.insertId, ...req.body });
+    res.json({ id: result.insertId, kayit_tarihi: new Date().toISOString(), ...req.body });
   });
 });
 
@@ -2397,12 +2397,13 @@ app.put('/api/personeller/:id', (req, res) => {
   if (!ad_soyad || !ad_soyad.trim()) return res.status(400).json({ error: 'Ad Soyad zorunludur.' });
   if (!kullanici_adi || !kullanici_adi.trim()) return res.status(400).json({ error: 'Kullanıcı adı zorunludur.' });
 
-  const sql = sifre
-    ? 'UPDATE personeller SET ad_soyad=?, kullanici_adi=?, sifre=?, eposta=? WHERE id=?'
-    : 'UPDATE personeller SET ad_soyad=?, kullanici_adi=?, eposta=? WHERE id=?';
-  const params = sifre
-    ? [ad_soyad, kullanici_adi, sifre, eposta || null, req.params.id]
-    : [ad_soyad, kullanici_adi, eposta || null, req.params.id];
+  const hasEposta = Object.prototype.hasOwnProperty.call(req.body, 'eposta');
+  const sets = ['ad_soyad=?', 'kullanici_adi=?'];
+  const params = [ad_soyad, kullanici_adi];
+  if (sifre) { sets.push('sifre=?'); params.push(sifre); }
+  if (hasEposta) { sets.push('eposta=?'); params.push(eposta || null); }
+  params.push(req.params.id);
+  const sql = `UPDATE personeller SET ${sets.join(', ')} WHERE id=?`;
   db.query(sql, params, (err) => {
     if (err) return res.status(500).json({ error: err.message });
     if (Array.isArray(yetkiler)) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useData } from '../context/DataContext';
+import { foldTr } from '../utils/turkishSearch';
 import HelpSheet from './users/HelpSheet';
 import UserRow from './users/UserRow';
 import UsersTable from './users/UsersTable';
@@ -56,9 +57,9 @@ export default function Users() {
     return c;
   }, [users]);
 
-  const q = search.trim().toLocaleLowerCase('tr-TR');
+  const q = foldTr(search.trim());
   const list = useMemo(
-    () => users.filter((u) => matchesFilter(u, filter) && (!q || (u.contact || '').toLocaleLowerCase('tr-TR').includes(q) || u.username.toLowerCase().includes(q))),
+    () => users.filter((u) => matchesFilter(u, filter) && (!q || foldTr(u.contact || '').includes(q) || foldTr(u.username || '').includes(q))),
     [users, filter, q]
   );
   const visible = list.slice(0, limit);
@@ -100,7 +101,8 @@ export default function Users() {
     const next = had ? prev.filter((p) => p !== pageId) : [...prev, pageId];
     const label = PAGES.find((p) => p.id === pageId)?.label;
     withBusy(u.id, async () => {
-      await updateRef.current(u.id, { allowedPages: next });
+      const res = await updateRef.current(u.id, { allowedPages: next });
+      if (res?.ok === false) { say(res.error || 'Yetki güncellenemedi.', null, 'err'); return; }
       say(`${u.contact || u.username}: ${label} erişimi ${had ? 'kapatıldı' : 'açıldı'}`, () => withBusy(u.id, () => updateRef.current(u.id, { allowedPages: prev })));
     });
   };
@@ -124,12 +126,23 @@ export default function Users() {
     }
     if (err) { if (fromBlur) say(err, null, 'err'); return err; }
     const key = { contact: 'contact', username: 'username', password: 'password' }[field];
-    await updateRef.current(u.id, { [key]: v });
+    const res = await updateRef.current(u.id, { [key]: v });
+    if (res?.ok === false) {
+      const msg = res.error || 'Kaydedilemedi.';
+      if (fromBlur) say(msg, null, 'err');
+      return msg;
+    }
     say(`${label}: ${{ contact: 'ad', username: 'kullanıcı adı', password: 'şifre' }[field]} güncellendi`);
     return '';
   };
 
-  const onAdded = (name, username) => { say(`${name} eklendi`); setFresh(username); };
+  const onAdded = (name, username) => {
+    say(`${name} eklendi`);
+    setSearch('');
+    setFilter('all');
+    setLimit((l) => Math.max(l, users.length + 1));
+    setFresh(username);
+  };
 
   const current = drawer !== null && drawer !== 'new' ? users.find((u) => u.id === drawer) : null;
   const drawerOpen = drawer === 'new' || !!current;
@@ -139,7 +152,7 @@ export default function Users() {
     if (msg) say(msg);
     if (newUsername) {
       setSearch(''); setFilter('all');
-      setLimit(users.length + 1);
+      setLimit((l) => Math.max(l, users.length + 1));
       setFresh(newUsername);
     }
   };
@@ -147,8 +160,9 @@ export default function Users() {
   const confirmDelete = async () => {
     const u = del;
     setDel(null);
+    const res = await deleteUser(u.id);
+    if (res?.ok === false) { say(res.error || 'Kullanıcı silinemedi.', null, 'err'); return; }
     setDrawer(null);
-    await deleteUser(u.id);
     say(`${u.contact || u.username} silindi`);
   };
 
@@ -162,7 +176,7 @@ export default function Users() {
           <p>Panele girebilen ekip arkadaşlarınız ve erişebildikleri sayfalar</p>
         </div>
         <div className="us-head-a">
-          <HelpSheet />
+          <HelpSheet isMobile={mobile} />
         </div>
       </header>
 

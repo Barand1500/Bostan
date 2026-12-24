@@ -237,30 +237,39 @@ export function PopCell({ r, c, display, className = '', title, width = 260, max
     const w = Math.min(width, window.innerWidth - 24);
     const rawLeft = align === 'right' ? rect.right - w : rect.left;
     const left = Math.max(12, Math.min(rawLeft, window.innerWidth - w - 12));
-    const below = window.innerHeight - rect.bottom;
+    const vh = window.innerWidth <= 860 ? window.innerHeight - 92 : window.innerHeight;
+    const below = vh - rect.bottom;
     const openUp = below < 180 && rect.top > below;
     const transformOrigin = `${openUp ? 'bottom' : 'top'} ${align === 'right' ? 'right' : 'left'}`;
     setPos(openUp
       ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(maxHeight, rect.top - 16), transformOrigin }
-      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(maxHeight, Math.max(180, below - 16)), transformOrigin });
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(maxHeight, Math.max(120, below - 12)), transformOrigin });
   };
 
   useEffect(() => {
     if (!open) return undefined;
+    const openW = window.innerWidth;
     const away = (e) => { if (!popRef.current?.contains(e.target) && !cellRef.current?.contains(e.target)) setPos(null); };
-    const shut = () => setPos(null);
-    const shutScroll = (e) => { if (!popRef.current?.contains(e.target)) setPos(null); };
-    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); requestAnimationFrame(() => cellRef.current?.focus()); } };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc, true);
+    const shut = () => {
+      if (window.innerWidth !== openW) setPos(null);
+      else if (cellRef.current) openPop();
+    };
+    const shutScroll = (e) => {
+      if (popRef.current?.contains(e.target) || popRef.current?.contains(document.activeElement)) return;
+      setPos(null);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPos(null); requestAnimationFrame(() => cellRef.current?.focus()); } };
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc, true);
     window.addEventListener('resize', shut);
     window.addEventListener('scroll', shutScroll, true);
     return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc, true);
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc, true);
       window.removeEventListener('resize', shut);
       window.removeEventListener('scroll', shutScroll, true);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const onKey = (e) => {
@@ -324,28 +333,37 @@ export function SelectDropdown({
     const rect = btnRef.current.getBoundingClientRect();
     const w = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 24);
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
-    const below = window.innerHeight - rect.bottom;
+    const vh = window.innerWidth <= 860 ? window.innerHeight - 92 : window.innerHeight;
+    const below = vh - rect.bottom;
     setPos(below < 180 && rect.top > below
       ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(300, rect.top - 16) }
-      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(300, Math.max(160, below - 16)) });
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(300, Math.max(120, below - 12)) });
   };
 
   useEffect(() => {
     if (!open) return undefined;
+    const openW = window.innerWidth;
     const away = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null); };
-    const shut = () => setPos(null);
-    const shutScroll = (e) => { if (!popRef.current?.contains(e.target)) setPos(null); };
-    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
-    document.addEventListener('mousedown', away);
+    const shut = () => {
+      if (window.innerWidth !== openW) setPos(null);
+      else if (btnRef.current) openPop();
+    };
+    const shutScroll = (e) => {
+      if (popRef.current?.contains(e.target) || popRef.current?.contains(document.activeElement)) return;
+      setPos(null);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
+    document.addEventListener('pointerdown', away);
     window.addEventListener('keydown', esc, true);
     window.addEventListener('resize', shut);
     window.addEventListener('scroll', shutScroll, true);
     return () => {
-      document.removeEventListener('mousedown', away);
+      document.removeEventListener('pointerdown', away);
       window.removeEventListener('keydown', esc, true);
       window.removeEventListener('resize', shut);
       window.removeEventListener('scroll', shutScroll, true);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const onKeyDown = (e) => {
@@ -373,7 +391,7 @@ export function SelectDropdown({
         <I.chevDown size={15} className="pr-caret" />
       </button>
       {open && createPortal(
-        <div ref={popRef} className="pr-pop" style={pos} onMouseDown={(e) => e.preventDefault()}>
+        <div ref={popRef} className="pr-pop" style={pos} onMouseDown={(e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); }}>
           <OptionList
             options={options}
             value={selected ? selected.value : value}

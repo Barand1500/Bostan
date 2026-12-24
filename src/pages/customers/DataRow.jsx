@@ -15,17 +15,20 @@ export default function DataRow({ c, r, fiyatTanimlari, customers, onUpdate, onD
 
   const priceOk = c.fiyatTanimlariId && fiyatTanimlari.some(ft => ft.id === c.fiyatTanimlariId);
   const { rate, chain } = discountInfo(c.discount);
-  const priceOptions = [{ value: '', label: 'Liste fiyatı' }, ...fiyatTanimlari.map(ft => ({ value: String(ft.id), label: ft.ad }))];
+  const priceOptions = [{ value: '', label: 'Liste Fiyatı' }, ...fiyatTanimlari.map(ft => ({ value: String(ft.id), label: ft.ad }))];
 
   const commit = async (field, raw) => {
-    let v = String(raw ?? '');
-    if (field === 'phone') v = formatPhone(v);
-    else if (field === 'taxId') v = formatTaxId(v);
-    else if (field === 'name') v = trUpper(v.trim());
-    else if (field === 'discount') v = v.trim() || '0';
-    else if (field !== 'password') v = v.trim();
+    const isPriceField = field === 'fiyatTanimlariId';
+    let v = isPriceField ? (raw ? parseInt(raw, 10) : null) : String(raw ?? '');
+    if (!isPriceField) {
+      if (field === 'phone') v = formatPhone(v);
+      else if (field === 'taxId') v = formatTaxId(v);
+      else if (field === 'name') v = trUpper(v.trim());
+      else if (field === 'discount') v = v.trim() || '0';
+      else if (field !== 'password') v = v.trim();
+    }
     const cur = field === 'discount' ? String(c.discount || '0') : String(c[field] ?? '');
-    if (v === cur) { setErr(null); return; }
+    if (String(v ?? '') === cur) { setErr(null); return; }
     const msg = checkField(field, v, customers, c.id);
     if (msg) { setErr({ field, msg }); return; }
     setErr(null);
@@ -60,7 +63,27 @@ export default function DataRow({ c, r, fiyatTanimlari, customers, onUpdate, onD
         defaultValue={field === 'phone' ? formatPhone(raw) : raw}
         autoComplete="off"
         aria-label={field}
-        onInput={fmt ? (e) => { const el = e.target, s = el.selectionStart; el.value = fmt(el.value); try { el.setSelectionRange(s, s); } catch { /* sayı alanı */ } } : undefined}
+        onInput={fmt ? (e) => {
+          const el = e.target;
+          const prev = el.value;
+          const pos = el.selectionStart ?? prev.length;
+          const formatted = fmt(prev);
+          if (formatted === prev) return;
+          el.value = formatted;
+          let nextPos;
+          if (field === 'phone') {
+            const digitsBefore = prev.slice(0, pos).replace(/\D/g, '').length;
+            let seen = 0;
+            nextPos = formatted.length;
+            for (let i = 0; i < formatted.length; i++) {
+              if (seen === digitsBefore) { nextPos = i; break; }
+              if (/\d/.test(formatted[i])) seen++;
+            }
+          } else {
+            nextPos = Math.min(pos, formatted.length);
+          }
+          try { el.setSelectionRange(nextPos, nextPos); } catch { /* sayı alanı */ }
+        } : undefined}
         onBlur={(e) => commit(field, e.target.value)}
         onKeyDown={keyNav(field, field === 'phone' ? formatPhone(raw) : raw)}
       />

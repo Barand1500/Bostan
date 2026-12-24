@@ -75,7 +75,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
     const kdvItem = d.kdv !== '' ? kdvOranlari.find((k) => parseFloat(k.oran) === parseFloat(d.kdv)) : null;
     const isk = d.iskonto_orani.trim();
     try {
-      await addProduct({
+      const res = await addProduct({
         name: d.name.trim(),
         price,
         birim_id: birimId || units[0]?.id || 1,
@@ -100,6 +100,11 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         iskonto_orani: isk ? (isk.includes('+') ? isk : parseFloat(isk)) : null,
         iskonto_tipi: isk ? d.iskonto_tipi : null,
       });
+      if (res?.ok === false) {
+        notify(res.status === 409 ? 'Bu stok kodu zaten kullanılıyor.' : (res.error || 'Ürün eklenemedi.'), 'err');
+        setSaving(false);
+        return;
+      }
       await refetchProducts();
       onAdded(prevMax, packCheck && !packCheck.exact ? packCheck.warning : null);
       reset();
@@ -219,9 +224,9 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
               placeholder="Yok"
               ariaLabel="KDV Oranı"
             />
-            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-muted' : ''}`} role="group" aria-label="KDV Durumu">
-              <button type="button" data-t="kdvd" title="KDV Dahil" className={d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
-              <button type="button" title="KDV Hariç" className={!d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
+            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
+              <button type="button" data-t="kdvd" disabled={d.kdv === ''} title="KDV Dahil" className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
+              <button type="button" disabled={d.kdv === ''} title="KDV Hariç" className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
             </div>
           </div>
         </div>
@@ -297,7 +302,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
         </div>
         <div className="pr-fl">
           <span className="pr-fl-lbl">Gramaj (gr)</span>
-          <input data-t="gr" className="pr-in is-mini is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="0" aria-label="Gramaj" />
+          <input data-t="gr" className="pr-in is-mini is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => { const v = e.target.value; set('adet_gr', v !== '' && parseFloat(v) < 0 ? '0' : v); }} placeholder="0" aria-label="Gramaj" />
         </div>
       </td>
 

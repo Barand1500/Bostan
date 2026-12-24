@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useData } from '../../context/DataContext';
 import { I } from './icons';
 import { formatTarih } from './helpers';
 import { useSection, useNotify } from './registry';
@@ -11,7 +12,7 @@ const gun = (v) => (v ? String(v).slice(0, 10) : '');
 function durumu(ft) {
   const bas = gun(ft.baslangic_tarihi);
   const bit = gun(ft.bitis_tarihi);
-  const bugun = new Date().toISOString().slice(0, 10);
+  const bugun = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
   if (!bas && !bit) return { text: 'Süresiz', tone: 'mute' };
   if (bas && bugun < bas) return { text: 'Yakında', tone: 'warn' };
   if (bit && bugun > bit) return { text: 'Süresi Doldu', tone: 'bad' };
@@ -23,7 +24,7 @@ function Cells({ d, set, onEnter, onEsc, focusField, errs = {} }) {
   const ref = (f) => (el) => { if (el && focusField === f && !el.dataset.focused) { el.dataset.focused = '1'; el.focus(); } };
   return (
     <>
-      <label className="st-c" data-l="Tanım Adı"><input ref={ref('ad')} className={`st-input is-cell${errs.ad ? ' is-err' : ''}`} value={d.ad} onChange={e => set('ad', e.target.value)} onKeyDown={key} placeholder="Örn. Toptan" aria-label="Tanım Adı" /></label>
+      <label className="st-c" data-l="Tanım Adı"><input ref={ref('ad')} className={`st-input is-cell${errs.ad ? ' is-err' : ''}`} value={d.ad} disabled={!!d.varsayilan} onChange={e => set('ad', e.target.value)} onKeyDown={key} placeholder="Örn. Toptan" aria-label="Tanım Adı" /></label>
       <label className="st-c" data-l="Başlangıç"><input ref={ref('bas')} className="st-input is-cell" type="date" value={d.bas} onChange={e => set('bas', e.target.value)} onKeyDown={key} aria-label="Başlangıç" /></label>
       <label className="st-c" data-l="Bitiş"><input ref={ref('bit')} className={`st-input is-cell${errs.bit ? ' is-err' : ''}`} type="date" min={d.bas || undefined} value={d.bit} onChange={e => set('bit', e.target.value)} onKeyDown={key} aria-label="Bitiş" /></label>
     </>
@@ -39,6 +40,7 @@ function hatalar(d) {
 
 /** Müşterilere atanan fiyat grupları (Toptan, Bayi…): satır içi ekleme ve düzenleme */
 export default function FiyatSection() {
+  const { fetchData } = useData();
   const notify = useNotify();
   const [list, setList] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -106,7 +108,7 @@ export default function FiyatSection() {
     setDelAsk(null);
     try {
       const r = await fetch(`/api/fiyat-tanimlari/${ft.id}`, { method: 'DELETE' });
-      if (r.ok) { setList(prev => prev.filter(x => x.id !== ft.id)); notify({ ok: true, text: 'Fiyat tanımı silindi.' }); }
+      if (r.ok) { setList(prev => prev.filter(x => x.id !== ft.id)); await fetchData(); notify({ ok: true, text: 'Fiyat tanımı silindi.' }); }
       else notify({ ok: false, text: 'Silinemedi.' });
     } catch { notify({ ok: false, text: 'Sunucuya bağlanılamadı.' }); }
   };

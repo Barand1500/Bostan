@@ -49,17 +49,21 @@ export default function AddRow({ customers, fiyatTanimlari, onAdd, nameRef }) {
     const d = Object.keys(dups);
     if (d.length) { focusField(d[0]); return; }
     setBusy(true);
-    await onAdd({
+    const res = await onAdd({
       name: v.name.trim(),
       email: v.email.trim(),
       phone: formatPhone(v.phone),
       taxId: formatTaxId(v.taxId),
       password: v.password,
       discount: v.discount.trim() || '0',
-      fiyatTanimlariId: v.fiyatTanimlariId ? parseInt(v.fiyatTanimlariId) : null,
+      fiyatTanimlariId: v.fiyatTanimlariId ? parseInt(v.fiyatTanimlariId, 10) : null,
       address: v.address.trim() || undefined,
     });
     setBusy(false);
+    if (res?.ok === false) {
+      setSubmitErr({ msg: res.error || 'Müşteri eklenemedi.', fields: [] });
+      return;
+    }
     reset();
     setMore(false);
     focusField('name');
@@ -115,7 +119,10 @@ export default function AddRow({ customers, fiyatTanimlari, onAdd, nameRef }) {
       </div>
       {more && (
         <div className="cu-add-more">
-          <input data-c="address" className="cu-in" value={v.address} onChange={e => set('address', e.target.value)} placeholder="Adres (isteğe bağlı)" autoComplete="off" aria-label="Adres" />
+          <label className="cu-mp-field">
+            <span>Adres (İsteğe Bağlı)</span>
+            <input data-c="address" className="cu-in" value={v.address} onChange={e => set('address', e.target.value)} placeholder="Teslimat adresi" autoComplete="off" aria-label="Adres" />
+          </label>
         </div>
       )}
       {messages.length > 0 && (

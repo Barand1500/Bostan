@@ -73,18 +73,21 @@ export default function Products() {
     return () => { clearTimeout(toastTimer.current); clearTimeout(flashTimer.current); };
   }, []);
 
-  // "/" tuşu aramaya odaklanır
+  // "/" tuşu aramaya odaklanır, "N" yeni ürün satırına odaklanır
   useEffect(() => {
     const onKey = (e) => {
+      if (e.defaultPrevented) return;
       if ((e.key !== '/' && e.key !== 'n' && e.key !== 'N') || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
-      if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.closest('[role="gridcell"], [role="dialog"], [role="alertdialog"], .pr-layer, .pr-pop'))) return;
       e.preventDefault();
-      if (e.key === '/') searchRef.current?.focus(); else focusAddRow();
+      if (e.key === '/') searchRef.current?.focus();
+      else if (activeTab !== 'standart') { setActiveTab('standart'); requestAnimationFrame(() => requestAnimationFrame(focusAddRow)); }
+      else focusAddRow();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [activeTab]);
 
   const notify = useCallback((msg, kind = 'ok') => {
     clearTimeout(toastTimer.current);
@@ -165,7 +168,11 @@ export default function Products() {
     updateProduct(id, { imageFile: file, image: URL.createObjectURL(file) });
   };
 
-  const addNew = () => { if (isMobile) setDrawer({ product: null }); else focusAddRow(); };
+  const addNew = () => {
+    if (isMobile) { setDrawer({ product: null }); return; }
+    if (!isStandard) { setActiveTab('standart'); requestAnimationFrame(() => requestAnimationFrame(focusAddRow)); }
+    else focusAddRow();
+  };
 
   const openProduct = useCallback((p) => setDrawer({ product: p }), []);
   const toggleStock = useCallback((p, v) => { updateProduct(p.id, { inStock: v }); }, [updateProduct]);
@@ -292,7 +299,14 @@ export default function Products() {
       {newListOpen && (
         <NewPriceListDialog
           onClose={() => setNewListOpen(false)}
-          onCreated={(fresh) => { setPriceLists(fresh); setNewListOpen(false); notify('Fiyat listesi oluşturuldu.'); }}
+          onCreated={(fresh) => {
+            const prevIds = new Set(priceLists.map((t) => t.id));
+            const created = fresh.find((t) => !prevIds.has(t.id));
+            setPriceLists(fresh);
+            setNewListOpen(false);
+            if (created) setActiveTab(created.id);
+            notify('Fiyat listesi oluşturuldu.');
+          }}
         />
       )}
       {confirm && (

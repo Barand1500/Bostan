@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useData } from '../../context/DataContext';
 import { I } from './icons';
 import { useSection, useNotify } from './registry';
@@ -13,7 +14,7 @@ const SECENEKLER = [
 
 /** Ürün ve marka görsellerinin nerede saklanacağı; yöntem değişirken mevcut görselleri taşıma */
 export default function GorselSection() {
-  const { siteSettings, updateSiteSettings } = useData();
+  const { siteSettings, updateSiteSettings, fetchData } = useData();
   const notify = useNotify();
   const [tipLocal, setTipLocal] = useState(null);
   const [durum, setDurum] = useState(null);
@@ -34,9 +35,23 @@ export default function GorselSection() {
 
   useSection('gorsel', { summary: SECENEKLER.find(s => s.value === tip)?.label || '' });
 
+  useEffect(() => {
+    if (!hedef) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') setHedef(null); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [hedef]);
+
   const kaydetTercih = async (h) => {
-    await updateSiteSettings({ gorsel_kayit_tipi: h });
+    const res = await updateSiteSettings({ gorsel_kayit_tipi: h });
+    if (res?.success === false) return false;
     setTipLocal(h);
+    return true;
   };
 
   // tasi=false: yalnızca tercihi kaydet; tasi=true: mevcut görselleri de taşı
@@ -44,23 +59,28 @@ export default function GorselSection() {
     const h = hedef;
     setHedef(null);
     if (!tasi) {
-      await kaydetTercih(h);
-      notify({ ok: true, text: 'Saklama yöntemi kaydedildi.' });
+      const ok = await kaydetTercih(h);
+      if (ok) notify({ ok: true, text: 'Saklama yöntemi kaydedildi.' });
+      else notify({ ok: false, text: 'Saklama yöntemi kaydedilemedi.' });
       return;
     }
     setBusy(true);
     try {
       const endpoint = h === 'dosya' ? '/api/migrate-gorsel' : '/api/migrate-gorsel-geri';
       const r = await fetch(endpoint, { method: 'POST' });
-      const data = await r.json();
-      await kaydetTercih(h);
+      const data = await r.json().catch(() => ({}));
+      const saved = await kaydetTercih(h);
       await refreshDurum();
-      if (data.ok) notify({ ok: true, text: `Taşındı: ${data.urunSayisi} ürün, ${data.markaSayisi} marka.${data.hata > 0 ? ` (${data.hata} hata)` : ''}` });
-      else notify({ ok: false, text: data.error || 'Geçiş sırasında bir hata oluştu. Tercih yine de kaydedildi.' });
+      if (r.ok && data.ok) {
+        await fetchData();
+        notify({ ok: true, text: `Taşındı: ${data.urunSayisi} ürün, ${data.markaSayisi} marka.${data.hata > 0 ? ` (${data.hata} hata)` : ''}` });
+      } else {
+        notify({ ok: false, text: data.error || (saved ? 'Geçiş sırasında bir hata oluştu. Tercih yine de kaydedildi.' : 'Geçiş ve tercih kaydı başarısız oldu.') });
+      }
     } catch {
-      await kaydetTercih(h);
+      const saved = await kaydetTercih(h);
       await refreshDurum();
-      notify({ ok: false, text: 'Sunucu yanıt vermedi; görseller taşınmamış olabilir. Tercih kaydedildi.' });
+      notify({ ok: false, text: saved ? 'Sunucu yanıt vermedi; görseller taşınmamış olabilir. Tercih kaydedildi.' : 'Sunucu yanıt vermedi; işlem başarısız.' });
     }
     setBusy(false);
   };
@@ -105,8 +125,8 @@ export default function GorselSection() {
         </div>
       </Card>
 
-      {hedef && (
-        <div className="adm-layer is-center st-layer" role="dialog" aria-modal="true">
+      {hedef && createPortal(
+        <div className="adm-layer is-center st-layer" role="dialog" aria-modal="true" aria-label={`${hedefAd} yöntemine geç`}>
           <div className="adm-scrim" onClick={() => setHedef(null)} />
           <div className="adm-dialog st-dialog is-accent">
             <div className="adm-dialog-ico"><I.refresh size={26} /></div>
@@ -132,7 +152,8 @@ export default function GorselSection() {
             <button type="button" className="st-btn is-ghost is-block" onClick={() => setHedef(null)}>Vazgeç</button>
           </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

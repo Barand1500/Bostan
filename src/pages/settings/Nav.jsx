@@ -22,6 +22,7 @@ function useSearchHotkey(inputRef) {
 /** "Ayarlarda ara": bölüm adı, açıklama ve tek tek alanlar arasında arar; seçilene atlar ve vurgular */
 function SettingsSearch({ sections, onJump }) {
   const ref = useRef(null);
+  const wrapRef = useRef(null);
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const [idx, setIdx] = useState(0);
@@ -57,12 +58,19 @@ function SettingsSearch({ sections, onJump }) {
     else if (e.key === 'Escape') { setQ(''); ref.current?.blur(); }
   };
 
+  useEffect(() => {
+    if (!focus) return undefined;
+    const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) setFocus(false); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [focus]);
+
   return (
-    <div className={`st-search bx-search-notch${focus ? ' is-focus' : ''}`}>
+    <div ref={wrapRef} className={`st-search bx-search-notch${focus ? ' is-focus' : ''}`}>
       <span className="bx-fl-lbl">Ara</span>
       <I.search size={19} />
       <input ref={ref} value={q} onChange={e => { setQ(e.target.value); setIdx(0); }} onFocus={() => setFocus(true)}
-        onBlur={() => setTimeout(() => setFocus(false), 120)} onKeyDown={onKeyDown}
+        onKeyDown={onKeyDown}
         placeholder="Ayarlarda ara…" aria-label="Ayarlarda ara" autoComplete="off" />
       {!q && <kbd>/</kbd>}
       {q && <button type="button" className="st-search-x" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); ref.current?.focus(); }} aria-label="Aramayı temizle"><I.x size={16} /></button>}

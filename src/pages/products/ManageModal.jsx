@@ -147,6 +147,7 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
       if (editingCatId) {
         await updateCategory(editingCatId, name, parent || null);
         setEditingCatId(null);
+        setParent('');
       } else {
         const dup = categories.some((c) => lower(c.name) === lower(name) && (c.parentId || null) === (parent ? parseInt(parent, 10) : null));
         if (dup) { setError(`"${name}" adlı kategori zaten mevcut.`); return; }
@@ -235,7 +236,10 @@ export default function ManageModal({ type, catIndex, onClose, askConfirm }) {
                 searchPlaceholder="Üst kategori ara…"
                 value={parent}
                 onChange={setParent}
-                options={[{ value: '', label: 'Ana Kategori' }, ...catIndex.flat.filter((c) => c.id !== editingCatId).map((c) => ({ value: String(c.id), label: c.path }))]}
+                options={[{ value: '', label: 'Ana Kategori' }, ...catIndex.flat.filter((c) => {
+                  const blocked = editingCatId ? catIndex.descendants(editingCatId) : null;
+                  return !blocked || !blocked.has(c.id);
+                }).map((c) => ({ value: String(c.id), label: c.path }))]}
                 placeholder="Ana Kategori"
                 ariaLabel="Üst Kategori"
               />

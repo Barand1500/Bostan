@@ -55,10 +55,12 @@ export default function LisansSection() {
     try {
       const res = await fetch('/api/license/info', { credentials: 'include' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setLoadErr(data.error || 'Lisans bilgileri alınamadı.'); return; }
+      if (!res.ok) { setLoadErr(data.error || 'Lisans bilgileri alınamadı.'); return false; }
       apply(data);
+      return true;
     } catch {
       setLoadErr('Sunucuya bağlanılamadı.');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -81,9 +83,10 @@ export default function LisansSection() {
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      await fetch('/api/public/license/refresh', { method: 'POST' });
-      await loadInfo();
-      notify({ ok: true, text: 'Lisans durumu güncellendi.' });
+      const r = await fetch('/api/public/license/refresh', { method: 'POST' });
+      const ok = await loadInfo();
+      if (r.ok && ok) notify({ ok: true, text: 'Lisans durumu güncellendi.' });
+      else notify({ ok: false, text: 'Lisans durumu yenilenemedi.' });
     } catch {
       notify({ ok: false, text: 'Durum yenilenemedi.' });
     } finally {

@@ -47,7 +47,7 @@ function EditCells({ d, set, tcmbVal, onEnter, onEsc, focusField, errs = {} }) {
 
 /** Döviz kurları: üstte satır içi ekleme, hücreye tıklayarak düzenleme; manuel ya da TCMB */
 export default function ParaBirimiSection() {
-  const { products } = useData();
+  const { products, fetchData } = useData();
   const notify = useNotify();
   const [list, setList] = useState([]);
   const [loaded, setLoaded] = useState(false);
@@ -98,13 +98,13 @@ export default function ParaBirimiSection() {
   };
   const tcmbKur = (src, kisa, turu) => src[String(kisa || '').toUpperCase()]?.[turu || 'doviz_satis'] || null;
 
-  const validate = (d, yeni) => {
+  const validate = (d) => {
     const e = {};
     if (!d.ad.trim()) e.ad = 'Ad zorunludur.';
     if (!d.kisa_ad.trim()) e.kisa_ad = 'Kısa ad zorunludur.';
-    else if (yeni && list.some(p => String(p.kisa_ad || '').toUpperCase() === d.kisa_ad.trim().toUpperCase())) e.kisa_ad = `"${d.kisa_ad.trim().toUpperCase()}" zaten ekli.`;
+    else if (list.some(p => p.id !== d.id && String(p.kisa_ad || '').toUpperCase() === d.kisa_ad.trim().toUpperCase())) e.kisa_ad = `"${d.kisa_ad.trim().toUpperCase()}" zaten ekli.`;
     if (!d.sembol.trim()) e.sembol = 'Sembol zorunludur.';
-    if (d.kur_tipi === 'manuel' && (!d.kur || isNaN(parseFloat(d.kur)))) e.kur = 'Geçerli bir kur girin.';
+    if (d.kur_tipi === 'manuel' && (!d.kur || isNaN(parseFloat(d.kur)) || parseFloat(d.kur) <= 0)) e.kur = 'Geçerli bir kur girin (0\'dan büyük).';
     return e;
   };
 
@@ -119,6 +119,7 @@ export default function ParaBirimiSection() {
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || (id ? 'Kaydedilemedi.' : 'Eklenemedi.'));
     await load();
+    fetchData();
     return data;
   };
 
@@ -166,6 +167,7 @@ export default function ParaBirimiSection() {
       try { const r = await fetch(`/api/para-birimleri/${pb.id}/guncelle-api`, { method: 'PUT' }); if (!r.ok) hatalar++; } catch { hatalar++; }
     }
     await load();
+    fetchData();
     setAllBusy(false);
     if (hatalar === 0) notify({ ok: true, text: `${apiList.length} para biriminin kuru güncellendi.` });
     else notify({ ok: false, text: `${apiList.length - hatalar}/${apiList.length} para birimi güncellendi. ${hatalar} hata oluştu.` });
@@ -177,12 +179,16 @@ export default function ParaBirimiSection() {
       const r = await fetch(`/api/para-birimleri/${pb.id}/guncelle-api`, { method: 'PUT' });
       const data = await r.json();
       if (!r.ok) notify({ ok: false, text: data.error || 'Güncellenemedi.' });
-      else { await load(); notify({ ok: true, text: `${pb.ad} kuru güncellendi: ${formatKur(data.kur)} ₺` }); }
+      else { await load(); fetchData(); notify({ ok: true, text: `${pb.ad} kuru güncellendi: ${formatKur(data.kur)} ₺` }); }
     } catch { notify({ ok: false, text: 'Sunucuya bağlanılamadı.' }); }
     setRowBusy(p => ({ ...p, [pb.id]: false }));
   };
 
-  const silSor = (pb) => setDelAsk({ id: pb.id, ad: pb.ad || pb.kisa_ad, kullananSayi: products.filter(p => p.para_birimi_id === pb.id).length });
+  const silSor = (pb) => setDelAsk({
+    id: pb.id,
+    ad: pb.ad || pb.kisa_ad,
+    kullananSayi: products.filter(p => Number(p.para_birimi_id) === Number(pb.id) || (Array.isArray(p.fiyatlar) && p.fiyatlar.some(f => Number(f.para_birimi_id) === Number(pb.id)))).length,
+  });
   const silOnayla = async () => {
     const { id } = delAsk;
     setDelAsk(null);
@@ -191,6 +197,7 @@ export default function ParaBirimiSection() {
       const data = await r.json();
       if (!r.ok) { notify({ ok: false, text: data.error || 'Silinemedi.' }); return; }
       await load();
+      fetchData();
       notify({ ok: true, text: 'Para birimi silindi.' });
     } catch { notify({ ok: false, text: 'Sunucuya bağlanılamadı.' }); }
   };

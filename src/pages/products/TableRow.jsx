@@ -54,7 +54,10 @@ function IskPanel({ product, onSave, close }) {
         <button type="button" className={tipi === 'oran' ? 'is-on' : ''} onClick={() => setTipi('oran')}>% Oran</button>
         <button type="button" className={tipi === 'tutar' ? 'is-on' : ''} onClick={() => setTipi('tutar')}>Tutar</button>
       </div>
-      <input autoFocus value={val} onChange={(e) => setVal(sanitizeIskonto(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} placeholder={tipi === 'oran' ? 'Örn. 10 veya 20+10' : 'Örn. 5'} aria-label="İskonto değeri" />
+      <div className="pr-field">
+        <span>{tipi === 'oran' ? 'İskonto Oranı (%)' : 'İskonto Tutarı'}</span>
+        <input autoFocus value={val} onChange={(e) => setVal(sanitizeIskonto(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} placeholder={tipi === 'oran' ? 'Örn. 10 veya 20+10' : 'Örn. 5'} aria-label="İskonto değeri" />
+      </div>
       <div className="pr-pop-foot">
         <button type="button" className="pr-linkbtn" onClick={() => { onSave(null, null); close(); }}>Temizle</button>
         <button type="button" className="adm-btn pr-btn-sm" onClick={save}>Kaydet</button>
@@ -274,7 +277,7 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
         <PopCell r={r} c={COLS.isk} title="İskonto" width={260} display={isk ? <span className="pr-pill is-accent" title={isk.full || undefined}>{isk.text}</span> : <span className="pr-dash">—</span>}>
           {({ close }) => <IskPanel product={p} close={close} onSave={(str, tip) => up({ iskonto_orani: str, iskonto_tipi: tip })} />}
         </PopCell>
-        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => up({ adet_gr: v === '' ? null : parseFloat(v) })} />
+        <TextCell r={r} c={COLS.gr} value={p.adetGr} kind="qty" className="pr-c-pack" title="Gramaj" display={`${p.adetGr} gr`} empty="Gr —" onCommit={(v) => { if (v === '') { up({ adet_gr: null }); return; } const n = parseFloat(v); up({ adet_gr: Number.isFinite(n) && n >= 0 ? n : null }); }} />
       </td>
 
       <td className="pr-td-stock is-num">

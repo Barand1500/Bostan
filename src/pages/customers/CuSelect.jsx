@@ -40,11 +40,21 @@ export default function CuSelect({ value, options, onChange, placeholder = 'Seç
     if (!open) return;
     const onDown = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) close(); };
     const onMove = (e) => { if (!popRef.current?.contains(e.target)) setTick(t => t + 1); };
-    document.addEventListener('mousedown', onDown);
+    const onEsc = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+        btnRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onEsc, true);
     window.addEventListener('scroll', onMove, true);
     window.addEventListener('resize', close);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onEsc, true);
       window.removeEventListener('scroll', onMove, true);
       window.removeEventListener('resize', close);
     };
@@ -70,7 +80,7 @@ export default function CuSelect({ value, options, onChange, placeholder = 'Seç
   };
 
   return (
-    <span className="cu-sel">
+    <div className="cu-sel">
       <button
         ref={btnRef}
         type="button"
@@ -112,6 +122,6 @@ export default function CuSelect({ value, options, onChange, placeholder = 'Seç
         </div>,
         document.body
       )}
-    </span>
+    </div>
   );
 }

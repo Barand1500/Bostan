@@ -158,7 +158,7 @@ export default function Settings({ session } = {}) {
             <h1>Ayarlar</h1>
             <p>Mağazanızı ve sisteminizi buradan yönetin.</p>
           </div>
-          <button type="button" className="st-iconbtn is-lg" onClick={() => openHelp(null)} title="Nasıl kullanılır? (F1)" aria-label="Nasıl kullanılır">
+          <button type="button" className="st-iconbtn is-lg" onClick={() => openHelp(null)} title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'} aria-label="Nasıl kullanılır">
             <I.help size={21} />
           </button>
         </header>
@@ -203,7 +203,7 @@ export default function Settings({ session } = {}) {
           {toasts.map(t => <Toast key={t.id} t={t} onDone={dismissToast} />)}
         </div>
 
-        {help && <HelpSheet sectionId={help.section} ids={helpIds} onClose={() => setHelp(null)} />}
+        {help && <HelpSheet sectionId={help.section} ids={helpIds} isMobile={isMobile} onClose={() => setHelp(null)} />}
       </div>
     </SettingsCtx.Provider>
   );

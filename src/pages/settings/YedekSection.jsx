@@ -37,8 +37,10 @@ export default function YedekSection() {
       const a = document.createElement('a');
       a.href = url;
       a.download = `bostan_yedek_${new Date().toISOString().slice(0, 10)}.sql`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
       const stamp = Date.now();
       try { localStorage.setItem(SON_YEDEK_KEY, String(stamp)); } catch { /* yok say */ }
       setSon(stamp);
@@ -69,11 +71,11 @@ export default function YedekSection() {
     setRestoreBusy(true);
     try {
       const r = await fetch('/api/restore-sql', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: c.sql });
-      const json = await r.json();
-      if (json.success) {
+      const json = await r.json().catch(() => null);
+      if (r.ok && json?.success) {
         notify({ ok: true, text: 'Veriler başarıyla geri yüklendi. Sayfa yenilenecek…' });
         setTimeout(() => window.location.reload(), 2000);
-      } else notify({ ok: false, text: json.error || 'Geri yükleme başarısız.' });
+      } else notify({ ok: false, text: json?.error || `Geri yükleme başarısız (HTTP ${r.status}).` });
     } catch { notify({ ok: false, text: 'Sunucuya bağlanılamadı.' }); }
     setRestoreBusy(false);
   };

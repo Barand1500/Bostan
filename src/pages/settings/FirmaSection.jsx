@@ -32,7 +32,7 @@ export default function FirmaSection() {
   const nameErr = v.site_adi.trim() ? '' : 'Site adı boş bırakılamaz.';
 
   const save = async () => {
-    if (nameErr) { document.getElementById('st-f-siteadi')?.querySelector('input')?.focus(); return; }
+    if (nameErr) { notify({ ok: false, text: nameErr }); document.getElementById('st-f-siteadi')?.querySelector('input')?.focus(); return; }
     setSaving(true);
     const result = await updateSiteSettings({
       site_adi: v.site_adi.trim(), logo: v.logo, favicon: v.favicon,

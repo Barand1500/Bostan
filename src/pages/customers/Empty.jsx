@@ -16,15 +16,15 @@ export default function Empty({ none, inline, onNew, onClear }) {
       </svg>
       {none ? (
         <>
-          <h3>Henüz müşteri yok</h3>
+          <h3>Henüz Müşteri Yok</h3>
           <p>{inline ? 'Yukarıdaki satıra ad, e-posta ve şifre yazıp Enter\'a basın; ilk müşteriniz hazır.' : 'İlk müşterinizi ekleyin; fiyat listesine kendi şifresiyle girip sipariş verebilsin.'}</p>
-          <button type="button" className="adm-btn" onClick={onNew}><I.plus size={18} />İlk müşteriyi ekle</button>
+          <button type="button" className="adm-btn" onClick={onNew}><I.plus size={18} />İlk Müşteriyi Ekle</button>
         </>
       ) : (
         <>
-          <h3>Eşleşen müşteri bulunamadı</h3>
+          <h3>Eşleşen Müşteri Bulunamadı</h3>
           <p>Aramayı ya da filtreyi değiştirmeyi deneyin.</p>
-          <button type="button" className="adm-btn is-ghost" onClick={onClear}>Aramayı temizle</button>
+          <button type="button" className="adm-btn is-ghost" onClick={onClear}>Aramayı Temizle</button>
         </>
       )}
     </div>

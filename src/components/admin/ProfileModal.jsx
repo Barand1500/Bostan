@@ -73,6 +73,7 @@ export default function ProfileModal({ session, initialTab = 'info', onClose, on
 
   const changePass = async () => {
     if (!pass.current) return setPassMsg({ ok: false, text: 'Mevcut şifreyi girin.' });
+    if (!pass.new1.trim()) return setPassMsg({ ok: false, text: 'Yeni şifre boş bırakılamaz.' });
     if (pass.new1 !== pass.new2) return setPassMsg({ ok: false, text: 'Yeni şifreler eşleşmiyor.' });
     setPassBusy(true); setPassMsg(null);
     try {
@@ -108,6 +109,7 @@ export default function ProfileModal({ session, initialTab = 'info', onClose, on
   };
 
   const resetPass = async () => {
+    if (!newPass.trim()) return setResetMsg('Yeni şifre boş bırakılamaz.');
     setResetBusy(true); setResetMsg('');
     try {
       const { ok, json } = await post('/api/personeller-reset/reset-password', { email: resetEmail, code, newPassword: newPass });
@@ -139,7 +141,18 @@ export default function ProfileModal({ session, initialTab = 'info', onClose, on
           <button type="button" role="tab" aria-selected={tab === 'pass'} className={tab === 'pass' ? 'is-on' : ''} onClick={() => switchTab('pass')}><A.key size={17} /> Şifre</button>
         </div>
 
-        <div className="adm-sheet-body">
+        <div
+          className="adm-sheet-body"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.target?.tagName !== 'INPUT') return;
+            e.preventDefault();
+            if (tab === 'info') { if (!infoBusy) saveInfo(); }
+            else if (step === 0 && e.target.closest('.adm-reset')) { if (!resetBusy) sendCode(); }
+            else if (step === 1 && e.target.closest('.adm-reset')) { if (!resetBusy) verifyCode(); }
+            else if (step === 2 && e.target.closest('.adm-reset')) { if (!resetBusy) resetPass(); }
+            else if (!passBusy) changePass();
+          }}
+        >
           {tab === 'info' && (
             <>
               <label className="adm-field"><span>Ad Soyad</span>

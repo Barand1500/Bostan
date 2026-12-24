@@ -153,7 +153,7 @@ export default function ExcelImportModal({ onClose }) {
     const updCount = effectiveRows.length - newCount;
     const existingUnitSet = new Set((units || []).map((u) => String(u.name || '').trim().toLocaleLowerCase('tr-TR')));
     const newUnits = [...new Set(effectiveRows.map((r) => r.birim_adi).filter(Boolean))].filter((u) => !existingUnitSet.has(u.trim().toLocaleLowerCase('tr-TR')));
-    const fmt = (v) => Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) + ' ₺';
+    const fmt = (v) => Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
 
     body = (
       <div className="adm-sheet-body">

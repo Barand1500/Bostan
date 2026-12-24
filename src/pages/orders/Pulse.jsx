@@ -4,10 +4,10 @@ import { I } from './icons';
 
 // Sayı yeni değere doğru sayarak akar (hareket azaltma açıksa anında)
 function useCountUp(value, ms = 650) {
+  const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = from.current;
     if (reduce || start === value) { from.current = value; return undefined; }
     let raf = 0;
@@ -22,8 +22,8 @@ function useCountUp(value, ms = 650) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [value, ms]);
-  return shown;
+  }, [value, ms, reduce]);
+  return reduce ? value : shown;
 }
 
 const WD = ['P', 'P', 'S', 'Ç', 'P', 'C', 'C']; // Pazar → Cumartesi

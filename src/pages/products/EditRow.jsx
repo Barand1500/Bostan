@@ -4,11 +4,12 @@ import CategoryPicker from './CategoryPicker';
 import Switch from './Switch';
 import { OptionList, PopCell, SelectDropdown } from './cells';
 import { I } from './icons';
-import { COLS, calcStockPackCheck, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
+import { COLS, calcStockPackCheck, fmtMoney, getPackInfo, isDahil, leafCategories, numOrNull, resolveStockQty, sanitizeDecimal, sanitizeIskonto, validImg } from './helpers';
 
-const TAB_ORDER = [
+const getTabOrder = (r) => [
   '[data-edit="name"]', '[data-edit="price"]', '[data-t="cur"]', '[data-t="kdv"]', '[data-t="kdvd"]',
-  '[data-t="birim"]', '[data-t="koli"]', '[data-t="isk"]', '[data-t="isktip"]', '[data-t="gr"]',
+  '[data-t="birim"]', '[data-t="koli"]', `[data-cell="${r}:${COLS.cats}"]`, `[data-cell="${r}:${COLS.marka}"]`,
+  '[data-t="isk"]', '[data-t="isktip"]', '[data-t="gr"]',
   '.pr-switch', '[data-t="miktar"]', '[data-t="kod"]', '[data-t="barkod"]', '[data-t="acik"]',
   '[data-t="savebtn"]', '[data-t="cancelbtn"]',
 ];
@@ -161,7 +162,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
     if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) { e.preventDefault(); save(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
     else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      const list = TAB_ORDER.map((q) => e.currentTarget.querySelector(q)).filter(Boolean);
+      const list = getTabOrder(r).map((q) => e.currentTarget.querySelector(q)).filter(Boolean);
       const i = list.indexOf(e.target);
       const nx = i < 0 ? null : list[i + (e.shiftKey ? -1 : 1)];
       if (nx) { e.preventDefault(); nx.focus(); }
@@ -268,12 +269,21 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
               placeholder="Yok"
               ariaLabel="KDV Oranı"
             />
-            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-muted' : ''}`} role="group" aria-label="KDV Durumu">
-              <button type="button" data-t="kdvd" title="KDV Dahil" className={d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
-              <button type="button" title="KDV Hariç" className={!d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
+            <div className={`pr-igrp-seg${d.kdv === '' ? ' is-disabled' : ''}`} role="group" aria-label="KDV Durumu">
+              <button type="button" data-t="kdvd" disabled={d.kdv === ''} title="KDV Dahil" className={d.kdv !== '' && d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 1)}>D</button>
+              <button type="button" disabled={d.kdv === ''} title="KDV Hariç" className={d.kdv !== '' && !d.kdv_dahil ? 'is-on' : ''} onClick={() => set('kdv_dahil', 0)}>H</button>
             </div>
           </div>
         </div>
+        {(() => {
+          const pr = parseFloat(d.price);
+          const cp = parseFloat(d.carpan);
+          const pb = paraBirimleri.find((x) => x.id === (d.para_birimi_id || 1));
+          if (Number.isFinite(pr) && pr > 0 && Number.isFinite(cp) && cp > 1) {
+            return <div className="pr-price-sub"><span className="is-net">×{cp} = {fmtMoney(pr * cp, pb?.sembol)}</span></div>;
+          }
+          return null;
+        })()}
       </td>
 
       <td className="pr-td-stack">
@@ -337,7 +347,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
         </div>
         <div className="pr-fl">
           <span className="pr-fl-lbl">Gramaj (gr)</span>
-          <input data-t="gr" className="pr-in is-mini is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => set('adet_gr', e.target.value)} placeholder="0" aria-label="Gramaj" />
+          <input data-t="gr" className="pr-in is-mini is-num" type="number" min="0" step="0.01" value={d.adet_gr} onChange={(e) => { const v = e.target.value; set('adet_gr', v !== '' && parseFloat(v) < 0 ? '0' : v); }} placeholder="0" aria-label="Gramaj" />
         </div>
       </td>
 

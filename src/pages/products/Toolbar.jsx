@@ -93,18 +93,33 @@ function CategoryFilter({ total, catIndex, catCounts, catFilter, onCat }) {
 
   useEffect(() => {
     if (!open) return undefined;
+    const openW = window.innerWidth;
     const t = requestAnimationFrame(() => searchRef.current?.focus());
     const away = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null); };
-    const shut = () => setPos(null);
-    const shutScroll = (e) => { if (!popRef.current?.contains(e.target)) setPos(null); };
-    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
-    document.addEventListener('mousedown', away);
+    const shut = () => {
+      if (window.innerWidth !== openW) setPos(null);
+      else if (btnRef.current) {
+        const rect = btnRef.current.getBoundingClientRect();
+        const w = Math.min(300, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
+        const below = window.innerHeight - rect.bottom;
+        setPos(below < 200 && rect.top > below
+          ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(340, rect.top - 16) }
+          : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(340, Math.max(180, below - 16)) });
+      }
+    };
+    const shutScroll = (e) => {
+      if (popRef.current?.contains(e.target) || popRef.current?.contains(document.activeElement)) return;
+      setPos(null);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPos(null); requestAnimationFrame(() => btnRef.current?.focus()); } };
+    document.addEventListener('pointerdown', away);
     window.addEventListener('keydown', esc, true);
     window.addEventListener('resize', shut);
     window.addEventListener('scroll', shutScroll, true);
     return () => {
       cancelAnimationFrame(t);
-      document.removeEventListener('mousedown', away);
+      document.removeEventListener('pointerdown', away);
       window.removeEventListener('keydown', esc, true);
       window.removeEventListener('resize', shut);
       window.removeEventListener('scroll', shutScroll, true);

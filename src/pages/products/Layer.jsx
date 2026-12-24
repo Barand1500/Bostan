@@ -8,6 +8,8 @@ let lockCount = 0;
 
 function onKey(e) {
   if (e.key !== 'Escape' || stack.length === 0) return;
+  if (document.querySelector('.pr-pop')) return;
+  if (document.activeElement?.closest('.pr-mrow input, .pr-iskedit input')) return;
   e.stopPropagation();
   stack[stack.length - 1].current?.();
 }

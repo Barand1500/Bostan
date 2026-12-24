@@ -338,17 +338,37 @@ export function DataProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fullData)
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        const msg = d.error || `Personel güncellenemedi (HTTP ${res.status}).`;
+        setApiError(msg);
+        return { ok: false, error: msg };
+      }
       setUsers(prev => prev.map(u => u.id === id ? { ...u, ...updates } : u));
-    } catch { setApiError('Personel güncellenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true };
+    } catch {
+      const msg = 'Personel güncellenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const deleteUser = async (id) => {
-    if (id === 1 || id === '1') return;
+    if (id === 1 || id === '1') return { ok: false, error: 'Yönetici silinemez.' };
     try {
       const res = await fetch(`${API_URL}/personeller/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        const msg = d.error || `Personel silinemedi (HTTP ${res.status}).`;
+        setApiError(msg);
+        return { ok: false, error: msg };
+      }
       setUsers(prev => prev.filter(u => u.id !== id));
-    } catch { setApiError('Personel silinemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true };
+    } catch {
+      const msg = 'Personel silinemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
 
   // UNITS
@@ -391,14 +411,26 @@ export function DataProvider({ children }) {
       let gorselDeger = gorsel;
       if (gorselFile instanceof File) {
         const uploaded = await uploadGorsel(gorselFile, 'marka');
-        if (uploaded) gorselDeger = uploaded;
+        if (uploaded) {
+          gorselDeger = uploaded;
+        } else {
+          gorselDeger = null;
+          setApiError('Görsel yüklenemedi (maks. 5 MB).');
+        }
+      } else if (typeof gorselDeger === 'string' && gorselDeger.startsWith('blob:')) {
+        gorselDeger = null;
       }
       const res = await fetch(`${API_URL}/markalar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ad, gorsel: gorselDeger })
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        const msg = d.error || `Marka eklenemedi (HTTP ${res.status}).`;
+        setApiError(msg);
+        return { ok: false, error: msg };
+      }
       const data = await res.json();
       setMarkalar(prev => [...prev, { 
         id: data.id, 
@@ -409,14 +441,26 @@ export function DataProvider({ children }) {
         iskontoTipi: data.iskonto_tipi || null
       }]);
       return { ok: true, id: data.id };
-    } catch { setApiError('Marka eklenemedi. Sunucu bağlantısını kontrol edin.'); return { ok: false }; }
+    } catch {
+      const msg = 'Marka eklenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const updateMarka = async (id, ad, gorsel, gorselFile = null, iskontoOrani = undefined, iskontoTipi = undefined, sira = undefined) => {
+    const current = markalar.find(m => m.id === id);
     try {
       let gorselDeger = gorsel;
       if (gorselFile instanceof File) {
         const uploaded = await uploadGorsel(gorselFile, 'marka');
-        if (uploaded) gorselDeger = uploaded;
+        if (uploaded) {
+          gorselDeger = uploaded;
+        } else {
+          gorselDeger = current?.gorsel || null;
+          setApiError('Görsel yüklenemedi (maks. 5 MB).');
+        }
+      } else if (typeof gorselDeger === 'string' && gorselDeger.startsWith('blob:')) {
+        gorselDeger = current?.gorsel || null;
       }
       const body = { ad, gorsel: gorselDeger };
       if (iskontoOrani !== undefined) body.iskonto_orani = iskontoOrani;
@@ -427,7 +471,12 @@ export function DataProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        const msg = d.error || `Marka güncellenemedi (HTTP ${res.status}).`;
+        setApiError(msg);
+        return { ok: false, error: msg };
+      }
       setMarkalar(prev => prev.map(m => {
         if (m.id !== id) return m;
         const updated = { ...m, ad, gorsel: resolveGorselUrl(gorselDeger) };
@@ -436,7 +485,12 @@ export function DataProvider({ children }) {
         if (sira !== undefined) updated.sira = sira;
         return updated;
       }));
-    } catch { setApiError('Marka güncellenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true };
+    } catch {
+      const msg = 'Marka güncellenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const deleteMarka = async (id) => {
     try {
@@ -559,7 +613,12 @@ export function DataProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const msg = errData.error || 'Ürün eklenemedi.';
+        setApiError(msg);
+        return { ok: false, status: res.status, error: msg };
+      }
       const data = await res.json();
       setProducts(prev => [...prev, mapProductRow({
         ...data,
@@ -568,7 +627,12 @@ export function DataProvider({ children }) {
         pb_kur: data.pb_kur || product.pbKur || 1,
         birim_adi: data.birim_adi || product.unit || units.find(u => u.id === data.birim_id)?.name || 'Adet',
       })]);
-    } catch { setApiError('Ürün eklenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true, id: data.id };
+    } catch {
+      const msg = 'Ürün eklenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const updateProduct = async (id, updates) => {
     console.log('🔄 updateProduct çağrıldı - ID:', id, 'Updates:', updates);
@@ -656,7 +720,7 @@ export function DataProvider({ children }) {
         lastPriceChange: isPriceUpdate ? now : p.lastPriceChange,
         ...(updates.para_birimi_id !== undefined ? { pbSembol: updates.pbSembol || p.pbSembol } : {})
       };
-      if (Array.isArray(next.fiyatlar) && next.fiyatlar.length > 0 && isPriceUpdate || infoFields.some(f => ['unit', 'birim_id', 'carpan', 'barkod', 'adet_gr'].includes(f) && updates[f] !== undefined) || updates.kdv_orani !== undefined || updates.kdv_dahil !== undefined || updates.iskonto_orani !== undefined || updates.iskonto_tipi !== undefined) {
+      if (Array.isArray(next.fiyatlar) && next.fiyatlar.length > 0 && (isPriceUpdate || infoFields.some(f => ['unit', 'birim_id', 'carpan', 'barkod', 'adet_gr'].includes(f) && updates[f] !== undefined) || updates.kdv_orani !== undefined || updates.kdv_dahil !== undefined || updates.iskonto_orani !== undefined || updates.iskonto_tipi !== undefined)) {
         const updatedFirst = {
           ...next.fiyatlar[0],
           fiyat: next.price,
@@ -682,17 +746,26 @@ export function DataProvider({ children }) {
         body: JSON.stringify(fullData)
       });
       if (!res.ok) {
+        // Optimistic update'i tüm satır için geri al
+        setProducts(prev => prev.map(p => p.id === id ? current : p));
         if (res.status === 409) {
-          // Optimistic update'i geri al — eski stok_kodu'na dön
-          setProducts(prev => prev.map(p => p.id === id ? { ...p, stokKodu: current.stokKodu } : p));
-          return { status: 409 };
+          return { ok: false, status: 409, error: 'Bu stok kodu zaten kullanılıyor.' };
         }
-        throw new Error(`HTTP ${res.status}`);
+        const errData = await res.json().catch(() => ({}));
+        const msg = errData.error || `Ürün güncellenemedi (HTTP ${res.status}).`;
+        setApiError(msg);
+        return { ok: false, status: res.status, error: msg };
       }
       if (isPriceUpdate || updates.kdv_orani !== undefined || updates.birim_id !== undefined || updates.barkod !== undefined || updates.adet_gr !== undefined || updates.iskonto_orani !== undefined || updates.iskonto_tipi !== undefined) {
         refetchProducts();
       }
-    } catch { setApiError('Ürün güncellenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true };
+    } catch {
+      setProducts(prev => prev.map(p => p.id === id ? current : p));
+      const msg = 'Ürün güncellenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const deleteProduct = async (id) => {
     try {
@@ -723,7 +796,7 @@ export function DataProvider({ children }) {
         let errMsg = 'Müşteri eklenemedi.';
         try { const d = await res.json(); errMsg = d.error || errMsg; } catch {}
         setApiError(errMsg);
-        return;
+        return { ok: false, error: errMsg };
       }
       const data = await res.json();
       setCustomers(prev => [...prev, { 
@@ -735,10 +808,15 @@ export function DataProvider({ children }) {
         password: data.sifre, 
         discount: data.iskonto_orani || '0', 
         address: data.adres,
-        createdAt: data.kayit_tarihi,
-        fiyatTanimlariId: data.fiyat_tanimlari_id ? parseInt(data.fiyat_tanimlari_id) : null
+        createdAt: data.kayit_tarihi || new Date().toISOString(),
+        fiyatTanimlariId: data.fiyat_tanimlari_id ? parseInt(data.fiyat_tanimlari_id, 10) : null
       }]);
-    } catch (e) { setApiError(e.message || 'Müşteri eklenemedi. Sunucu bağlantısını kontrol edin.'); }
+      return { ok: true, id: data.id };
+    } catch (e) {
+      const msg = e.message || 'Müşteri eklenemedi. Sunucu bağlantısını kontrol edin.';
+      setApiError(msg);
+      return { ok: false, error: msg };
+    }
   };
   const updateCustomer = async (id, updates) => {
     const current = customers.find(c => c.id === id);
@@ -765,7 +843,10 @@ export function DataProvider({ children }) {
         setApiError(errMsg);
         return { ok: false, error: errMsg };
       }
-      setCustomers(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+      const normalizedUpdates = updates.fiyatTanimlariId !== undefined
+        ? { ...updates, fiyatTanimlariId: updates.fiyatTanimlariId ? parseInt(updates.fiyatTanimlariId, 10) : null }
+        : updates;
+      setCustomers(prev => prev.map(c => c.id === id ? { ...c, ...normalizedUpdates } : c));
       return { ok: true };
     } catch (e) {
       const msg = e.message || 'Müşteri güncellenemedi. Sunucu bağlantısını kontrol edin.';

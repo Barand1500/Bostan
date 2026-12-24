@@ -190,13 +190,20 @@
 .us-snack-a:active { transform: scale(.94); }
 
 /* yardım */
-.us-help-sheet { width: min(100%, 520px); }
+.adm-sheet.us-help-sheet { width: min(100%, 520px); max-height: min(88dvh, 760px); }
 .us-help-list { display: flex; flex-direction: column; gap: 6px; }
 .us-help-item { display: flex; gap: 14px; padding: 12px 6px; }
 .us-help-item + .us-help-item { border-top: 1px solid var(--bx-line); }
 .us-help-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
 .us-help-item b { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 .us-help-item p { margin-top: 3px; font-size: 14px; line-height: 1.5; color: var(--bx-mute); }
+.us-help-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 22px 16px; border-top: 1px solid var(--bx-line); background: #fff; }
+.us-help-key { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--bx-mute); }
+.us-help-key kbd { display: inline-grid; place-items: center; min-width: 28px; height: 24px; padding: 0 7px; border-radius: 7px; background: var(--bx-paper); box-shadow: inset 0 0 0 1px var(--bx-line-2); font: 600 12px var(--bx-display); color: var(--bx-ink-2); }
+.us-help-ok { height: 40px; padding: 0 18px; border-radius: 12px; font-size: 14px; margin-left: auto; }
+@media (max-width: 860px) { .us-help-key { display: none; } .us-help-foot { padding: 12px 18px 16px; } }
+.adm-field.has-err > span { color: var(--bx-bad); }
+.adm-field.has-err input { border-color: var(--bx-bad); box-shadow: 0 0 0 3px var(--bx-bad-soft); }
 
 /* ---------- Animasyonlar ---------- */
 @keyframes us-rise { from { opacity: 0; transform: translateY(14px); } }
@@ -233,7 +240,7 @@
   .us-ib { width: 42px; height: 42px; }
   .us-perms { grid-area: perms; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .us-perm { height: 50px; justify-content: space-between; padding: 0 14px; border-radius: 14px; background: var(--bx-paper); font-size: 14px; color: var(--bx-mute); transition: background .25s, color .25s, opacity .2s; }
-  .us-perm-l { display: inline-flex; }
+  .us-perm-l { display: inline-flex; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .us-perm.is-on { background: var(--bx-accent-tint); color: var(--bx-accent-deep); }
   .us-perm.is-locked { cursor: default; }
   .us-sw { width: 36px; height: 22px; }
@@ -246,6 +253,7 @@
   .us-dh { padding-top: 30px; }
   .us-db { padding: 4px 20px 20px; }
   .us-df { padding-inline: 20px; }
+  .us-page { padding-bottom: 64px; }
   .us-snack { bottom: calc(100px + env(safe-area-inset-bottom)); }
   .us-sub { font-size: 13px; }
 }
@@ -348,6 +356,10 @@
 @keyframes us-fade { from { opacity: 0; } }
 @keyframes us-flashbg { 0%, 45% { background: var(--bx-accent-soft); } 100% { background: transparent; } }
 
+@media (min-width: 861px) and (max-width: 1180px) {
+  .us-card { overflow-x: auto; }
+  .us-tbl { min-width: 960px; }
+}
 @media (max-width: 1180px) {
   .us-tbl col.c-user { width: 160px; }
   .us-tbl col.c-pass { width: 190px; }
@@ -370,4 +382,3 @@
 
 /* Genel stil gövdeye overflow-x: hidden veriyor; bu, yapışkan (sticky) tablo başlığını bozar. clip kaydırma alanı oluşturmaz. */
 body:has(.us-page) { overflow-x: clip; }
-.us-tbl thead::before { content: ''; position: absolute; left: -2px; right: -2px; top: -14px; height: 14px; background: var(--bx-paper); pointer-events: none; }

@@ -104,13 +104,16 @@ export function validateCustomer(v, customers, selfId = null) {
   if (!v.name.trim() || !v.email.trim() || !v.password.trim()) {
     return 'Müşteri adı, e-posta ve şifre zorunludur.';
   }
+  if (!/^\S+@\S+$/.test(v.email.trim())) {
+    return 'Geçerli bir e-posta adresi girin.';
+  }
   const others = customers.filter(c => c.id !== selfId);
   const email = v.email.trim().toLowerCase();
   if (others.some(c => (c.email || '').toLowerCase() === email)) {
     return `Bu e-posta adresi (${v.email.trim()}) zaten başka bir müşteriye kayıtlı.`;
   }
   const phone = digitsOnly(formatPhone(v.phone));
-  if (phone && others.some(c => c.phone && digitsOnly(c.phone) === phone)) {
+  if (phone && others.some(c => c.phone && digitsOnly(formatPhone(c.phone)) === phone)) {
     return `Bu telefon numarası (${formatPhone(v.phone)}) zaten sistemde kayıtlı.`;
   }
   const taxId = formatTaxId(v.taxId);

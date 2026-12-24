@@ -73,8 +73,13 @@ export default function PriceListView({ products, listId, listName, state, paraB
   };
 
   const remove = (f) => onAskDelete('Bu fiyat satırını silmek istiyor musunuz?', async () => {
-    const res = await fetch(`/api/fiyatlar/${f.id}`, { method: 'DELETE' });
-    if (res.ok) await refresh(); else notify('Silme işlemi başarısız oldu.', 'err');
+    try {
+      const res = await fetch(`/api/fiyatlar/${f.id}`, { method: 'DELETE' });
+      if (res.ok) { await refresh(); notify('Fiyat satırı silindi.'); }
+      else notify('Silme işlemi başarısız oldu.', 'err');
+    } catch {
+      notify('Silme işlemi başarısız oldu. Bağlantıyı kontrol edin.', 'err');
+    }
   });
 
   if (loading) return <Skeleton rows={5} />;
@@ -107,7 +112,7 @@ export default function PriceListView({ products, listId, listName, state, paraB
             {rows.map((f, fIdx) => (
               edit?.fiyatId === f.id
                 ? <PriceRowForm key={f.id} {...formProps} />
-                : <PriceRowDisplay key={f.id} f={f} onEdit={(row) => openEdit(row, p)} onRemove={remove} showInfo={rows.length > 1} rowKey={fIdx} />
+                : <PriceRowDisplay key={f.id} f={f} onEdit={(row) => openEdit(row, p)} onRemove={remove} showInfo rowKey={fIdx} />
             ))}
 
             {addingNew && <PriceRowForm {...formProps} />}

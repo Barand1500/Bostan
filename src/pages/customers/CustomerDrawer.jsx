@@ -52,7 +52,7 @@ function ViewPane({ c, priceName, onEdit, onDelete }) {
 
         <div className={`cu-pricecard${hasPrice ? ' is-price' : ''}`}>
           <div>
-            <small>{hasPrice ? 'Fiyat tipi' : 'Özel iskonto'}</small>
+            <small>{hasPrice ? 'Fiyat Tipi' : 'Özel İskonto'}</small>
             <strong>{hasPrice ? priceName : `%${rate}`}</strong>
           </div>
           <p>
@@ -86,7 +86,7 @@ function ViewPane({ c, priceName, onEdit, onDelete }) {
             )}
           </div>
           <InfoRow ico="pin" label="Adres" value={c.address} />
-          <InfoRow ico="calendar" label="Kayıt tarihi" value={formatDate(c.createdAt)} />
+          <InfoRow ico="calendar" label="Kayıt Tarihi" value={formatDate(c.createdAt)} />
         </div>
       </div>
       <div className="cu-dr-foot">
@@ -142,7 +142,7 @@ function FormPane({ mode, c, customers, fiyatTanimlari, onSave, onCancel }) {
       <div className="cu-dr-body">
         {!isNew && <div className="cu-edit-who"><Avatar c={c} size="md" /><span>{c.name}</span></div>}
         <label className="adm-field">
-          <span>Müşteri adı / ünvan</span>
+          <span>Müşteri Adı / Ünvan</span>
           <input ref={firstRef} value={v.name} onChange={onName} placeholder="Örn. YILDIZ MARKET" autoComplete="off" />
         </label>
         <label className="adm-field">
@@ -190,14 +190,14 @@ function FormPane({ mode, c, customers, fiyatTanimlari, onSave, onCancel }) {
               )}
             </label>
             <div className="adm-field">
-              <span>Fiyat tipi <i>iskontonun yerine geçer</i></span>
+              <span>Fiyat Tipi <i>iskontonun yerine geçer</i></span>
               <CuSelect
                 className="cu-dr-sel"
                 value={v.fiyatTanimlariId || ''}
                 onChange={(val) => set('fiyatTanimlariId', val ? parseInt(val, 10) : null)}
-                options={[{ value: '', label: 'Yok (liste fiyatı)' }, ...fiyatTanimlari.map((ft) => ({ value: String(ft.id), label: ft.ad }))]}
-                placeholder="Yok (liste fiyatı)"
-                ariaLabel="Fiyat tipi"
+                options={[{ value: '', label: 'Liste Fiyatı' }, ...fiyatTanimlari.map((ft) => ({ value: String(ft.id), label: ft.ad }))]}
+                placeholder="Liste Fiyatı"
+                ariaLabel="Fiyat Tipi"
               />
             </div>
             <label className="adm-field">
@@ -211,7 +211,7 @@ function FormPane({ mode, c, customers, fiyatTanimlari, onSave, onCancel }) {
       </div>
       <div className="cu-dr-foot">
         <button type="button" className="adm-btn is-ghost" onClick={onCancel}>Vazgeç</button>
-        <button type="submit" className="adm-btn cu-grow" disabled={busy}>{isNew ? 'Müşteriyi ekle' : 'Kaydet'}</button>
+        <button type="submit" className="adm-btn cu-grow" disabled={busy}>{isNew ? 'Müşteriyi Ekle' : 'Kaydet'}</button>
       </div>
     </form>
   );
@@ -228,14 +228,17 @@ export default function CustomerDrawer({ mode, customer, customers, priceName, f
   };
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
+  const closeRef = useRef(close);
+  useEffect(() => { closeRef.current = close; });
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Escape' || blocked) return;
-      if (mode === 'edit') onMode('view'); else close();
+      if (mode === 'edit') onMode('view'); else closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [blocked, mode, onMode]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -244,7 +247,7 @@ export default function CustomerDrawer({ mode, customer, customers, priceName, f
   }, []);
 
   const isNew = mode === 'new';
-  const title = isNew ? 'Yeni müşteri' : mode === 'edit' ? 'Müşteriyi düzenle' : 'Müşteri bilgileri';
+  const title = isNew ? 'Yeni Müşteri' : mode === 'edit' ? 'Müşteriyi Düzenle' : 'Müşteri Bilgileri';
   const sub = isNew ? 'Üç bilgi yeterli, gerisi sonra' : mode === 'edit' ? 'Değişiklikleri kaydetmeyi unutmayın' : 'Detaylar ve giriş bilgileri';
 
   return createPortal(

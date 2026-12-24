@@ -100,14 +100,19 @@ export function Empty({ icon = 'info', title, text, children }) {
 
 /* ---------- Pencere ve onay ---------- */
 
-export function Sheet({ title, sub, onClose, children, footer, wide }) {
+export function Sheet({ title, sub, onClose, children, footer, wide, center }) {
   useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onClose]);
-  return (
-    <div className="adm-layer st-layer" role="dialog" aria-modal="true" aria-label={title}>
+  return createPortal(
+    <div className={`adm-layer${center ? ' is-center' : ''} st-layer`} role="dialog" aria-modal="true" aria-label={title}>
       <div className="adm-scrim" onClick={onClose} />
       <div className={`adm-sheet st-sheet${wide ? ' is-wide' : ''}`}>
         <span className="adm-grip" />
@@ -118,18 +123,24 @@ export function Sheet({ title, sub, onClose, children, footer, wide }) {
         <div className="adm-sheet-body">{children}</div>
         {footer && <div className="st-sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
 export function Confirm({ title, text, confirmLabel = 'Onayla', cancelLabel = 'Vazgeç', danger, icon, onConfirm, onCancel, busy, children }) {
   useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onCancel]);
   const Ic = I[icon || (danger ? 'warn' : 'info')];
-  return (
+  return createPortal(
     <div className="adm-layer is-center st-layer" role="alertdialog" aria-modal="true" aria-label={title}>
       <div className="adm-scrim" onClick={onCancel} />
       <div className={`adm-dialog st-dialog${danger ? '' : ' is-accent'}`}>
@@ -144,7 +155,8 @@ export function Confirm({ title, text, confirmLabel = 'Onayla', cancelLabel = 'V
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -162,7 +174,7 @@ export function ImageDrop({ value, onChange, maxBytes, label, icon = 'image', ac
     try {
       const r = await fitImage(file, { maxBytes, label });
       if (!r.ok) { setNote({ ok: false, text: r.error }); return; }
-      onChange(r.dataUrl);
+      onChange(r.dataUrl, file);
       if (r.shrunk) setNote({ ok: true, text: 'Görsel otomatik olarak küçültüldü.' });
     } catch {
       setNote({ ok: false, text: 'Dosya okunamadı.' });
@@ -455,7 +467,7 @@ export function LogoDrop({ value, onChange, maxBytes = 500 * 1024, label = 'Logo
     try {
       const r = await fitImage(file, { maxBytes, label });
       if (!r.ok) { onNote?.({ ok: false, text: r.error }); return; }
-      onChange(r.dataUrl);
+      onChange(r.dataUrl, file);
       if (r.shrunk) onNote?.({ ok: true, text: 'Görsel otomatik olarak küçültüldü.' });
     } catch { onNote?.({ ok: false, text: 'Dosya okunamadı.' }); }
     finally { setBusy(false); }
@@ -491,11 +503,11 @@ export function LogoDrop({ value, onChange, maxBytes = 500 * 1024, label = 'Logo
           <p>{hint}</p>
           <div className="st-ld-act">
             <button type="button" className="st-btn is-soft is-sm" onClick={pick}><I.upload size={16} />Değiştir</button>
-            <button type="button" className="st-btn is-ghost is-sm" onClick={() => onChange('')}>Kaldır</button>
+            <button type="button" className="st-btn is-ghost is-sm" onClick={() => onChange('', null)}>Kaldır</button>
           </div>
         </div>
       )}
-      {!lg && value && <button type="button" className="st-ld-x" onClick={() => onChange('')} aria-label={`${label} kaldır`}><I.x size={12} /></button>}
+      {!lg && value && <button type="button" className="st-ld-x" onClick={() => onChange('', null)} aria-label={`${label} kaldır`}><I.x size={12} /></button>}
     </div>
   );
 }

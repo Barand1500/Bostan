@@ -86,7 +86,14 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
     }
     if (f.password && f.password !== (user.password || '')) updates.password = f.password;
 
-    if (Object.keys(updates).length) await updateUser(user.id, updates);
+    if (Object.keys(updates).length) {
+      const res = await updateUser(user.id, updates);
+      if (res?.ok === false) {
+        setError(res.error || 'Değişiklikler kaydedilemedi.');
+        setSaving(false);
+        return;
+      }
+    }
     setSaving(false);
     onSaved(Object.keys(updates).length ? 'Değişiklikler kaydedildi' : '', null);
   };
@@ -118,12 +125,12 @@ export default function UserDrawer({ user, users, onClose, onDelete, onSaved }) 
             <input value={f.contact} onChange={(e) => onName(e.target.value)} placeholder="Örn. Ali Yılmaz" readOnly={admin} className={admin ? 'is-ro' : ''} autoFocus={isNew && canHover()} autoComplete="off" />
           </label>
 
-          <label className="adm-field">
+          <label className={`adm-field${unameTaken ? ' has-err' : ''}`}>
             <span>Kullanıcı Adı <i>Giriş yaparken kullanılır</i></span>
             <div className="us-inwrap">
               <em className="us-in-pre">@</em>
               <input
-                className={`us-in-u${admin ? ' is-ro' : ''}`}
+                className={`us-in-u${admin ? ' is-ro' : ''}${unameTaken ? ' is-bad' : ''}`}
                 value={f.username}
                 onChange={(e) => { setUserTouched(true); set('username', e.target.value.replace(/\s/g, '')); }}
                 placeholder="aliyilmaz"

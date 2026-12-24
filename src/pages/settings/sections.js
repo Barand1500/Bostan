@@ -79,7 +79,7 @@ export const HELP = {
   ],
   musteri: [
     { ico: 'eye', t: 'Bilgileri aç / kapat', d: 'Müşteri portalında ürün kartlarında ve listede hangi ek bilgilerin görüneceğini seçin. İsim, fiyat, birim ve görsel her zaman görünür.' },
-    { ico: 'layout', t: 'Canlı önizleme', d: 'Sağdaki örnek kart, seçimlerinizi anında yansıtır. Kaydet\'e basana kadar müşteriler değişikliği görmez.' },
+    { ico: 'layout', t: 'Canlı önizleme', d: 'Örnek kart, seçimlerinizi anında yansıtır. Kaydet\'e basana kadar müşteriler değişikliği görmez.' },
   ],
   siparis: [
     { ico: 'mail', t: 'E-posta', d: 'Sipariş tablo halinde bu adres(ler)e gelir. Birden fazla adresi virgülle ayırabilirsiniz; e-postayı yanıtlarsanız cevap müşteriye gider.' },
@@ -111,12 +111,12 @@ export const HELP = {
   ],
   kategori: [
     { ico: 'plus', t: 'Ekleme', d: 'Adı yazıp Ekle\'ye basın. Alt kategori için üst kategoriyi seçin ya da satırdaki + düğmesini kullanın.' },
-    { ico: 'sort', t: 'Sıralama', d: 'Aynı seviyedeki kategorileri sürükleyin ya da okları kullanın. Sıralama değişince alttaki çubuktan kaydedin.' },
+    { ico: 'sort', t: 'Sıralama', d: 'Aynı seviyedeki kategorileri oklarla (masaüstünde sürükleyerek) sıralayın. Sıralama değişince alttaki çubuktan kaydedin.' },
     { ico: 'edit', t: 'Düzenleme', d: 'Kalem düğmesiyle ad ve üst kategori değiştirilir. Silince ürünler etkilenmez, yalnızca bağlantı kopar.' },
   ],
   marka: [
     { ico: 'plus', t: 'Ekleme', d: 'Marka adını yazın; isterseniz soldaki kutuya logo yükleyin. Logolar müşteri ekranında görünür.' },
-    { ico: 'sort', t: 'Sıralama', d: 'Sürükleyin ya da okları kullanın; sonra alttaki çubuktan kaydedin.' },
+    { ico: 'sort', t: 'Sıralama', d: 'Oklarla (masaüstünde sürükleyerek) sıralayın; sonra alttaki çubuktan kaydedin.' },
   ],
   gorsel: [
     { ico: 'database', t: 'Veritabanı', d: 'Görseller veritabanına yazılır. Kurulum gerektirmez ama çok görselde veritabanı büyür.' },

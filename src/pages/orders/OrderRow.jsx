@@ -35,7 +35,7 @@ function OrderRow({ o, on, isNew, flash, imgOf, onPick, index }) {
     >
       <span className="or-av" style={avatarTone(o.musteriId ?? name)}>{initials(name)}{isNew && <i className="or-dot" title="Yeni sipariş" />}</span>
       <span className="or-main">
-        <span className="or-name">{name}{isNew && <em className="or-newtag">yeni</em>}</span>
+        <span className="or-name"><span className="or-name-t">{name}</span>{isNew && <em className="or-newtag">yeni</em>}</span>
         <span className="or-meta">
           <span>#{o.no}</span><i>·</i><span>{timeOf(o.tarih)}</span><i>·</i><span>{n} kalem</span>
         </span>

@@ -77,7 +77,7 @@ export default function AddRow({ users, onAdded }) {
         </td>
       </tr>
       {error && (
-        <tr className="us-add-err"><td colSpan={8}><div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div></td></tr>
+        <tr className="us-add-err"><td colSpan={PAGES.length + 4}><div className="adm-note is-err" role="alert"><I.alert size={18} />{error}</div></td></tr>
       )}
     </>
   );

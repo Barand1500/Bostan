@@ -38,7 +38,7 @@ export default function ErisimYok() {
 
         <div className="ey-domain">
           <Svg size={18}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3Z" /></Svg>
-          <b>bostan.guzelteknoloji.com</b>
+          <b>{window.location.host || 'bostan.guzelteknoloji.com'}</b>
           <em>Paket bulunamadı</em>
         </div>
 

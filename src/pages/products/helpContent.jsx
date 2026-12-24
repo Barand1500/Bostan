@@ -36,6 +36,9 @@ export function PageHelpMobile() {
     <div className="pr-help">
       <Tip icon="plus" title="Yeni Ürün Eklemek">Üstteki <strong>+ Yeni Ürün</strong> düğmesine dokunarak yeni ürün ekleyebilirsiniz.</Tip>
       <Tip icon="pencil" title="Ürünü Düzenlemek">Ürün kartına dokunun, alttan açılan sayfada değiştirip <strong>Kaydet</strong>&apos;e basın. Silmek için aynı sayfadaki çöp kutusunu kullanın. Fiyat dökümü için karttaki <strong>bilgi (i)</strong> simgesine dokunun.</Tip>
+      <Tip icon="layers" title="Birim ve Fiyat Satırları">Ürün çekmecesindeki <strong>Birim ve Fiyat Satırları</strong> bölümünden Koli/Paket gibi ek birimleri ve özel fiyatları yönetebilirsiniz.</Tip>
+      <Tip icon="layers" title="Fiyat Listeleri">Üstteki sekmelerle <strong>Varsayılan</strong> fiyatlar ile ek fiyat listeleri arasında geçiş yapın; <strong>+</strong> ile yeni liste ekleyin.</Tip>
+      <Tip icon="upload" title="Excel&apos;den Yükleme">Üstteki <strong>Excel&apos;den Yükle</strong> düğmesiyle fiyat listenizi toplu olarak aktarabilirsiniz.</Tip>
       <Tip icon="filter" title="Arama ve Filtreler">Arama kutusunun yanındaki <strong>filtre simgesiyle</strong> kategori seçebilir, altındaki <strong>Stok Durumu</strong> seçicisiyle listeyi daraltabilirsiniz.</Tip>
       <Tip icon="check" title="Stok Durumu">Kartın sağındaki anahtara dokunarak ürünü <strong>Var</strong> / <strong>Yok</strong> yapın.</Tip>
       <Tip icon="sliders" title="Kategori, Birim, Marka, KDV">Üstteki <strong>Düzenle</strong> menüsünden yönetin.</Tip>
@@ -54,9 +57,9 @@ export default function HelpSheet({ isMobile = false }) {
   const [id] = useState(createHelpId);
 
   useEffect(() => {
-    registerSection(id, 'Stok Listesi', <SectionHelp />);
+    registerSection(id, 'Stok Listesi', isMobile ? <PageHelpMobile /> : <PageHelp />);
     return () => unregisterSection(id);
-  }, [id]);
+  }, [id, isMobile]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('pageHelpAvailable', { detail: true }));
@@ -70,14 +73,19 @@ export default function HelpSheet({ isMobile = false }) {
 
   useEffect(() => {
     if (!open) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   return (
     <>
-      <button type="button" className="pr-help-btn" onClick={() => setOpen(true)} title="Nasıl kullanılır? (F1)" aria-label="Nasıl kullanılır">
+      <button type="button" className="pr-help-btn" onClick={() => setOpen(true)} title={isMobile ? 'Nasıl kullanılır?' : 'Nasıl kullanılır? (F1)'} aria-label="Nasıl kullanılır">
         ?
       </button>
       {open && createPortal(

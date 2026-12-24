@@ -29,12 +29,23 @@ export function HelpBody({ ids }) {
 }
 
 /** Sayfa yardımı (üst menüdeki düğme / F1) ve bölüm yardımı (başlıktaki ? düğmesi) */
-export default function HelpSheet({ sectionId, ids, onClose }) {
+export default function HelpSheet({ sectionId, ids, isMobile = false, onClose }) {
   const one = sectionId ? SECTIONS.find(s => s.id === sectionId) : null;
   return (
-    <Sheet title={one ? one.title : 'Ayarlar nasıl kullanılır?'} sub={one ? 'Kısa rehber' : 'Bölüm bölüm kısa bir rehber'} onClose={onClose} wide={!one}>
+    <Sheet
+      center
+      title={one ? one.title : 'Ayarlar Nasıl Kullanılır?'}
+      sub={one ? 'Kısa Rehber' : 'Bölüm Bölüm Kısa Bir Rehber'}
+      onClose={onClose}
+      wide={!one}
+      footer={(
+        <div className="st-help-bar">
+          {!isMobile && <span className="st-help-key"><kbd>F1</kbd> · <kbd>/</kbd> ara · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet</span>}
+          <button type="button" className="st-btn st-btn-sm" onClick={onClose}>Anladım</button>
+        </div>
+      )}
+    >
       <HelpBody ids={one ? [one.id] : ids} />
-      <p className="st-hint st-help-foot"><I.search size={15} />İpucu: <kbd>/</kbd> tuşuyla ayarlarda arama yapabilir, <kbd>Ctrl</kbd>+<kbd>S</kbd> ile kaydedebilirsiniz.</p>
     </Sheet>
   );
 }

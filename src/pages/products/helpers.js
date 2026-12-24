@@ -261,7 +261,7 @@ export function getBaseUnitDefaults(rows = [], product = null) {
   return {
     unitPrice,
     unitGr,
-    para_birimi_id: refRow?.para_birimi_id || product?.paraBirimiId || 1,
+    para_birimi_id: refRow?.para_birimi_id || product?.para_birimi_id || 1,
     kdv_oran_id: kdvOranId,
     kdv_dahil: kdvDahil,
   };
