@@ -65,11 +65,36 @@ function useMedia(query) {
   );
 }
 
+/*
+ * Saf veri getiriciler (state'e dokunmaz): başarılıysa veri, olmazsa null döner.
+ * fetchOzel: müşteriye atanmış fiyat listesi; liste "Varsayılan"ın kendisiyse özel liste sayılmaz (isDefault),
+ * müşteri listesi olmayan müşteri gibi fiyatlanır (kampanyalar ve hesap indirimi öncelik sırasıyla uygulanır).
+ */
+async function getJson(url) {
+  try {
+    const r = await fetch(url);
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+const fetchRates = async () => { const d = await getJson(`${API_URL}/para-birimleri`); return Array.isArray(d) ? d : null; };
+const fetchAccount = async (id) => getJson(`${API_URL}/musteri-durum/${id}`);
+async function fetchOzel(fiyatId) {
+  const data = await getJson(`${API_URL}/fiyatlar/liste?fiyat_tanimi_id=${fiyatId}`);
+  if (!Array.isArray(data)) return null;
+  const isDefault = data.length > 0 && data.every(f => Number(f.varsayilan) === 1);
+  const map = {};
+  if (!isDefault) data.forEach(f => { (map[f.urun_id] ||= []).push(f); });
+  return { map, isDefault };
+}
+
 /* Alttan açılan sayfa (telefonda), masaüstünde ortada pencere */
 const fmtKur = (k) => Number(k).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 /** Döviz kurları ve fiyatların güncelliği: üst bantta arama kutusunun yanında, telefonda Filtre panelinde */
-function Rates({ currencies, time, refreshing, onRefresh, className = '', long = false }) {
+function Rates({ currencies, time, refreshing, stale = false, onRefresh, className = '', long = false }) {
+  const label = stale
+    ? `Fiyatlar güncellenemedi, son güncelleme ${time}. Yeniden dene`
+    : `Fiyatlar ${time} itibarıyla güncel, şimdi yenile`;
   return (
     <div className={`cp-rates${className ? ` ${className}` : ''}`} role="group" aria-label="Döviz kurları">
       {currencies.map(pb => (
@@ -78,11 +103,14 @@ function Rates({ currencies, time, refreshing, onRefresh, className = '', long =
           <b>{fmtKur(pb.kur)}<em> ₺</em></b>
         </span>
       ))}
-      <button type="button" className={`cp-rates-sync${refreshing ? ' is-busy' : ''}`} onClick={onRefresh} title={`Fiyatlar ${time} itibarıyla güncel · şimdi yenile`} aria-label={`Fiyatlar ${time} itibarıyla güncel, şimdi yenile`}>
-        <Ico.refresh size={15} />
+      {/* Yenilenemezse "güncel" yazmaz: turuncu uyarı ve son başarılı güncellemenin saati */}
+      <button type="button" className={`cp-rates-sync${refreshing ? ' is-busy' : ''}${stale ? ' is-stale' : ''}`} onClick={onRefresh} title={label} aria-label={label}>
+        {stale && !refreshing ? <Ico.alert size={15} /> : <Ico.refresh size={15} />}
         {long
-          ? <><span className="is-long">Fiyatlar <b>{time}</b> itibarıyla güncel</span><em>Yenile</em></>
-          : <span><small>Güncel</small><b>{time}</b></span>}
+          ? (stale
+            ? <><span className="is-long">Güncellenemedi · son güncelleme <b>{time}</b></span><em>Tekrar dene</em></>
+            : <><span className="is-long">Fiyatlar <b>{time}</b> itibarıyla güncel</span><em>Yenile</em></>)
+          : <span><small>{stale ? 'Güncellenemedi' : 'Güncel'}</small><b>{time}</b></span>}
       </button>
     </div>
   );
@@ -112,7 +140,7 @@ function Sheet({ title, onClose, children, className }) {
 }
 
 export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) {
-  const { categories, products, markalar, updateCustomer, refetchProducts, siteSettings } = useData();
+  const { categories, products, markalar, updateCustomer, refetchCatalog, siteSettings } = useData();
   const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
   const dv = useMemo(() => defaultVisual(siteSettings), [siteSettings]);
 
@@ -131,10 +159,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [showProfile, setShowProfile] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [toast, setToast] = useState(null);
-  const [lastRefreshed, setLastRefreshed] = useState(() => new Date());
+  const [sync, setSync] = useState(() => ({ ok: true, at: new Date() })); // son başarılı güncelleme; ok=false → yenilenemedi
   const [refreshing, setRefreshing] = useState(false);
   const [paraBirimleri, setParaBirimleri] = useState([]);
-  const [ozelState, setOzelState] = useState({ id: null, map: {} });
+  const [ozelState, setOzelState] = useState({ id: null, map: {}, isDefault: false });
   const [vis, setVis] = useState({ key: '', n: 0 });
   const [dockHidden, setDockHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -190,30 +218,25 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const siteName = siteSettings?.site_adi || '';
   const logo = siteSettings?.logo || '';
 
-  /* ---------- Veri: para birimleri, özel fiyat listesi, otomatik yenileme ---------- */
+  /* ---------- Veri: para birimleri, özel fiyat listesi, hesap, "değişti" tetikleyicisi ---------- */
   useEffect(() => {
-    fetch(`${API_URL}/para-birimleri`).then(r => (r.ok ? r.json() : [])).then(d => setParaBirimleri(Array.isArray(d) ? d : [])).catch(() => {});
+    let alive = true;
+    fetchRates().then(d => { if (alive && d) setParaBirimleri(d); });
+    return () => { alive = false; };
   }, []);
 
   const fiyatId = customer.fiyatTanimlariId;
   useEffect(() => {
     if (!fiyatId) return undefined;
     let alive = true;
-    fetch(`${API_URL}/fiyatlar/liste?fiyat_tanimi_id=${fiyatId}`)
-      .then(r => (r.ok ? r.json() : []))
-      .then(data => {
-        if (!alive || !Array.isArray(data)) return;
-        const map = {};
-        data.forEach(f => { (map[f.urun_id] ||= []).push(f); });
-        setOzelState({ id: fiyatId, map });
-      })
-      .catch(() => {});
+    fetchOzel(fiyatId).then(o => { if (alive && o) setOzelState({ id: fiyatId, ...o }); });
     return () => { alive = false; };
   }, [fiyatId]);
-  const ozelFiyatlar = fiyatId && ozelState.id === fiyatId ? ozelState.map : EMPTY;
+  // Atanan liste "Varsayılan"ın kendisiyse özel liste sayılmaz (bkz. fetchOzel)
+  const listOn = !!fiyatId && !(ozelState.id === fiyatId && ozelState.isDefault);
+  const ozelFiyatlar = listOn && ozelState.id === fiyatId ? ozelState.map : EMPTY;
 
-  // Hesabın iskontosu / fiyat listesi girişte oturuma yazılır; yönetici sonradan değiştirirse
-  // açılışta, sekmeye dönüşte ve dakikada bir okunur, fiyatlar yeniden giriş beklemeden güncellenir
+  // Hesabın iskontosu / fiyat listesi girişte oturuma yazılır; yönetici sonradan değiştirirse fiyatlar yeniden giriş beklemeden güncellenir
   const applyAccount = useEffectEvent((d) => {
     const disc = String(d.iskonto_orani || '0');
     const fid = d.fiyat_tanimlari_id ? parseInt(d.fiyat_tanimlari_id, 10) : null;
@@ -224,38 +247,89 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   useEffect(() => {
     if (custId == null) return undefined;
     let alive = true;
-    const sync = () => {
-      fetch(`${API_URL}/musteri-durum/${custId}`)
-        .then(r => (r.ok ? r.json() : null))
-        .then(d => { if (alive && d) applyAccount(d); })
-        .catch(() => {});
-    };
-    const onVis = () => { if (document.visibilityState === 'visible') sync(); };
-    sync();
-    const t = setInterval(sync, 60000);
-    document.addEventListener('visibilitychange', onVis);
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+    fetchAccount(custId).then(d => { if (alive && d) applyAccount(d); });
+    return () => { alive = false; };
   }, [custId]);
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try { await refetchProducts(); } finally {
-      setLastRefreshed(new Date());
-      setRefreshing(false);
-    }
-  }, [refetchProducts]);
+  /*
+   * Tetikleyici: sunucu, yönetici bir şeyi kaydettikçe artan bir sürüm tutar (GET /api/veri-surumu).
+   * 15 saniyede bir (sekme açıkken), sekmeye dönünce ve internet gelince sürüm yoklanır; değiştiyse ürünler,
+   * reyon / marka indirimleri, indirim sırası, özel fiyat listesi, kurlar ve hesap birlikte yeniden çekilir.
+   * Yoklama ya da yenileme olmazsa "Güncel" yazısı söner ("Güncellenemedi"). Sunucu eski sürümse (uç yok) dakikada bir hepsi çekilir.
+   */
+  const pullAll = useEffectEvent(async () => {
+    const [catOk, ozel, rates, acc] = await Promise.all([
+      refetchCatalog(),
+      fiyatId ? fetchOzel(fiyatId) : true,
+      fetchRates(),
+      custId != null ? fetchAccount(custId) : true,
+    ]);
+    if (ozel && ozel !== true) setOzelState({ id: fiyatId, ...ozel });
+    if (rates) setParaBirimleri(rates);
+    if (acc && acc !== true) applyAccount(acc);
+    return !!(catOk && ozel && rates && acc);
+  });
+  const verRef = useRef(null);
+  const legacyTick = useRef(0);
+  const checkNow = useEffectEvent(async (force) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(`${API_URL}/veri-surumu`, { cache: 'no-store', signal: ctl.signal });
+      if (r.status === 404) {
+        legacyTick.current += 1;
+        if (!force && legacyTick.current % 4 !== 0) return true;
+        return await pullAll();
+      }
+      if (!r.ok) return false;
+      const { v } = await r.json();
+      if (!force && (verRef.current === null || verRef.current === v)) { verRef.current = v; return true; }
+      const ok = await pullAll();
+      if (ok) verRef.current = v; // olmazsa sürüm yazılmaz, sonraki yoklamada yeniden denenir
+      return ok;
+    } catch { return false; } finally { clearTimeout(timer); }
+  });
+  const runRef = useRef(null);
   useEffect(() => {
-    const t = setInterval(() => { refetchProducts().then(() => setLastRefreshed(new Date())); }, 60000);
-    return () => clearInterval(t);
-  }, [refetchProducts]);
+    let alive = true;
+    let busy = null;
+    const run = (force = false) => {
+      if (busy) return busy;
+      busy = checkNow(force).then(ok => {
+        busy = null;
+        if (alive) setSync(s => (ok ? { ok: true, at: new Date() } : { ...s, ok: false }));
+      });
+      return busy;
+    };
+    runRef.current = run;
+    run();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') run(); }, 15000);
+    const onVis = () => { if (document.visibilityState === 'visible') run(); };
+    const onOnline = () => run();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('online', onOnline);
+    return () => {
+      alive = false;
+      runRef.current = null;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+  const refresh = useCallback(async () => {
+    if (!runRef.current) return;
+    setRefreshing(true);
+    await runRef.current(true);
+    setRefreshing(false);
+  }, []);
 
   /* ---------- Katalog ---------- */
-  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut: gorunum.stoksuz !== 'gizle', fiyatGosterim: gorunum.fiyat_gosterim });
+  const cat = useCatalog({ categories, products, markalar, ozelFiyatlar, fiyatId: listOn ? fiyatId : null, discount, order, search, catId, brands, sortBy, onlyDeals, catQuery, showOut: gorunum.stoksuz !== 'gizle', fiyatGosterim: gorunum.fiyat_gosterim });
   const { kids, catById, base, productById, catCount, catPhotos, activeCat, activeCatId, dealIds, dealsEverywhere, dealsOn, q, filtered, grouped, sections, brandList } = cat;
 
   const cartLines = useMemo(
-    () => buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi: !!fiyatId, discount, categories, markalar, order }),
-    [cart, productById, ozelFiyatlar, fiyatId, discount, categories, markalar, order],
+    () => buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi: listOn, discount, categories, markalar, order }),
+    [cart, productById, ozelFiyatlar, listOn, discount, categories, markalar, order],
   );
   const cartSum = useMemo(() => summarize(cartLines), [cartLines]);
   const cartCount = countItems(cart);
@@ -440,7 +514,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   /* ---------- Barkod: okutulan ürün doğrudan sepete eklenir ("Geri al" ile) ---------- */
   const findBarcode = useCallback((code) => {
     for (const p of base) {
-      const { list } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+      const { list } = resolveActivePriceList(p, ozelFiyatlar, listOn);
       const row = Array.isArray(list) ? list.find(f => f.barkod && String(f.barkod).trim() === code) : null;
       if (row) return { p, unitKey: unitKeyOf(row), unit: row.birim_adi || p.unit };
       if (String(p.barkod || '').trim() === code || (p.allBarcodes || []).some(b => String(b).trim() === code)) {
@@ -449,7 +523,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       }
     }
     return null;
-  }, [base, ozelFiyatlar, fiyatId]);
+  }, [base, ozelFiyatlar, listOn]);
 
   const scan = useCallback((raw, source) => {
     const code = String(raw || '').trim();
@@ -648,7 +722,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const reorder = useCallback(() => {
     if (!lastOrder?.items?.length) return;
     const items = lastOrder.items.filter(it => { const p = productById.get(it.pid); return p && p.inStock !== false; });
-    if (!items.length) { notify('err', 'Son siparişteki ürünler artık satışta değil'); return; }
+    if (!items.length) { notify('err', 'Son siparişteki ürünler şu an stokta yok'); return; }
     setCart(c => items.reduce((next, it) => setQty(next, it.pid, it.unitKey, (next[it.pid]?.[it.unitKey] || 0) + it.qty), c));
     bumpCart();
     notify('ok', `Son sipariş sepete kondu · ${items.length} kalem`);
@@ -656,10 +730,10 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
   /* ---------- Görünüm hesapları ---------- */
   const currencies = paraBirimleri.filter(pb => pb.id !== 1);
-  const refreshedAt = lastRefreshed.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const refreshedAt = sync.at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const discNum = fmtNum(discount).replace(/,00$/, '');
   // Hesap indirimi kuponu yalnızca Hesabım'da durur (patron, 2026-12-23: "%36 iskonto sadece profilde gözüksün")
-  const accountDeal = discount > 0 && !fiyatId ? { big: `%${discNum}`, text: 'Hesap indiriminiz tüm fiyatlarda' } : fiyatId ? { big: '₺', text: 'Hesabınıza tanımlı fiyatlar' } : null;
+  const accountDeal = discount > 0 && !listOn ? { big: `%${discNum}`, text: 'Hesap indiriminiz tüm fiyatlarda' } : listOn ? { big: '₺', text: 'Hesabınıza tanımlı fiyatlar' } : null;
   const initials = (customer.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toLocaleUpperCase('tr-TR');
   const activePath = useMemo(() => new Set(activeCatId != null ? ancestorsOf(catById, activeCatId).map(c => c.id) : []), [catById, activeCatId]);
   const crumbs = activeCat ? ancestorsOf(catById, activeCat.id).slice(0, -1) : [];
@@ -680,7 +754,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   }), [discount, categories, markalar, order, gorunum, dv, hitQ, onQty, openProduct, onFlip, onZoom]);
 
   const itemProps = (p) => {
-    const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, !!fiyatId);
+    const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, listOn);
     return { p, ozelList: list, isCustomList, cartQ: cart[p.id], ctx, flipped: flipId === p.id };
   };
 
@@ -754,7 +828,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           </div>
 
           {/* Döviz kurları: düğme değil, arama kutusunun yanında açıkça yazar (patron, 2026-12-23) */}
-          <Rates currencies={currencies} time={refreshedAt} refreshing={refreshing} onRefresh={refresh} />
+          <Rates currencies={currencies} time={refreshedAt} refreshing={refreshing} stale={!sync.ok} onRefresh={refresh} />
 
           <div className="cp-top-act">
           <button type="button" className={`cp-cartpill${cartCount ? ' has-items' : ''}${showCart ? ' is-open' : ''}`} data-cart-target="" onClick={() => setShowCart(v => !v)} aria-label={`Sepet, ${cartCount} kalem`}>
@@ -923,7 +997,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
       </nav>
 
       {detailProduct && (() => {
-        const { list, isCustomList } = resolveActivePriceList(detailProduct, ozelFiyatlar, !!fiyatId);
+        const { list, isCustomList } = resolveActivePriceList(detailProduct, ozelFiyatlar, listOn);
         const trail = ancestorsOf(catById, (detailProduct.categoryIds || [])[0]).map(c => c.name);
         return (
           <ProductPage
@@ -991,7 +1065,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               </section>
               <section>
                 <h3>Döviz kurları</h3>
-                <Rates className="is-sheet" long currencies={currencies} time={refreshedAt} refreshing={refreshing} onRefresh={refresh} />
+                <Rates className="is-sheet" long currencies={currencies} time={refreshedAt} refreshing={refreshing} stale={!sync.ok} onRefresh={refresh} />
               </section>
               <button type="button" className="cp-cta cp-filt-done" onClick={() => { close(); toTop(); }}>{filtered.length} ürünü göster</button>
             </div>

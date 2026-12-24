@@ -119,6 +119,24 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.text({ limit: '50mb', type: 'text/plain' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
+/*
+ * Veri sürümü (müşteri ekranının "değişti" tetikleyicisi): yönetici bir şeyi kaydettikçe (ürün, fiyat, özel fiyat listesi,
+ * reyon / marka indirimi, indirim sırası, müşteri, kur) sayaç artar. Müşteri ekranı GET /api/veri-surumu'nu yoklar,
+ * sürüm değişince fiyatları yeniden çeker. Sipariş, giriş, şifre ve personel işlemleri sayacı artırmaz.
+ * Sunucu yeniden başlarsa önek değişir; açık ekranlar bunu da değişiklik sayıp bir kez yeniler.
+ */
+const VERI_ONEK = Date.now().toString(36);
+let veriSayac = 0;
+let veriDegisti = new Date().toISOString();
+const VERI_SAYMA = /^\/(login|logout|siparis|public\/|verify-|send-reset-code|reset-password|personeller|upload\/|license)/;
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || VERI_SAYMA.test(req.path)) return next();
+  res.on('finish', () => {
+    if (res.statusCode < 400) { veriSayac++; veriDegisti = new Date().toISOString(); }
+  });
+  next();
+});
+
 // Şema geçişi tamamlanmadan ürün/fiyat/yedek API isteklerini beklet;
 // açılışta MySQL henüz hazır değilse (ör. sunucu yeniden başlarken) sonraki istekte otomatik tekrar dener.
 let pricingMigrationDone = false;
@@ -173,6 +191,10 @@ const activateLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 10 })
 const healthHandler = (_req, res) => res.json({ ok: true });
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
+app.get('/api/veri-surumu', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ v: `${VERI_ONEK}.${veriSayac}`, degisti: veriDegisti });
+});
 
 app.post('/api/logout', (_req, res) => {
   res.clearCookie(ADMIN_COOKIE_NAME, {

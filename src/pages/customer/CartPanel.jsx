@@ -29,6 +29,10 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
   const mail = (siteSettings?.siparis_eposta || '').trim();
   const okLines = lines.filter(l => !l.missing);
   const gone = lines.filter(l => l.missing);
+  // Siparişe girmeyenler: stokta olmayanlar ve satıştan kaldırılmış (silinmiş) ürünler
+  const goneOut = gone.filter(l => l.p).length;
+  const goneDel = gone.length - goneOut;
+  const goneText = [goneOut ? `${goneOut} ürün stokta yok` : '', goneDel ? `${goneDel} ürün artık satışta değil` : ''].filter(Boolean).join(', ');
 
   const close = () => {
     if (dock) { onClose(); return; }
@@ -162,7 +166,7 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
 
           {gone.length > 0 && (
             <div className="cp-gone">
-              <p><Ico.alert size={15} /> {gone.length} ürün artık satışta değil</p>
+              <p><Ico.alert size={15} /> {goneText}; siparişe eklenmez</p>
               <button type="button" className="cp-link" onClick={() => gone.forEach(l => onRemove(l.pid, l.unitKey))}>Kaldır</button>
             </div>
           )}

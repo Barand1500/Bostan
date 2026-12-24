@@ -237,16 +237,16 @@ export function pickDefaultUnitRow(rawRows, mode = 'birim') {
   return best;
 }
 
-/** Sıralama için TL karşılığı (gösterilen fiyatla birebir aynı) */
+/*
+ * Fiyata göre sıralama için TL karşılığı, ADET BAŞINA: koli fiyatı adet fiyatıyla karşılaştırılmaz
+ * (bir üründe Koli, ötekinde Adet gösteriliyor olsa da). Varsayılan birimin net fiyatı ÷ çarpan × kur.
+ */
 export function sortPriceTL({ p, ozelList, isCustomList = false, defaultList = null, discount = 0, categories, markalar, order, hasFiyatTanimi, fiyatGosterim }) {
   const activeList = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : (Array.isArray(p?.fiyatlar) && p.fiyatlar.length > 0 ? p.fiyatlar : null);
   const ozelFiyat = activeList ? (fiyatGosterim ? pickDefaultUnitRow(activeList, fiyatGosterim) : activeList[0]) : null;
   const customFlag = isCustomList || (!!hasFiyatTanimi && Array.isArray(ozelList) && ozelList.length > 0 && ozelList !== sellableRows(p?.fiyatlar));
   const pr = computePricing({ p, ozelFiyat, isCustomList: customFlag, defaultList: defaultList || p?.fiyatlar, discount, categories, markalar, order });
-  if (fiyatGosterim && shouldShowUnitAsMain(activeList, pr, fiyatGosterim)) {
-    return pr.finalUnitPrice * (pr.kur || 1);
-  }
-  return pr.finalPrice * (pr.kur || 1);
+  return pr.finalUnitPrice * (pr.kur || 1);
 }
 
 /* ---------- Biçimlendirme ---------- */

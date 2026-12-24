@@ -95,7 +95,8 @@ test('Ozel liste (BAYI) ayni birim+carpandaki Varsayilan fiyatla karsilastirilir
   assert.equal(pr.crossed, 160);
   assert.equal(pr.showCrossed, true);
   assert.equal(pr.badge, 25);
-  assert.equal(sortPriceTL({ p, ozelList: [bayiKoli], isCustomList: true, defaultList: [defKoli] }), 120);
+  // Fiyata göre sıralama adet başı: 120 TL / 20 = 6 TL (koli toplamı adet fiyatıyla karşılaştırılmaz)
+  assert.equal(sortPriceTL({ p, ozelList: [bayiKoli], isCustomList: true, defaultList: [defKoli] }), 6);
 });
 
 test('pickDefaultUnitRow ve sortPriceTL: Adet/Koli modu ve kolisiz urunde Adet fallback', async () => {
@@ -112,10 +113,10 @@ test('pickDefaultUnitRow ve sortPriceTL: Adet/Koli modu ve kolisiz urunde Adet f
   assert.equal(pickDefaultUnitRow([adetRow], 'koli').id, 60);
   assert.equal(pickDefaultUnitRow([kgRow], 'koli').id, 62);
 
-  // Tek satir Koli (x20, 8 TL, %5 iskonto): birim modunda 7.60, koli modunda 152.00 ile siralanir
+  // Tek satir Koli (x20, 8 TL, %5 iskonto): gosterim modu ne olursa olsun adet basi 7.60 ile siralanir
   const ayran = { id: 6, name: 'Y.O AYRAN', price: 8, carpan: 20, unit: 'Koli', fiyatlar: [koliRow], categoryIds: [], pbSembol: '₺', pbKisaAd: 'TRY', pbKur: 1 };
   assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'birim' }) - 7.6) < 0.001);
-  assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'koli' }) - 152) < 0.001);
+  assert.ok(Math.abs(sortPriceTL({ p: ayran, ozelList: [koliRow], fiyatGosterim: 'koli' }) - 7.6) < 0.001);
 });
 
 test('Dinamik birim secimi: Paket/Poset/Koli/Adet eslesmesi ve eksik birimde Adet fallback', async () => {
@@ -144,7 +145,8 @@ test('Dinamik birim secimi: Paket/Poset/Koli/Adet eslesmesi ve eksik birimde Ade
   assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'Paket'), false);
   assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'Koli'), true);
   assert.equal(shouldShowUnitAsMain([paket], { unit: 'Paket', carpan: 6 }, 'birim'), true);
-  assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'Paket' }) - 57) < 0.001);
+  // Siralama her modda adet basi: 57 TL / 6 = 9.50
+  assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'Paket' }) - 9.5) < 0.001);
   assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'Koli' }) - 9.5) < 0.001);
   assert.ok(Math.abs(sortPriceTL({ p: tekPaket, ozelList: [paket], fiyatGosterim: 'birim' }) - 9.5) < 0.001);
 

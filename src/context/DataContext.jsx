@@ -41,6 +41,10 @@ const mapPriceRow = (f) => ({
   adet_gr: f.adet_gr != null ? parseFloat(f.adet_gr) : null,
 });
 
+const mapMarkaRow = (m) => ({ ...m, gorsel: resolveGorselUrl(m.gorsel), iskontoOrani: m.iskonto_orani != null ? String(m.iskonto_orani) : null, iskontoTipi: m.iskonto_tipi || null });
+const mapCategoryRow = (c) => ({ id: c.id, name: c.kategori_adi, kategori_adi: c.kategori_adi, sira: c.sira || 0, parentId: c.ust_kategori_id, iskontoOrani: c.iskonto_orani != null ? String(c.iskonto_orani) : null, iskontoTipi: c.iskonto_tipi || null });
+const SETTINGS_DEFAULTS = { site_adi: 'Bostan Manav', logo: '', favicon: '', varsayilan_gorsel_tipi: 'elma', varsayilan_gorsel_url: '' };
+
 const mapProductRow = (p) => {
   const fiyatlar = Array.isArray(p.fiyatlar) ? p.fiyatlar.map(mapPriceRow) : [];
   const primary = fiyatlar[0] || null;
@@ -131,15 +135,15 @@ export function DataProvider({ children }) {
         const settings = settingsRes.ok ? await settingsRes.json() : {};
         const mrk = markalarRes.ok ? await markalarRes.json() : [];
         const kdv = kdvRes.ok ? await kdvRes.json() : [];
-        setMarkalar(Array.isArray(mrk) ? mrk.map(m => ({ ...m, gorsel: resolveGorselUrl(m.gorsel), iskontoOrani: m.iskonto_orani != null ? String(m.iskonto_orani) : null, iskontoTipi: m.iskonto_tipi || null })) : []);
+        setMarkalar(Array.isArray(mrk) ? mrk.map(mapMarkaRow) : []);
         setKdvOranlari(Array.isArray(kdv) ? kdv : []);
         if (settings && typeof settings === 'object') {
-          const merged = { site_adi: 'Bostan Manav', logo: '', favicon: '', varsayilan_gorsel_tipi: 'elma', varsayilan_gorsel_url: '', ...settings };
+          const merged = { ...SETTINGS_DEFAULTS, ...settings };
           setSiteSettings(merged);
           try { localStorage.setItem('siteSettings', JSON.stringify(merged)); } catch {}
         }
 
-        setCategories(Array.isArray(cats) ? cats.map(c => ({ id: c.id, name: c.kategori_adi, kategori_adi: c.kategori_adi, sira: c.sira || 0, parentId: c.ust_kategori_id, iskontoOrani: c.iskonto_orani != null ? String(c.iskonto_orani) : null, iskontoTipi: c.iskonto_tipi || null })) : []);
+        setCategories(Array.isArray(cats) ? cats.map(mapCategoryRow) : []);
         setProducts(Array.isArray(prods) ? prods.map(mapProductRow) : []);
         setUnits(Array.isArray(brm) ? brm.map(b => ({ id: b.id, name: b.birim_adi })) : []);
 
@@ -196,13 +200,40 @@ export function DataProvider({ children }) {
     } catch { setApiError('Müşteri listesi yenilenemedi.'); }
   };
 
+  // Başarılıysa true döner; hata olursa mevcut veri kalır ve false döner
   const refetchProducts = async () => {
     try {
       const res = await fetch(`${API_URL}/urunler`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const prods = await res.json();
       setProducts(Array.isArray(prods) ? prods.map(mapProductRow) : []);
-    } catch { /* sessizce hata yut, mevcut veri kalsin */ }
+      return true;
+    } catch { return false; }
+  };
+
+  /*
+   * Müşteri ekranı için bütün katalog: ürünler, reyonlar (indirimleriyle), markalar (indirimleriyle) ve ayarlar
+   * (indirim öncelik sırası, görünüm). Hepsi gelirse birlikte uygulanır ve true döner; biri bile gelmezse
+   * hiçbir şey değişmez ve false döner ("fiyatlar güncel" yazısı buna göre söner).
+   */
+  const refetchCatalog = async () => {
+    try {
+      const [prodsRes, catsRes, markalarRes, settingsRes] = await Promise.all([
+        fetch(`${API_URL}/urunler`), fetch(`${API_URL}/kategoriler`), fetch(`${API_URL}/markalar`), fetch(`${API_URL}/ayarlar`),
+      ]);
+      if (![prodsRes, catsRes, markalarRes, settingsRes].every(r => r.ok)) return false;
+      const [prods, cats, mrk, settings] = await Promise.all([prodsRes.json(), catsRes.json(), markalarRes.json(), settingsRes.json()]);
+      if (!Array.isArray(prods) || !Array.isArray(cats) || !Array.isArray(mrk)) return false;
+      setProducts(prods.map(mapProductRow));
+      setCategories(cats.map(mapCategoryRow));
+      setMarkalar(mrk.map(mapMarkaRow));
+      if (settings && typeof settings === 'object') {
+        const merged = { ...SETTINGS_DEFAULTS, ...settings };
+        setSiteSettings(merged);
+        try { localStorage.setItem('siteSettings', JSON.stringify(merged)); } catch { /* depolama dolu */ }
+      }
+      return true;
+    } catch { return false; }
   };
 
   // CATEGORIES
@@ -809,7 +840,7 @@ export function DataProvider({ children }) {
       units, addUnit, updateUnit, deleteUnit,
       markalar, addMarka, updateMarka, deleteMarka,
       kdvOranlari, addKdvOrani, updateKdvOrani, deleteKdvOrani, refetchKdvOranlari,
-      loading, uploadingImage, apiError, clearApiError: () => setApiError(null), refetchProducts,
+      loading, uploadingImage, apiError, clearApiError: () => setApiError(null), refetchProducts, refetchCatalog,
       siteSettings, updateSiteSettings,
       fetchData: fetchDataWrapper
     }}>

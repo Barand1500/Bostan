@@ -110,6 +110,12 @@ html.cp-resizing, html.cp-resizing * { cursor: col-resize !important; user-selec
 .cp-rates-sync:hover { color: var(--acc); }
 .cp-rates-sync:hover svg { transform: rotate(180deg); }
 .cp-rates-sync.is-busy svg { animation: cp-spin .8s linear infinite; }
+/* Yenilenemedi: "Güncel" yerine turuncu uyarı (kırmızı yalnızca silme ve stok yok için) */
+.cp-rates-sync.is-stale, .cp-rates-sync.is-stale:hover { color: var(--deal-deep); }
+.cp-rates-sync.is-stale small { color: var(--deal); }
+.cp-rates-sync.is-stale b { color: var(--deal-deep); }
+.cp-rates-sync.is-stale:hover svg { transform: none; }
+.cp-rates.is-sheet .cp-rates-sync.is-stale { background: var(--deal-soft); }
 @media (max-width: 1180px) { .cp-rate { padding: 0 12px; } .cp-rates-sync { padding-left: 12px; } }
 .cp-cartpill { position: relative; height: 44px; padding: 0 16px 0 14px; border-radius: 14px; display: inline-flex; align-items: center; gap: 9px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 700; font-size: 14px; transition: background .2s, border-color .2s, box-shadow .2s; }
 .cp-cartpill:hover { border-color: var(--acc-ring); }
