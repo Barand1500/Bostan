@@ -192,8 +192,11 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     const t = canvasTex(at.canvas, { aniso });
     const m = new THREE.Mesh(mergeAll(list), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
     root.add(m);
+    return m;
   };
-  atlasMesh(signQ, signAt);
+  // Reyon tabelası tıklanır (decor.js): her reyonun iki yüzü, yüz başına iki üçgen → üçgen / 4 = reyon sırası
+  const signs = atlasMesh(signQ, signAt);
+  if (signs) signs.userData = { kind: 'sign', aisleOf: (fi) => Math.floor(fi / 4) };
   atlasMesh(capQ, capAt);
   atlasMesh(topQ, topAt);
 
@@ -359,7 +362,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(new THREE.Mesh(g, M[key]));
   });
 
-  return { root, doors, checkout: k, cashier, floor, materials: M };
+  return { root, doors, checkout: k, cashier, floor, materials: M, signs };
 }
 
 /**

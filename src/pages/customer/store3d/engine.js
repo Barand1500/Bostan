@@ -4,6 +4,7 @@ import { DIM, aisleAt, standFor } from './layout';
 import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
+import { buildDecor, decorPlan } from './decor';
 import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
 
 /*
@@ -82,8 +83,9 @@ export default class StoreEngine {
     this.reduced = !!o.reduced;
     this.sound = o.sound;
     this.canvas = canvas;
-    this.nav = buildNav(o.layout);
-    this.solids = o.layout.solids;
+    // Dekorun katı engelleri (fırsat adası, sepetler, saksılar) da çarpışmaya ve yol bulmaya girer
+    this.solids = [...o.layout.solids, ...decorPlan(o.layout, o.highlights || [], { mobile: !!o.mobile }).solids];
+    this.nav = buildNav({ ...o.layout, solids: this.solids });
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: !this.mobile, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.mobile ? 1.5 : 2));
@@ -120,6 +122,9 @@ export default class StoreEngine {
     this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
     this.world = buildWorld(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
     scene.add(this.world.root);
+    // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
+    this.decor = buildDecor(this.layout, { highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced, dv: o.dv, cut: cutOf, signs: this.world.signs });
+    scene.add(this.decor.group);
 
     this.cart = buildCart();
     this.cart.group.position.set(0, 0, -0.62);
@@ -477,7 +482,7 @@ export default class StoreEngine {
 
   /* ================= Açık yöntemler (React) ================= */
 
-  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); } }
+  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); this.decor.hover(null); } }
   setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
   getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw }; }
   getRoute() { return this.route?.points || null; }
@@ -848,7 +853,7 @@ export default class StoreEngine {
       this.click(e.clientX, e.clientY, e.pointerType === 'mouse');
     };
     this.onCancel = () => { down = null; };
-    this.onLeave = () => { this.hover.inside = false; this.frame.visible = false; this.setHover(null); };
+    this.onLeave = () => { this.hover.inside = false; this.frame.visible = false; this.setHover(null); this.decor.hover(null); };
     this.onWheel = (e) => {
       if (this.mode !== 'walk' || blocked()) return;
       e.preventDefault();
@@ -866,7 +871,7 @@ export default class StoreEngine {
   }
 
   pickables() {
-    const list = [this.world.floor, this.cart.group, this.world.checkout];
+    const list = [this.world.floor, this.cart.group, this.world.checkout, ...this.decor.pickables];
     this.rt.forEach(rt => {
       if (rt.photos?.mf && rt.d < 14) list.push(rt.photos.mf);
       if (rt.labels?.mesh && rt.d < 14) list.push(rt.labels.mesh);
@@ -889,6 +894,7 @@ export default class StoreEngine {
         return { kind: 'product', rt, si, pid: rt.a.slots[si].pid };
       }
       if (kind === 'cart' || kind === 'checkout' || kind === 'hand') return { kind };
+      if (kind === 'sign' || kind === 'decor') { const d = this.decor.hit(h, kind, this); if (d) return d; continue; }
       if (kind === 'floor') return { kind, point: h.point, dist: h.distance };
     }
     return null;
@@ -931,6 +937,7 @@ export default class StoreEngine {
     if (hit.kind === 'product') this.pick(hit.rt, hit.si);
     else if (hit.kind === 'cart') this.on.cart?.();
     else if (hit.kind === 'checkout') this.walkToCheckout();
+    else if (hit.kind === 'decor') this.decor.pick(hit, this);
     else if (hit.kind === 'floor' && hit.dist < 40) this.walkToPoint(hit.point.x, hit.point.z);
   }
 
@@ -946,8 +953,17 @@ export default class StoreEngine {
 
   doHover() {
     this.hover.dirty = false;
-    if (this.mode !== 'walk') { this.frame.visible = false; return; }
+    if (this.mode !== 'walk') { this.frame.visible = false; this.decor.hover(null); return; }
     const hit = this.hitTest(this.hover.x, this.hover.y);
+    if (hit?.kind === 'decor') {
+      this.frame.visible = false;
+      this.setHover(null);
+      this.decor.hover(hit, this.hover.x, this.hover.y, this);
+      this.canvas.style.cursor = 'pointer';
+      if (!this.auto) this.ring.visible = false;
+      return;
+    }
+    this.decor.hover(null);
     if (hit?.kind === 'product') {
       this.placeFrame(hit.rt, hit.si);
       this.setHover(hit.pid, this.hover.x, this.hover.y);
@@ -1197,6 +1213,7 @@ export default class StoreEngine {
     this.updateHand(dt);
     this.updateBasket(dt);
     this.updateFx(dt);
+    this.decor.update(dt, this.t, this);
     this.tStream -= dt;
     if (this.tStream <= 0) { this.tStream = 0.3; this.stream(); this.checkAisle(); }
     this.pumpQueue();
@@ -1245,6 +1262,7 @@ export default class StoreEngine {
       });
     });
     this.world.cashier?.dispose();
+    this.decor.dispose();
     this.routeTex.dispose();
     this.routeMat.dispose();
     this.envRT.dispose();

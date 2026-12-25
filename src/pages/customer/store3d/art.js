@@ -816,3 +816,502 @@ export function drawBarcode(x, code, bx, by, bw, bh) {
   x.fillText(s, bx + bw / 2, by + bh);
   x.textAlign = 'left';
 }
+
+/* ---------- Dekor (decor.js): mağaza adı, afişler, LED pano, fırsat adası, karşılama ---------- */
+
+/** Rengi beyaza doğru açar: [r, g, b] → css */
+const soften = (rgb, k) => `rgb(${rgb.map(v => Math.round(v + (255 - v) * k)).join(', ')})`;
+
+/** Görseli kutunun ortasına oturtur, altına yumuşak gölge düşer */
+function drawCentered(ctx, src, bx, by, bw, bh, shadow = true) {
+  const k = Math.min(bw / src.width, bh / src.height);
+  const dw = src.width * k;
+  const dh = src.height * k;
+  const dx = bx + (bw - dw) / 2;
+  const dy = by + (bh - dh) / 2;
+  if (shadow) {
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 1);
+    g.addColorStop(0, 'rgba(18, 26, 62, 0.22)');
+    g.addColorStop(1, 'rgba(18, 26, 62, 0)');
+    ctx.save();
+    ctx.translate(bx + bw / 2, dy + dh - 2);
+    ctx.scale(dw * 0.52, Math.max(6, dh * 0.07));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.drawImage(src, dx, dy, dw, dh);
+}
+
+/** Yuvarlak köşeli etiket; dönen genişlik */
+function pill(ctx, x, y, text, { bg, fg, px, padX, h, border = null }) {
+  ctx.font = font(800, px);
+  const w = ctx.measureText(text).width + padX * 2;
+  ctx.fillStyle = bg;
+  rr(ctx, x, y, w, h, h / 2);
+  ctx.fill();
+  if (border) { ctx.strokeStyle = border; ctx.lineWidth = Math.max(1, px / 9); ctx.stroke(); }
+  ctx.fillStyle = fg;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, x + padX, y + h / 2 + px * 0.04);
+  return w;
+}
+
+/**
+ * Mağaza adı: ışıklı kanal harfler (şeffaf zemin, hafif indigo hale), solda logo karesi.
+ * Tuval genişliği yazıya göre; dönen { canvas, letter } (letter: harf yüksekliğinin tuval yüksekliğine oranı).
+ */
+export function nameSignCanvas(text, { logo = null } = {}) {
+  const H = 360;
+  const name = String(text || '').trim() || 'Bostan';
+  const tile = 232;
+  const gap = 64;
+  const pad = 72;
+  const m = makeCanvas(8, 8).getContext('2d');
+  let px = 196;
+  m.font = font(800, px);
+  const room = 2048 - pad * 2 - tile - gap;
+  const tw0 = m.measureText(name).width;
+  if (tw0 > room) px = Math.max(80, Math.floor(px * (room / tw0)));
+  m.font = font(800, px);
+  const tw = m.measureText(name).width;
+  const W = Math.min(2048, Math.ceil(pad * 2 + tile + gap + tw));
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  const cy = H / 2;
+
+  // Logo karesi: beyaz akrilik, altta indigo kalınlık
+  const lx = pad;
+  const ly = cy - tile / 2;
+  x.save();
+  x.shadowColor = 'rgba(79, 99, 224, 0.45)';
+  x.shadowBlur = 40;
+  x.fillStyle = '#c7cff6';
+  rr(x, lx, ly + 10, tile, tile, 54);
+  x.fill();
+  x.restore();
+  x.fillStyle = '#9eabef';
+  rr(x, lx, ly + 10, tile, tile, 54);
+  x.fill();
+  const lg = x.createLinearGradient(0, ly, 0, ly + tile);
+  lg.addColorStop(0, '#ffffff');
+  lg.addColorStop(1, '#eef1fd');
+  x.fillStyle = lg;
+  rr(x, lx, ly, tile, tile, 54);
+  x.fill();
+  if (logo && logo.width) {
+    const k = Math.min((tile * 0.7) / logo.width, (tile * 0.7) / logo.height);
+    x.drawImage(logo, lx + (tile - logo.width * k) / 2, ly + (tile - logo.height * k) / 2, logo.width * k, logo.height * k);
+  } else {
+    x.fillStyle = C.acc;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = font(800, tile * 0.58);
+    x.fillText(name.charAt(0).toLocaleUpperCase('tr-TR'), lx + tile / 2, cy + tile * 0.04);
+  }
+
+  // Harfler: hale, kalınlık (aşağıdan bakılınca görünen yan yüz), ışıklı yüz
+  const tx = lx + tile + gap;
+  const ty = cy + px * 0.02;
+  x.textAlign = 'left';
+  x.textBaseline = 'middle';
+  x.font = font(800, px);
+  x.save();
+  x.shadowColor = 'rgba(79, 99, 224, 0.6)';
+  x.shadowBlur = 44;
+  x.fillStyle = C.accDeep;
+  x.fillText(name, tx, ty + 6);
+  x.restore();
+  for (let i = 9; i >= 1; i--) {
+    x.fillStyle = i > 5 ? '#1c2678' : '#27339c';
+    x.fillText(name, tx + i * 0.25, ty + i * 1.15);
+  }
+  const g = x.createLinearGradient(0, ty - px * 0.42, 0, ty + px * 0.42);
+  g.addColorStop(0, '#8a99f8');
+  g.addColorStop(0.55, C.acc);
+  g.addColorStop(1, '#4356d6');
+  x.fillStyle = g;
+  x.fillText(name, tx, ty);
+  x.lineWidth = 2.5;
+  x.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+  x.strokeText(name, tx, ty);
+  return { canvas: c, letter: (px * 0.74) / H };
+}
+
+export const POSTER = { w: 288, h: 404 };
+
+const BADGE = {
+  indirim: (it) => ({ text: `%${it.pct} İndirim`, bg: C.deal, fg: '#fff' }),
+  yeni: () => ({ text: 'Yeni', bg: C.acc, fg: '#fff' }),
+  fiyat: () => ({ text: 'Fiyatı Güncellendi', bg: '#fff', fg: C.accDeep }),
+  az: () => ({ text: 'Stokta Az', bg: C.ink2, fg: '#fff' }),
+};
+
+/**
+ * Duvar afişi (atlas hücresi): üstte görsel paneli ve rozet; altta marka, ad (verideki gibi), fiyat.
+ * it: highlights öğesi { kind, name, brand, price, old, pct, sym, unit } · img: kesilmiş görsel { canvas, avg } ya da tuval ya da null
+ */
+export function drawPoster(ctx, ox, oy, w, h, it, img) {
+  const s = w / POSTER.w;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  const pad = 14 * s;
+  const ph = h * 0.58;
+  const avg = img?.avg || [206, 214, 240];
+  const g = ctx.createLinearGradient(0, pad, 0, pad + ph);
+  g.addColorStop(0, soften(avg, 0.9));
+  g.addColorStop(1, soften(avg, 0.76));
+  ctx.fillStyle = g;
+  rr(ctx, pad, pad, w - pad * 2, ph, 16 * s);
+  ctx.fill();
+  const src = img?.canvas || img;
+  if (src && src.width) drawCentered(ctx, src, pad + 26 * s, pad + 46 * s, w - pad * 2 - 52 * s, ph - 62 * s);
+  else drawCarton(ctx, pad + 40 * s, pad + 40 * s, w - pad * 2 - 80 * s, ph - 60 * s, it.name, nameHue(it.name), 'kutu');
+  const b = (BADGE[it.kind] || BADGE.yeni)(it);
+  pill(ctx, pad + 12 * s, pad + 12 * s, b.text, { bg: b.bg, fg: b.fg, px: 15 * s, padX: 12 * s, h: 30 * s, border: b.bg === '#fff' ? 'rgba(47, 63, 184, 0.25)' : null });
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  let y = pad + ph + 27 * s;
+  const tw = w - pad * 2 - 4 * s;
+  if (it.brand) {
+    ctx.font = font(700, 13 * s);
+    ctx.fillStyle = C.mute;
+    ctx.fillText(fitText(ctx, it.brand, tw), pad + 2 * s, y);
+    y += 21 * s;
+  }
+  ctx.font = font(800, 18.5 * s);
+  ctx.fillStyle = C.ink;
+  const lines = wrapText(ctx, it.name, tw, 2);
+  lines.forEach((l, i) => ctx.fillText(l, pad + 2 * s, y + i * 23 * s));
+
+  // Fiyat: eski fiyat üstte çizili, yeni fiyat altta büyük
+  const by = h - pad - 2 * s;
+  const deal = it.kind === 'indirim';
+  ctx.font = font(800, 31 * s);
+  ctx.fillStyle = deal ? C.deal : C.ink;
+  const pt = money(it.price, it.sym);
+  ctx.fillText(fitText(ctx, pt, tw), pad + 2 * s, by);
+  if (deal && it.old) {
+    ctx.font = font(650, 15 * s);
+    ctx.fillStyle = C.mute2;
+    const ot = money(it.old, it.sym);
+    const oy2 = by - 36 * s;
+    ctx.fillText(ot, pad + 3 * s, oy2);
+    const ow = ctx.measureText(ot).width;
+    ctx.strokeStyle = C.mute2;
+    ctx.lineWidth = 1.6 * s;
+    ctx.beginPath(); ctx.moveTo(pad + 2 * s, oy2 - 5 * s); ctx.lineTo(pad + 4 * s + ow, oy2 - 5 * s); ctx.stroke();
+  }
+  if (it.unit) {
+    ctx.font = font(650, 13 * s);
+    ctx.fillStyle = C.mute;
+    ctx.textAlign = 'right';
+    ctx.fillText(fitText(ctx, it.unit, w * 0.4), w - pad - 2 * s, deal && it.old ? by - 36 * s : by - 38 * s);
+  }
+  ctx.restore();
+}
+
+/** Marka afişi (öne çıkan ürün azsa): logo, marka adı, ürün sayısı, reyon */
+export function drawBrandPoster(ctx, ox, oy, w, h, { brand, count, aisle }, logo) {
+  const s = w / POSTER.w;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  const pad = 14 * s;
+  const ph = h * 0.53;
+  ctx.fillStyle = C.tint;
+  rr(ctx, pad, pad, w - pad * 2, ph, 16 * s);
+  ctx.fill();
+  const src = logo?.canvas || logo;
+  if (src && src.width) drawCentered(ctx, src, pad + 40 * s, pad + 40 * s, w - pad * 2 - 80 * s, ph - 80 * s, false);
+  else {
+    ctx.fillStyle = C.acc;
+    ctx.beginPath(); ctx.arc(w / 2, pad + ph / 2, 62 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = font(800, 64 * s);
+    ctx.fillText(String(brand).trim().charAt(0).toLocaleUpperCase('tr-TR'), w / 2, pad + ph / 2 + 3 * s);
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const tw = w - pad * 2 - 4 * s;
+  ctx.font = font(700, 13 * s);
+  ctx.fillStyle = C.acc;
+  ctx.fillText('Marka', pad + 2 * s, pad + ph + 30 * s);
+  ctx.font = font(800, 25 * s);
+  ctx.fillStyle = C.ink;
+  wrapText(ctx, brand, tw, 2).forEach((l, i) => ctx.fillText(l, pad + 2 * s, pad + ph + 60 * s + i * 29 * s));
+  ctx.font = font(650, 15 * s);
+  ctx.fillStyle = C.mute;
+  ctx.fillText(`${count} ürün`, pad + 2 * s, h - pad - 50 * s);
+  if (aisle) {
+    ctx.font = font(750, 14 * s);
+    ctx.fillStyle = C.accDeep;
+    ctx.fillText(fitText(ctx, `Reyon ${aisle.num} · ${aisle.label}`, tw), pad + 2 * s, h - pad - 18 * s);
+  }
+  ctx.restore();
+}
+
+/** Reyon afişi (öne çıkan ürün azsa): numara, ad, ürün sayısı, reyondan dört ürün */
+export function drawAislePoster(ctx, ox, oy, w, h, { num, label, count }, imgs = []) {
+  const s = w / POSTER.w;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  const pad = 14 * s;
+  const ph = h * 0.53;
+  ctx.fillStyle = C.tint;
+  rr(ctx, pad, pad, w - pad * 2, ph, 16 * s);
+  ctx.fill();
+  const list = imgs.filter(Boolean).slice(0, 4);
+  const cw = (w - pad * 2 - 36 * s) / 2;
+  const ch = (ph - 36 * s) / 2;
+  list.forEach((im, i) => {
+    const cx = pad + 12 * s + (i % 2) * (cw + 12 * s);
+    const cy = pad + 12 * s + Math.floor(i / 2) * (ch + 12 * s);
+    ctx.fillStyle = '#fff';
+    rr(ctx, cx, cy, cw, ch, 12 * s);
+    ctx.fill();
+    drawCentered(ctx, im.canvas || im, cx + 10 * s, cy + 10 * s, cw - 20 * s, ch - 20 * s, false);
+  });
+  ctx.fillStyle = C.acc;
+  ctx.beginPath(); ctx.arc(w - pad - 30 * s, pad + 30 * s, 22 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  fitFont(ctx, String(num), 800, Math.round(22 * s), 10, 34 * s);
+  ctx.fillText(String(num), w - pad - 30 * s, pad + 31 * s);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const tw = w - pad * 2 - 4 * s;
+  ctx.font = font(700, 13 * s);
+  ctx.fillStyle = C.acc;
+  ctx.fillText(`Reyon ${num}`, pad + 2 * s, pad + ph + 30 * s);
+  ctx.font = font(800, 25 * s);
+  ctx.fillStyle = C.ink;
+  wrapText(ctx, label, tw, 2).forEach((l, i) => ctx.fillText(l, pad + 2 * s, pad + ph + 60 * s + i * 29 * s));
+  ctx.font = font(650, 15 * s);
+  ctx.fillStyle = C.mute;
+  ctx.fillText(`${count} ürün`, pad + 2 * s, h - pad - 50 * s);
+  ctx.font = font(750, 14 * s);
+  ctx.fillStyle = C.accDeep;
+  ctx.fillText('Oraya yürü', pad + 2 * s, h - pad - 18 * s);
+  ctx.restore();
+}
+
+/** Afişin arkasındaki yumuşak duvar gölgesi */
+export function softRectCanvas() {
+  const c = makeCanvas(128, 160);
+  const x = c.getContext('2d');
+  // Şekil tuvalin dışında çizilir, yalnız bulanık gölgesi içeri düşer (filter desteklemeyen tarayıcılarda da çalışır)
+  x.shadowColor = 'rgba(18, 26, 62, 0.5)';
+  x.shadowBlur = 20;
+  x.shadowOffsetX = 1000;
+  x.fillStyle = '#000';
+  rr(x, 26 - 1000, 26, 76, 108, 6);
+  x.fill();
+  return c;
+}
+
+/** Yerde yuvarlak temas gölgesi */
+export function blobCanvas() {
+  const c = makeCanvas(128, 128);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(18, 26, 62, 0.34)');
+  g.addColorStop(0.6, 'rgba(18, 26, 62, 0.12)');
+  g.addColorStop(1, 'rgba(18, 26, 62, 0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  return c;
+}
+
+/** Üstüne gelinen tabela, afiş, ürün: indigo ışıltılı çerçeve (en-boy oranına göre) */
+export function glowCanvas(aspect) {
+  const H = aspect >= 1 ? 256 : 512;
+  const W = Math.round(H * aspect);
+  const m = 34;
+  const c = makeCanvas(W + m * 2, H + m * 2);
+  const x = c.getContext('2d');
+  x.shadowColor = 'rgba(79, 99, 224, 0.9)';
+  x.shadowBlur = 24;
+  x.strokeStyle = C.acc;
+  x.lineWidth = 9;
+  rr(x, m - 4, m - 4, W + 8, H + 8, Math.min(W, H) * 0.08);
+  x.stroke();
+  return { canvas: c, margin: m / H };
+}
+
+/**
+ * LED pano yazısı: tuvalin her pikseli bir LED. Parçalar ({ text, color } ya da { gap }) yan yana yazılır,
+ * sonra kenarlar keskinleştirilir (yarım yanan LED olmaz). Dönen: yazının genişliği.
+ */
+export function drawLedText(ctx, x0, rows, parts, maxW) {
+  ctx.font = font(800, Math.round(rows * 0.7));
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  const base = Math.round(rows * 0.76);
+  let px = x0;
+  for (const p of parts) {
+    if (p.gap) { px += p.gap; continue; }
+    const t = maxW ? fitText(ctx, p.text, Math.max(10, x0 + maxW - px)) : p.text;
+    ctx.fillStyle = p.color;
+    ctx.fillText(t, px, base);
+    px += ctx.measureText(t).width;
+    if (maxW && px >= x0 + maxW) break;
+  }
+  const w = Math.ceil(px - x0);
+  if (w > 0) {
+    const d = ctx.getImageData(x0, 0, w, rows);
+    const a = d.data;
+    for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 96 ? 255 : 0;
+    ctx.putImageData(d, x0, 0);
+  }
+  return w;
+}
+
+/** Kasadaki yürüyen bant: koyu kauçuk, enine ince kabartılar (v boyunca tekrarlanır) */
+export function beltCanvas() {
+  const c = makeCanvas(64, 128);
+  const x = c.getContext('2d');
+  x.fillStyle = '#2a2e3b';
+  x.fillRect(0, 0, 64, 128);
+  for (let y = 0; y < 128; y += 16) {
+    x.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    x.fillRect(0, y, 64, 3);
+    x.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    x.fillRect(0, y + 3, 64, 2);
+  }
+  return c;
+}
+
+/** Plastik market sepeti duvarı: delikli ızgara (şeffaf delikler), üstte dolu kenar */
+export function basketCanvas() {
+  const c = makeCanvas(128, 128);
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, 128, 128);
+  x.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 4; j++) {
+      rr(x, 8 + i * 20, 34 + j * 22, 13, 15, 4);
+      x.fill();
+    }
+  }
+  x.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+/** Fırsat adasının başlığı: turuncu pano, beyaz yazı */
+export function dealHeaderCanvas(title, sub) {
+  const W = 768;
+  const H = 360;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#f97316');
+  g.addColorStop(1, C.dealDeep);
+  x.fillStyle = g;
+  rr(x, 0, 0, W, H, 56);
+  x.fill();
+  x.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  rr(x, 14, 14, W - 28, H - 28, 44);
+  x.fill();
+  x.fillStyle = '#fff';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  fitFont(x, title, 800, 112, 50, W - 90);
+  x.fillText(fitText(x, title, W - 90), W / 2, sub ? H * 0.42 : H / 2);
+  if (sub) {
+    x.font = font(700, 50);
+    x.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    x.fillText(fitText(x, sub, W - 100), W / 2, H * 0.74);
+  }
+  return c;
+}
+
+/** Fırsat adasında ürünün önündeki fiyat kartı: turuncu oran, fiyat */
+export function drawDealTag(ctx, ox, oy, w, h, it) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  rr(ctx, 2, 2, w - 4, h - 4, 12);
+  ctx.fill();
+  let left = 14;
+  if (it.kind === 'indirim') {
+    ctx.fillStyle = C.deal;
+    rr(ctx, 2, 2, h * 0.98, h - 4, 12);
+    ctx.fill();
+    ctx.fillRect(h * 0.6, 2, h * 0.4, h - 4);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitFont(ctx, `%${it.pct}`, 800, Math.round(h * 0.4), 14, h * 0.86);
+    ctx.fillText(`%${it.pct}`, h * 0.5, h / 2 + 2);
+    left = h + 10;
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.ink;
+  const t = money(it.price, it.sym);
+  fitFont(ctx, t, 800, Math.round(h * 0.4), 12, w - left - 10);
+  ctx.fillText(t, left, h / 2 + 2);
+  ctx.restore();
+}
+
+/** Girişte yerdeki karşılama yazısı (zemine yapışık; şeffaf zemin, yazının üstü mağazanın içine bakar) */
+export function welcomeCanvas(siteName) {
+  const W = 1024;
+  const H = 360;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(79, 99, 224, 0.5)';
+  x.lineWidth = 6;
+  rr(x, 8, 8, W - 16, H - 16, 64);
+  x.stroke();
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(79, 99, 224, 0.86)';
+  fitFont(x, 'Hoş geldiniz', 800, 136, 60, W - 160);
+  x.fillText('Hoş geldiniz', W / 2, siteName ? H * 0.44 : H / 2);
+  if (siteName) {
+    x.font = font(700, 50);
+    x.fillStyle = 'rgba(47, 63, 184, 0.62)';
+    x.fillText(fitText(x, siteName, W - 200), W / 2, H * 0.75);
+  }
+  return c;
+}
+
+/** Duvardaki marka şeridinin karesi: beyaz zemin, ortada logo */
+export function drawBrandTile(ctx, ox, oy, w, h, logo, name) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  rr(ctx, 2, 2, w - 4, h - 4, 18);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const src = logo?.canvas || logo;
+  if (src && src.width) drawCentered(ctx, src, w * 0.14, h * 0.16, w * 0.72, h * 0.68, false);
+  else {
+    ctx.fillStyle = C.ink2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitFont(ctx, name, 800, Math.round(h * 0.3), 14, w * 0.8);
+    ctx.fillText(fitText(ctx, name, w * 0.8), w / 2, h / 2 + 2);
+  }
+  ctx.restore();
+}
