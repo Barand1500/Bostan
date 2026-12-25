@@ -1537,3 +1537,355 @@ export function themeSkyCanvas(mood) {
   x.fillRect(0, 0, 8, 512);
   return c;
 }
+
+/* ---------- Raflar: etiket, raf dokuları, koli, soğutucu (shelves.js, packages.js) ---------- */
+
+/** Raf etiketi: indirimli ürün turuncu etiket (aynı kurallar), diğerleri drawLabel */
+export function drawShelfLabel(ctx, ox, oy, info) {
+  if (!info.deal || info.out) { drawLabel(ctx, ox, oy, info); return; }
+  const { w, h } = LABEL;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(0, 0, w, h);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#f26a1b');
+  g.addColorStop(1, C.deal);
+  ctx.fillStyle = g;
+  rr(ctx, 2, 2, w - 4, h - 4, 10);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fillRect(4, 4, w - 8, 3);
+  const left = 16;
+  const rightW = 150;
+  const nameW = w - left - rightW - 14;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  ctx.font = font(750, 19);
+  const lines = wrapText(ctx, info.name, nameW, 2);
+  lines.forEach((l, i) => ctx.fillText(l, left, 30 + i * 22));
+  const unitY = lines.length > 1 ? 80 : 60;
+  ctx.font = font(800, 15);
+  const tw = ctx.measureText(info.deal).width + 14;
+  ctx.fillStyle = '#fff';
+  rr(ctx, left, unitY - 15, tw, 20, 6);
+  ctx.fill();
+  ctx.fillStyle = C.dealDeep;
+  ctx.fillText(info.deal, left + 7, unitY);
+  ctx.font = font(650, 15);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.fillText(fitText(ctx, info.unit || '', nameW - tw - 8), left + tw + 8, unitY);
+  const rx = w - 14;
+  ctx.textAlign = 'right';
+  if (info.crossed != null) {
+    ctx.font = font(650, 15);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    const t = money(info.crossed, info.sym);
+    ctx.fillText(t, rx, 22);
+    const cw = ctx.measureText(t).width;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(rx - cw, 17); ctx.lineTo(rx, 17); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff';
+  const priceY = info.crossed != null ? 52 : 46;
+  const txt = money(info.price, info.sym);
+  let px = 30;
+  ctx.font = font(800, px);
+  while (px > 18 && ctx.measureText(txt).width > rightW) { px -= 1; ctx.font = font(800, px); }
+  ctx.fillText(txt, rx, priceY);
+  if (info.kdv) {
+    ctx.font = font(650, 13.5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fillText(info.kdv, rx, h - 14);
+  }
+  ctx.restore();
+}
+
+
+/** Delikli arka panel (beyaz ya da antrasit metal); 1 karo = 0,25 m */
+export function pegboardCanvas(base = '#fbfcfe', hole = 'rgba(18, 26, 62, 0.08)', rim = 'rgba(255, 255, 255, 0.6)') {
+  const c = makeCanvas(256, 256);
+  const x = c.getContext('2d');
+  x.fillStyle = base;
+  x.fillRect(0, 0, 256, 256);
+  const rnd = seeded(11);
+  for (let k = 0; k < 1400; k++) {
+    x.fillStyle = `rgba(0, 0, 0, ${rnd() * 0.018})`;
+    x.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+  }
+  for (let i = 16; i < 256; i += 32) {
+    for (let j = 16; j < 256; j += 32) {
+      x.fillStyle = rim;
+      x.beginPath(); x.arc(i + 0.8, j + 1, 3.6, 0, Math.PI * 2); x.fill();
+      x.fillStyle = hole;
+      x.beginPath(); x.arc(i, j, 3.2, 0, Math.PI * 2); x.fill();
+    }
+  }
+  return c;
+}
+
+/** Sıcak meşe: lifler u boyunca (tekrarlanır); dark: koyu ceviz */
+export function oakCanvas(dark = false) {
+  const c = makeCanvas(1024, 128);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, dark ? '#7a5a40' : '#e2bd8a');
+  g.addColorStop(0.5, dark ? '#6c4e37' : '#d9b07a');
+  g.addColorStop(1, dark ? '#765640' : '#dfb985');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 1024, 128);
+  const rnd = seeded(dark ? 23 : 17);
+  for (let i = 0; i < 90; i++) {
+    const y = rnd() * 128;
+    x.strokeStyle = dark ? `rgba(40, 24, 12, ${0.06 + rnd() * 0.14})` : `rgba(140, 86, 34, ${0.05 + rnd() * 0.13})`;
+    x.lineWidth = 0.5 + rnd() * 1.8;
+    x.beginPath();
+    const f = 50 + rnd() * 90;
+    const a = 1 + rnd() * 3;
+    for (let px = 0; px <= 1024; px += 12) x.lineTo(px, y + Math.sin(px / f + i) * a + Math.sin(px / 9 + i * 3) * 0.3);
+    x.stroke();
+  }
+  for (let k = 0; k < 7; k++) {
+    const cx = rnd() * 1024;
+    const cy = rnd() * 128;
+    x.strokeStyle = dark ? 'rgba(30, 18, 8, 0.12)' : 'rgba(130, 78, 30, 0.1)';
+    x.lineWidth = 1;
+    for (let r = 2; r < 12; r += 2.5) { x.beginPath(); x.ellipse(cx, cy, r * 3, r * 0.7, 0, 0, Math.PI * 2); x.stroke(); }
+  }
+  return c;
+}
+
+/** Ahşap çıtalı arka panel (yatay çıtalar, aralarında gölgeli oluk) */
+export function slatCanvas() {
+  const c = makeCanvas(512, 256);
+  const x = c.getContext('2d');
+  x.drawImage(oakCanvas(false), 0, 0, 1024, 128, 0, 0, 512, 256);
+  for (let y = 0; y < 256; y += 64) {
+    x.fillStyle = 'rgba(70, 40, 16, 0.55)';
+    x.fillRect(0, y, 512, 6);
+    x.fillStyle = 'rgba(255, 240, 215, 0.35)';
+    x.fillRect(0, y + 6, 512, 2);
+  }
+  return c;
+}
+
+/** Raf altı ışığının arka panele vurduğu yumuşak parıltı (üstte parlak, aşağı söner) */
+export function ledGlowCanvas() {
+  const c = makeCanvas(8, 128);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+  g.addColorStop(0.25, 'rgba(255, 255, 255, 0.35)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 8, 128);
+  return c;
+}
+
+/** Soğutucu iç arka paneli: soğuk beyaz, üstte daha parlak */
+export function fridgeBackCanvas() {
+  const c = makeCanvas(8, 256);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.5, '#eef6ff');
+  g.addColorStop(1, '#dbe9f9');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 8, 256);
+  return c;
+}
+
+/** Soğutucu cam kapı: hafif mavi, iki çapraz yansıma, altta buğu */
+export function glassCanvas() {
+  const W = 256;
+  const H = 512;
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(214, 232, 255, 0.13)';
+  x.fillRect(0, 0, W, H);
+  const streak = (x0, w, a) => {
+    x.save();
+    x.translate(x0, 0);
+    x.transform(1, 0, -0.42, 1, 0, 0);
+    const g = x.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    g.addColorStop(0.5, `rgba(255, 255, 255, ${a})`);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, w, H);
+    x.restore();
+  };
+  streak(150, 70, 0.3);
+  streak(250, 26, 0.24);
+  streak(390, 110, 0.12);
+  const f = x.createLinearGradient(0, H, 0, H * 0.78);
+  f.addColorStop(0, 'rgba(235, 245, 255, 0.28)');
+  f.addColorStop(1, 'rgba(235, 245, 255, 0)');
+  x.fillStyle = f;
+  x.fillRect(0, H * 0.78, W, H * 0.22);
+  x.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  x.lineWidth = 3;
+  x.strokeRect(1.5, 1.5, W - 3, H - 3);
+  return c;
+}
+
+/** Soğutucu dolabın üst bandı: reyon adı, kar tanesi, buz mavisi ışık çizgisi */
+export function canopyCanvas(name, len) {
+  const H = 128;
+  const W = Math.max(256, Math.min(2048, Math.round((H * len) / 0.36)));
+  const c = makeCanvas(W, H);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#2a3446');
+  g.addColorStop(1, '#1b2231');
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  x.fillRect(0, 0, W, 3);
+  const lg = x.createLinearGradient(0, H - 16, 0, H);
+  lg.addColorStop(0, 'rgba(143, 211, 255, 0)');
+  lg.addColorStop(1, 'rgba(143, 211, 255, 0.85)');
+  x.fillStyle = lg;
+  x.fillRect(0, H - 16, W, 16);
+  const flake = (cx, cy, r) => {
+    x.save();
+    x.translate(cx, cy);
+    x.strokeStyle = '#9fdcff';
+    x.lineWidth = 3.4;
+    x.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      x.rotate(Math.PI / 3);
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -r); x.stroke();
+      x.beginPath(); x.moveTo(0, -r * 0.55); x.lineTo(r * 0.26, -r * 0.78); x.moveTo(0, -r * 0.55); x.lineTo(-r * 0.26, -r * 0.78); x.stroke();
+    }
+    x.restore();
+  };
+  x.textBaseline = 'middle';
+  x.textAlign = 'center';
+  x.fillStyle = '#fff';
+  const label = String(name || '');
+  fitFont(x, label, 800, 62, 30, W * 0.6);
+  const t = fitText(x, label, W * 0.6);
+  const tw = x.measureText(t).width;
+  x.fillText(t, W / 2, H / 2 - 2);
+  flake(W / 2 - tw / 2 - 52, H / 2 - 2, 24);
+  flake(W / 2 + tw / 2 + 52, H / 2 - 2, 24);
+  if (W > 1100) {
+    x.font = font(700, 24);
+    x.fillStyle = 'rgba(190, 228, 255, 0.85)';
+    x.textAlign = 'left';
+    x.fillText('Soğuk Reyon', 40, H / 2 - 2);
+    x.textAlign = 'right';
+    x.fillText('Soğuk Reyon', W - 40, H / 2 - 2);
+  }
+  return c;
+}
+
+/**
+ * Koli atlası: 0 düz kraft yan, 1 bantlı üst, 2 "TOPTAN" baskısı, 3.. reyon adları.
+ * Dönen: { canvas, uv(i) → [u0, v0, u1, v1], count }
+ */
+export function cartonAtlas(names) {
+  const cw = 256;
+  const ch = 160;
+  const n = 3 + names.length;
+  const cols = 8;
+  const rows = Math.min(12, Math.ceil(n / cols));
+  const c = makeCanvas(cols * cw, rows * ch);
+  const x = c.getContext('2d');
+  const rnd = seeded(29);
+  const count = Math.min(n, cols * rows);
+  for (let i = 0; i < count; i++) {
+    const ox = (i % cols) * cw;
+    const oy = Math.floor(i / cols) * ch;
+    x.save();
+    x.beginPath(); x.rect(ox, oy, cw, ch); x.clip();
+    const tone = 196 + Math.round(rnd() * 14);
+    const g = x.createLinearGradient(ox, oy, ox, oy + ch);
+    g.addColorStop(0, `rgb(${tone + 8}, ${tone - 34}, ${tone - 92})`);
+    g.addColorStop(1, `rgb(${tone - 4}, ${tone - 46}, ${tone - 104})`);
+    x.fillStyle = g;
+    x.fillRect(ox, oy, cw, ch);
+    for (let k = 0; k < 900; k++) {
+      x.fillStyle = rnd() < 0.5 ? `rgba(90, 55, 20, ${rnd() * 0.08})` : `rgba(255, 230, 190, ${rnd() * 0.08})`;
+      x.fillRect(ox + rnd() * cw, oy + rnd() * ch, 1 + rnd() * 3, 1);
+    }
+    // oluklu mukavvanın ince çizgileri
+    x.strokeStyle = 'rgba(110, 70, 30, 0.05)';
+    x.lineWidth = 1;
+    for (let k = 4; k < ch; k += 6) { x.beginPath(); x.moveTo(ox, oy + k); x.lineTo(ox + cw, oy + k); x.stroke(); }
+    if (i === 1) {
+      // üst: ortadan geçen koli bandı
+      x.fillStyle = 'rgba(214, 178, 122, 0.9)';
+      x.fillRect(ox, oy + ch / 2 - 18, cw, 36);
+      x.fillStyle = 'rgba(255, 248, 230, 0.35)';
+      x.fillRect(ox, oy + ch / 2 - 18, cw, 6);
+      x.fillStyle = 'rgba(90, 55, 20, 0.25)';
+      x.fillRect(ox, oy + ch / 2 - 1, cw, 2);
+    } else if (i >= 2) {
+      // ön: bant ucu, çerçeveli baskı, "bu taraf yukarı" okları
+      x.fillStyle = 'rgba(214, 178, 122, 0.85)';
+      x.fillRect(ox + cw / 2 - 18, oy, 36, 30);
+      const ink = 'rgba(62, 38, 18, 0.82)';
+      x.strokeStyle = ink;
+      x.lineWidth = 3;
+      x.strokeRect(ox + 26, oy + 44, cw - 52, 74);
+      x.fillStyle = ink;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      const label = i === 2 ? 'TOPTAN' : names[i - 3];
+      fitFont(x, label, 800, 40, 16, cw - 72);
+      x.fillText(fitText(x, label, cw - 72), ox + cw / 2, oy + 82);
+      x.lineWidth = 3;
+      x.lineCap = 'round';
+      [ox + cw - 46, ox + cw - 30].forEach(ax => {
+        x.beginPath(); x.moveTo(ax, oy + 150); x.lineTo(ax, oy + 128); x.moveTo(ax - 5, oy + 134); x.lineTo(ax, oy + 128); x.lineTo(ax + 5, oy + 134); x.stroke();
+      });
+      x.font = font(700, 13);
+      x.textAlign = 'left';
+      x.fillText(i === 2 ? 'KOLİ' : 'TOPTAN', ox + 26, oy + 140);
+    }
+    x.restore();
+  }
+  const uv = (i) => {
+    const k = Math.min(i, count - 1);
+    const px = (k % cols) * cw;
+    const py = Math.floor(k / cols) * ch;
+    return [(px + 1) / c.width, 1 - (py + ch - 1) / c.height, (px + cw - 1) / c.width, 1 - (py + 1) / c.height];
+  };
+  return { canvas: c, uv, count };
+}
+
+/** Palet tahtası: açık çam */
+export function palletCanvas() {
+  const c = makeCanvas(512, 64);
+  const x = c.getContext('2d');
+  x.fillStyle = '#dcc39a';
+  x.fillRect(0, 0, 512, 64);
+  const rnd = seeded(41);
+  for (let i = 0; i < 40; i++) {
+    const y = rnd() * 64;
+    x.strokeStyle = `rgba(150, 110, 60, ${0.08 + rnd() * 0.14})`;
+    x.lineWidth = 0.6 + rnd() * 1.4;
+    x.beginPath();
+    for (let px = 0; px <= 512; px += 16) x.lineTo(px, y + Math.sin(px / 40 + i) * 1.4);
+    x.stroke();
+  }
+  return c;
+}
+
+/** Streç film: yarı saydam, dikey parlak şeritler */
+export function wrapCanvas() {
+  const c = makeCanvas(256, 128);
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255, 255, 255, 0.10)';
+  x.fillRect(0, 0, 256, 128);
+  const rnd = seeded(53);
+  for (let i = 0; i < 18; i++) {
+    x.fillStyle = `rgba(255, 255, 255, ${0.05 + rnd() * 0.16})`;
+    x.fillRect(rnd() * 256, 0, 2 + rnd() * 10, 128);
+  }
+  for (let y = 0; y < 128; y += 16) { x.fillStyle = 'rgba(255, 255, 255, 0.08)'; x.fillRect(0, y, 256, 3); }
+  return c;
+}

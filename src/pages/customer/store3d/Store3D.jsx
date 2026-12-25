@@ -210,7 +210,7 @@ export default function Store3D({
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
   const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : 1}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
-  const layout = useMemo(() => buildLayout(groupAisles(products, kids, catById, config.reyon)), [products, kids, catById, config.reyon]);
+  const layout = useMemo(() => buildLayout(groupAisles(products, kids, catById, config.reyon), { cold: config.reyon?.soguk, pallets: config.goster?.koli !== false }), [products, kids, catById, config.reyon, config.goster]);
   // Reyon düzeni ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
   const cfgKey = useMemo(() => JSON.stringify([config.reyon, config.goster, resolveTheme(config).shelf]), [config]);
 

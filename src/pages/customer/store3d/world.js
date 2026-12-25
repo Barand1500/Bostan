@@ -5,6 +5,7 @@ import * as art from './art';
 import { buildCashier } from './person';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import { FLOOR_LOOK, MOODS, themeTextures } from './theme';
+import { buildShelves } from './shelves';
 
 /*
  * Mağazanın durağan kısmı: zemin, tavan, duvarlar, cephe (camlar, kapılar, tabela), meydan, raflar,
@@ -134,24 +135,9 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const add = (k, g) => G[k].push(g);
 
   /* ---------- Raflar ---------- */
-  aisles.forEach(a => {
-    const L = a.zf - a.zb;
-    const zc = (a.zf + a.zb) / 2;
-    for (const side of ['L', 'R']) {
-      const nx = side === 'L' ? 1 : -1;
-      const fx = side === 'L' ? a.xc - D.AISLE_W / 2 : a.xc + D.AISLE_W / 2;
-      add('panel', box(0.03, D.GON_H, L, fx - nx * 0.485, D.GON_H / 2, zc));
-      add('metal', box(0.46, 0.14, L, fx - nx * 0.24, 0.07, zc));
-      add('white', box(0.5, 0.04, L, fx - nx * 0.25, D.GON_H + 0.02, zc));
-      D.LEVELS.forEach(y => {
-        add('wood', box(0.46, 0.03, L, fx - nx * 0.25, y - 0.015, zc));
-        add('rail', box(0.014, 0.078, L, fx - nx * 0.01, y - 0.042, zc));
-      });
-      for (let s = 0; s <= a.S; s++) add('white', box(0.48, D.GON_H, 0.035, fx - nx * 0.25, D.GON_H / 2, a.zf - s * D.SEC_W));
-      add('white', box(0.5, D.GON_H + 0.04, 0.03, fx - nx * 0.25, (D.GON_H + 0.04) / 2, a.zf + 0.015));
-      add('white', box(0.5, D.GON_H + 0.04, 0.03, fx - nx * 0.25, (D.GON_H + 0.04) / 2, a.zb - 0.015));
-    }
-  });
+  // Temalı gondollar, soğutucu dolaplar, koliler ve paletler (shelves.js)
+  const shelves = buildShelves(layout, { config, aniso, mobile });
+  root.add(shelves.root);
 
   /* ---------- Tabelalar, raf uçları, raf başlıkları (atlaslı) ---------- */
   const signAt = buildAtlas(aisles.length, 512, 150);
@@ -333,8 +319,12 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   kG.white.push(box(checkout.w, 0.9, checkout.d, 0, 0.45, 0));
   kG.accent.push(box(checkout.w + 0.02, 0.16, checkout.d + 0.02, 0, 0.72, 0));
   kG.dark.push(box(1.5, 0.05, 0.5, -0.32, 0.925, 0));
-  kG.dark.push(box(0.42, 0.28, 0.05, 0.78, 1.3, 0.05));
-  kG.metal.push(cyl(0.02, 0.32, 0.78, 1.06, 0.05));
+  // İnce, kasiyere dönük yatık kasa ekranı: kasiyerin önünü kapatmaz
+  const scr = new THREE.BoxGeometry(0.32, 0.2, 0.02);
+  scr.rotateX(-0.35);
+  scr.translate(1.0, 1.12, 0.12);
+  kG.dark.push(scr);
+  kG.metal.push(cyl(0.015, 0.16, 1.0, 1.0, 0.1));
   Object.entries(kG).forEach(([m, list]) => { if (list.length) k.add(new THREE.Mesh(mergeAll(list), M[m])); });
   const kT = canvasTex(art.bandCanvas('Kasa', { sub: 'Siparişi tamamla', w: 1024, h: 300, logo: false }), { aniso });
   const kMat = new THREE.MeshBasicMaterial({ map: kT, toneMapped: false });
@@ -366,7 +356,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(new THREE.Mesh(g, M[key]));
   });
 
-  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
+  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, shelves, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
 }
 
 /**

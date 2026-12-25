@@ -88,8 +88,10 @@ function slotPos(a, side, s, lv, j) {
 /**
  * Plan: koridorlar, raf gözleri, katı engeller (raflar, duvarlar, kasa), sınırlar.
  * groups: groupAisles() çıktısı.
+ * opts.cold: soğutucu dolap olacak kök kategori id'leri (Ayarlar > 3D Mağaza: reyon.soguk); reyona `cold` bayrağı
+ * opts.pallets: sıra uçlarında, dış rafların arkasında palet üstünde koliler (goster.koli)
  */
-export function buildLayout(groups) {
+export function buildLayout(groups, { cold = [], pallets = true } = {}) {
   const { SLOTS, SEC_W, LEVELS, FACE_D, AISLE_W, PITCH, MIN_SEC, MAX_SEC, PROM, CROSS, SIDE, BACK, DOOR_W } = DIM;
   const n = groups.length;
   const perRow = Math.max(1, Math.min(n, 12, Math.max(3, Math.ceil(Math.sqrt(n * 1.6)))));
@@ -99,6 +101,8 @@ export function buildLayout(groups) {
   const aisles = [];
   const solids = [];
   const where = new Map();   // ürün id → { a: koridor, slot: ilk göz }
+  const coldIds = new Set((Array.isArray(cold) ? cold : []).map(String));
+  const palletList = [];
   let zFront = -PROM;
 
   rows.forEach((row, r) => {
@@ -112,6 +116,7 @@ export function buildLayout(groups) {
         xc: x0 + i * PITCH, zf: zFront, zb: zFront - S * SEC_W, S, products: [], slots: [], subMarks: [],
       };
       a.label = g.parts > 1 ? `${g.name} · ${g.part}` : g.name;
+      a.cold = g.catId != null && coldIds.has(String(g.catId));
 
       // Göz sırası: sol yüz, sonra sağ yüz; her bölümde üst raftan alta, soldan sağa
       const order = [];
@@ -157,6 +162,21 @@ export function buildLayout(groups) {
       solids.push({ x0: fr, x1: fr + FACE_D, z0: a.zb, z1: a.zf, kind: 'shelf' });
       aisles.push(a);
     });
+    // Palet: sıranın iki ucunda, en dıştaki rafın arkasına yaslı (yan koridorda, yürüyüşü kapatmaz)
+    if (pallets) {
+      [aisles[aisles.length - row.length], aisles[aisles.length - 1]].forEach((a, k) => {
+        const sgn = k === 0 ? -1 : 1;
+        const back = a.xc + sgn * (AISLE_W / 2 + FACE_D);
+        const len = a.zf - a.zb;
+        const n = Math.max(1, Math.floor(len / 2.6));
+        for (let q = 0; q < n; q++) {
+          const z = a.zf - (len * (q + 0.5)) / n;
+          const x0 = sgn < 0 ? back - 0.06 - 0.8 : back + 0.06;
+          palletList.push({ x: x0 + 0.4, z, w: 0.8, d: 1.2, side: sgn, a: a.idx });
+          solids.push({ x0, x1: x0 + 0.8, z0: z - 0.6, z1: z + 0.6, kind: 'pallet' });
+        }
+      });
+    }
     zFront -= depth + CROSS;
   });
 
@@ -181,7 +201,7 @@ export function buildLayout(groups) {
   solids.push({ x0: kx - 1.2, x1: kx + 1.2, z0: -3.0, z1: -2.2, kind: 'checkout' });
   solids.push({ x0: kx + 0.25, x1: kx + 0.85, z0: -2.2, z1: -1.68, kind: 'person' }); // kasiyer
 
-  return { dims: DIM, perRow, aisles, solids, bounds, plaza, checkout, where };
+  return { dims: DIM, perRow, aisles, solids, bounds, plaza, checkout, where, pallets: palletList };
 }
 
 /** Bir noktanın içinde olduğu koridor (yoksa -1): rafların arasında, ön ve arka uçlarda biraz pay */

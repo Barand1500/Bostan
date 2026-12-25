@@ -8,6 +8,7 @@ import { buildDecor, decorPlan } from './decor';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
+import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -195,9 +196,9 @@ export default class StoreEngine {
     const sh = [];
     this.layout.aisles.forEach(a => a.slots.forEach(s => {
       if (a.products[s.pi].p.inStock === false) return;
-      const g = new THREE.PlaneGeometry(0.24, DIM.ITEM_W * 1.05);
+      const g = new THREE.PlaneGeometry(0.42, DIM.ITEM_W * 1.02);
       g.rotateX(-Math.PI / 2);
-      g.translate(s.faceX - s.nx * 0.15, s.y + 0.003, s.z);
+      g.translate(s.faceX - s.nx * 0.25, s.y + 0.003, s.z);
       sh.push(g);
     }));
     if (sh.length) {
@@ -227,14 +228,17 @@ export default class StoreEngine {
       cutOf(dv.url, 256).then(c => {
         if (!ph.alive) return;
         ctx.clearRect(x, y, CELL.w, CELL.h);
-        if (c) art.drawFitted(ctx, c.canvas, x, y, CELL.w, CELL.h, 6);
-        else art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), 'kutu');
+        if (c) {
+          art.drawFitted(ctx, c.canvas, x, y, CELL.w, CELL.h, 6);
+          ph.rack?.setItem(pi, itemFromCut(p.name, c, CELL, 6, 'box'));
+        } else ph.rack?.setItem(pi, itemCarton(p.name, CELL, art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), 'kutu'), 'kutu'));
         ph.dirty = true;
       });
       return;
     }
     ctx.clearRect(x, y, CELL.w, CELL.h);
-    art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), dv.kind || 'kutu');
+    const kind = dv.kind || 'kutu';
+    ph.rack?.setItem(pi, itemCarton(p.name, CELL, art.drawCarton(ctx, x, y, CELL.w, CELL.h, p.name, art.nameHue(p.name), kind), kind));
   }
 
   loadPhotos(rt) {
@@ -251,29 +255,21 @@ export default class StoreEngine {
       return [x / canvas.width, 1 - (y + CELL.h) / canvas.height, (x + CELL.w) / canvas.width, 1 - y / canvas.height];
     };
     const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, lastUp: 0 };
+    ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
+    // Ürünler 3B paket (packages.js): fotoğraf önde, arkasında siluetinden gövde, yer varsa 2-3 sıra
+    ph.rack = createRack({
+      a, tex: ph.tex, cell: CELL, cellXY: (pi) => { const r = cellRect(pi); return [r.x, r.y]; }, size: [canvas.width, canvas.height],
+      items: a.products.map(pr => itemPlaceholder(pr.p.name, CELL)), mobile: this.mobile, cold: !!a.cold,
+    });
+    ph.slotQuad = ph.rack.slotQuad;
+    ph.quadSlot = ph.rack.quadSlot;
     a.products.forEach((pr, pi) => {
       if (pr.p.image) { const { x, y } = cellRect(pi); this.drawPlaceholder(ctx, x, y); } else this.drawNoImage(ph, pi, pr.p);
     });
-    ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
-    const front = [];
-    const back = [];
-    ph.slotQuad = [];
-    ph.quadSlot = [];
-    a.slots.forEach((s, si) => {
-      if (a.products[s.pi].p.inStock === false) { ph.slotQuad.push(-1); return; }
-      const uv = uvOf(s.pi);
-      ph.slotQuad.push(front.length);
-      ph.quadSlot.push(si);
-      front.push(quad(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z, s.nx, 0, DIM.ITEM_W, DIM.ITEM_H, uv));
-      back.push(quad(s.faceX - s.nx * 0.26, s.y + DIM.ITEM_H / 2, s.z, s.nx, 0, DIM.ITEM_W, DIM.ITEM_H, uv));
-    });
-    if (front.length) {
-      ph.mf = new THREE.Mesh(mergeAll(front), new THREE.MeshBasicMaterial({ map: ph.tex, alphaTest: 0.5, toneMapped: false }));
-      ph.mb = new THREE.Mesh(mergeAll(back), new THREE.MeshBasicMaterial({ map: ph.tex, alphaTest: 0.5, toneMapped: false, color: 0xb4b9c8 }));
+    if (ph.quadSlot.length) {
+      ph.mf = ph.rack.pick; // seçme vekili (görünmez): ön yüz + orta kanat
       ph.mf.userData = { kind: 'photos', rt };
-      ph.orig = ph.mf.geometry.attributes.position.array.slice();
-      ph.origB = ph.mb.geometry.attributes.position.array.slice();
-      this.scene.add(ph.mf, ph.mb);
+      this.scene.add(ph.rack.group);
     }
     rt.photos = ph;
     a.products.forEach((pr, pi) => { if (pr.p.image) this.queue.push({ rt, ph, pi, url: pr.p.image, p: pr.p }); });
@@ -284,7 +280,7 @@ export default class StoreEngine {
     if (!ph) return;
     if (this.hand?.rt === rt) return;
     ph.alive = false;
-    [ph.mf, ph.mb].forEach(m => { if (m) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } });
+    ph.rack.dispose();
     ph.tex.dispose();
     rt.photos = null;
   }
@@ -338,6 +334,8 @@ export default class StoreEngine {
       const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
       const dz = Math.max(a.zb - pz, 0, pz - a.zf);
       rt.d = Math.hypot(dx, dz);
+      // Uzak koridorda paketler tek sıra ve kaba gövdeyle çizilir
+      if (rt.photos?.rack.setLod(rt.d > (this.mobile ? 3.5 : 5) ? 1 : 0)) rt.photos.dirty = true;
     });
     const list = [...this.rt].sort((p, q) => p.d - q.d);
     let built = 0;
@@ -361,6 +359,7 @@ export default class StoreEngine {
         if (c) {
           job.ph.ctx.clearRect(x, y, CELL.w, CELL.h);
           art.drawFitted(job.ph.ctx, c.canvas, x, y, CELL.w, CELL.h, 5);
+          job.ph.rack.setItem(job.pi, itemFromCut(job.p.name, c, CELL, 5));
         } else this.drawNoImage(job.ph, job.pi, job.p);
         job.ph.dirty = true;
       });
@@ -375,7 +374,7 @@ export default class StoreEngine {
       while (lb.todo.length && budget > 0) {
         const pi = lb.todo.shift();
         const { x, y } = lb.cellRect(pi);
-        art.drawLabel(lb.ctx, x, y, this.o.describe(rt.a.products[pi].p));
+        art.drawShelfLabel(lb.ctx, x, y, this.o.describe(rt.a.products[pi].p));
         budget--;
       }
       lb.dirty = true;
@@ -386,23 +385,17 @@ export default class StoreEngine {
   flushTextures() {
     for (const rt of this.rt) {
       const ph = rt.photos;
-      if (ph?.dirty && this.t - ph.lastUp > 0.2) { ph.tex.needsUpdate = true; ph.dirty = false; ph.lastUp = this.t; }
+      if (ph?.dirty && this.t - ph.lastUp > 0.2) { ph.tex.needsUpdate = true; ph.dirty = false; ph.lastUp = this.t; ph.rack.update(); }
       const lb = rt.labels;
       if (lb?.dirty && (!lb.todo.length || this.t - (lb.lastUp || 0) > 0.25)) { lb.tex.needsUpdate = true; lb.dirty = false; lb.lastUp = this.t; }
     }
   }
 
-  /** Elde tutulan ürünün raftaki yeri boş görünsün */
+  /** Elde tutulan ürün raftan kalkar: öndeki paket gizlenir, arkadaki sıra görünür */
   hideSlot(rt, si, hidden) {
     const ph = rt.photos;
-    if (!ph?.mf) return;
-    const qi = ph.slotQuad[si];
-    if (qi < 0) return;
-    [[ph.mf, ph.orig], [ph.mb, ph.origB]].forEach(([m, orig]) => {
-      const arr = m.geometry.attributes.position.array;
-      for (let k = qi * 12; k < qi * 12 + 12; k++) arr[k] = hidden ? orig[qi * 12 + (k % 3)] : orig[k];
-      m.geometry.attributes.position.needsUpdate = true;
-    });
+    if (!ph?.rack || ph.slotQuad[si] < 0) return;
+    ph.rack.setHidden(si, hidden);
   }
 
   /** Fiyatlar ya da stok değişince: raflar yeniden kurulur (görseller önbellekten hızla gelir) */
@@ -564,7 +557,8 @@ export default class StoreEngine {
     this.route = { pid, st, tRe: 0, points: null, dist: 0 };
     const a = this.layout.aisles[st.aisle];
     const s = a.slots[st.slot];
-    this.pin.position.set(s.faceX - s.nx * 0.25, DIM.GON_H + 0.42, s.z);
+    this.pinY = DIM.GON_H + 0.42 + (this.world.shelves?.topClear(a.idx, s.side) || 0); // rafın üstündeki kolilerin üstünde
+    this.pin.position.set(s.faceX - s.nx * 0.25, this.pinY, s.z);
     this.pin.visible = true;
     this.updateRoute();
     // Duruyorsan yüzünü yola çevir: yerdeki çizgi hemen görünsün
@@ -651,6 +645,7 @@ export default class StoreEngine {
     g.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
     this.scene.add(g);
     this.hideSlot(rt, si, true);
+    this.world.shelves?.openDoor(a.idx, s); // soğuk reyonda önündeki cam kapı açılır
     this.hand = {
       rt, si, pid: p.id, g, front, back, kt, t: 0, phase: 'in', flip: 0, flipTo: 0,
       fromPos: g.position.clone(), fromQ: g.quaternion.clone(), owned: [frontMat],
@@ -731,6 +726,7 @@ export default class StoreEngine {
     H.kt.dispose();
     H.ownTex?.dispose();
     this.hideSlot(H.rt, H.si, false);
+    this.world.shelves?.closeDoor();
     this.hand = null;
     this.mode = 'walk';
     this.on.handClosed?.();
@@ -912,7 +908,7 @@ export default class StoreEngine {
       if (kind === 'photos' || kind === 'labels') {
         if (h.distance > 7.5) return null;
         const rt = h.object.userData.rt;
-        const qi = Math.floor(h.faceIndex / 2);
+        const qi = Math.floor(h.faceIndex / (kind === 'photos' ? PICK_TRIS : 2));
         const si = kind === 'photos' ? rt.photos.quadSlot[qi] : rt.a.products[rt.labels.quadPi[qi]].slots[0];
         return { kind: 'product', rt, si, pid: rt.a.slots[si].pid };
       }
@@ -1184,7 +1180,7 @@ export default class StoreEngine {
     }
     if (this.pin.visible) {
       this.pin.rotation.y += dt * 1.6;
-      this.pin.position.y = DIM.GON_H + 0.42 + Math.sin(this.t * 2.6) * 0.06;
+      this.pin.position.y = (this.pinY || DIM.GON_H + 0.42) + Math.sin(this.t * 2.6) * 0.06;
     }
     if (this.ring.visible) {
       const s = 1 + Math.sin(this.t * 5) * 0.06;
@@ -1235,6 +1231,7 @@ export default class StoreEngine {
     this.updateDoors(dt);
     this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
     this.updateHand(dt);
+    this.world.shelves?.update(dt);
     this.updateBasket(dt);
     this.updateFx(dt);
     this.decor.update(dt, this.t, this);
