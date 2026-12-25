@@ -13,6 +13,7 @@ import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
 import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
+import Announcer from './Announcer';
 import './store3d.css';
 
 /*
@@ -600,6 +601,16 @@ export default function Store3D({
           <button type="button" className="cp-cta s3-route-go" onClick={() => engRef.current?.followRoute()}><I.walk /> Beni götür</button>
           <button type="button" className="s3-x" onClick={() => engRef.current?.cancelRoute()} aria-label="Yol tarifini kapat"><Ico.x size={16} /></button>
         </div>
+      )}
+
+      {/* Mağaza anonsu: arada bir, gerçek veriden; bir şey açıkken bekler */}
+      {ready && (
+        <Announcer
+          enabled={!intro && config?.goster?.anons !== false}
+          busy={covered || help || bigMap || searchOpen || hand != null || !!exitWarn || !!route || !!toast}
+          highlights={highlights} layout={layout} siteName={siteName} cartCount={cartCount} sound={sound} reduced={reduced}
+          onShow={(pid) => engRef.current?.routeTo(pid)}
+        />
       )}
 
       {/* Harita */}

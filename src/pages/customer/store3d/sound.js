@@ -130,6 +130,18 @@ export default class Sound {
         this.tone(784, 0.18, { gain: 0.1 });
         this.tone(1046.5, 0.3, { gain: 0.1, at: 0.12 });
         break;
+      case 'dingdong':
+        // anons gongu: yumuşak iki ton (sol, mi bemol), çan gibi üst sesleriyle sönerek
+        [[783.99, 0], [622.25, 0.5]].forEach(([f, at]) => {
+          this.tone(f, 1.9, { gain: 0.1, at });
+          this.tone(f * 2, 0.7, { gain: 0.022, at });
+          this.tone(f * 3.01, 0.28, { gain: 0.008, at });
+        });
+        break;
+      case 'blip':
+        // anons yazısı: çok kısa, kısık tık; perde hafifçe oynar
+        this.tone(560 + Math.random() * 90, 0.045, { type: 'triangle', gain: 0.03 });
+        break;
       default:
     }
   }
