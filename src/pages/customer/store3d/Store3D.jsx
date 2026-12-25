@@ -9,7 +9,7 @@ import Packshot from '../Packshot';
 import StoreEngine from './engine';
 import { buildLayout, groupAisles } from './layout';
 import { buildHighlights } from './highlights';
-import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
@@ -171,6 +171,7 @@ function HandPanel({ p, units, cartQ, fiyatGosterim, flipped, mobile, onAdd, onD
 export default function Store3D({
   products, kids, catById, ozelFiyatlar, listOn, pricing, cart, cartLines, cartSum, cartCount,
   onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, config = DEFAULT_MAGAZA3D, onClose,
+  preview = false, previewStop = null, // Ayarlar > 3D Mağaza önizlemesi: arayüz yok, kamera kendiliğinden gezer
 }) {
   const { discount, categories, markalar, order, gorunum, dv } = pricing;
   const canvasRef = useRef(null);
@@ -179,6 +180,8 @@ export default function Store3D({
   const poseRef = useRef(null);
   const chipsRef = useRef(null);
   const searchRef = useRef(null);
+  const rootRef = useRef(null); // önizleme kabı
+  const visRef = useRef(true); // önizleme ekranda mı
   const [mobile] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [webgl] = useState(hasWebGL);
   const [sound] = useState(() => new Sound());
@@ -207,7 +210,9 @@ export default function Store3D({
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
   const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : 1}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
-  const layout = useMemo(() => buildLayout(groupAisles(products, kids, catById)), [products, kids, catById]);
+  const layout = useMemo(() => buildLayout(groupAisles(products, kids, catById, config.reyon)), [products, kids, catById, config.reyon]);
+  // Reyon düzeni ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
+  const cfgKey = useMemo(() => JSON.stringify([config.reyon, config.goster, resolveTheme(config).shelf]), [config]);
 
   const units = useCallback((p) => {
     const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, listOn);
@@ -261,7 +266,7 @@ export default function Store3D({
 
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
-    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound, config, highlights,
+    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound, config, highlights, preview, previewStop,
     tipEl: tipRef.current, start: poseRef.current,
     on: {
       ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); },
@@ -294,12 +299,25 @@ export default function Store3D({
     engRef.current = eng;
     if (import.meta.env.DEV) window.__s3 = eng; // yalnız geliştirmede: tarayıcı testleri motora buradan ulaşır
     fillBasket(eng, true);
+    if (preview && !visRef.current) eng.setActive(false);
     return () => {
       poseRef.current = { ...eng.getPose(), pitch: eng.pitch };
       eng.dispose();
       engRef.current = null;
     };
-  }, [prep, sig, webgl]);
+  }, [prep, sig, webgl, cfgKey, preview]);
+
+  // Tema (duvar, tavan, zemin, ışık) sahne yeniden kurulmadan uygulanır
+  useEffect(() => { engRef.current?.applyTheme(config); }, [config, ready]);
+
+  // Önizleme: ekranda değilken çizim durur; durak seçilince kamera oraya yürür
+  useEffect(() => {
+    if (!preview || !rootRef.current) return undefined;
+    const io = new IntersectionObserver(([en]) => { visRef.current = en.isIntersecting; engRef.current?.setActive(en.isIntersecting); });
+    io.observe(rootRef.current);
+    return () => io.disconnect();
+  }, [preview]);
+  useEffect(() => { if (preview) engRef.current?.tour?.focus(previewStop); }, [preview, previewStop, ready]);
 
   // Fiyat / indirim değişince etiketler yeniden çizilir
   useEffect(() => {
@@ -369,11 +387,12 @@ export default function Store3D({
   };
   const onPop = useEffectEvent(() => { if (!window.history.state?.s3) onClose(); });
   useEffect(() => {
+    if (preview) return undefined;
     if (!window.history.state?.s3) window.history.pushState({ ...(window.history.state || {}), s3: true }, '');
     const h = () => onPop();
     window.addEventListener('popstate', h);
     return () => window.removeEventListener('popstate', h);
-  }, []);
+  }, [preview]);
 
   const onEsc = useEffectEvent((e) => {
     if (e.key !== 'Escape' || document.querySelector('.cp-layer, .cp-pdp, .cp-umenu')) return;
@@ -387,10 +406,11 @@ export default function Store3D({
     else close();
   });
   useEffect(() => {
+    if (preview) return undefined;
     const h = (e) => onEsc(e);
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, []);
+  }, [preview]);
 
   /* ---------- Eylemler ---------- */
   const toggleSound = () => {
@@ -467,6 +487,21 @@ export default function Store3D({
   const routeP = route ? productById.get(route.pid) : null;
   const routeAisle = routeP ? layout.aisles[layout.where.get(routeP.id)?.a] : null;
   const cur = aisleIdx >= 0 ? layout.aisles[aisleIdx] : null;
+
+  if (preview) {
+    return (
+      <div ref={rootRef} className="s3-root s3-preview" aria-hidden="true">
+        {webgl ? <canvas ref={canvasRef} className="s3-canvas" tabIndex={-1} /> : <p className="s3-pv-nogl">Bu tarayıcıda 3D önizleme açılamıyor (WebGL kapalı).</p>}
+        <div className={`s3-loading${ready || !webgl ? ' is-done' : ''}`}>
+          <div className="s3-loading-in">
+            <span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>
+            <b>Önizleme hazırlanıyor</b>
+            <small>{layout.aisles.length} reyon · {products.length} ürün</small>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!webgl) {
     return (

@@ -78,8 +78,7 @@ export default function MusteriSection() {
   const dirty = !!edit && (
     MUSTERI_GORUNUM_FIELDS.some(f => !!edit[f.key] !== !!base[f.key]) ||
     unitModeKey(edit.fiyat_gosterim) !== unitModeKey(base.fiyat_gosterim) ||
-    (edit.stoksuz || 'goster') !== (base.stoksuz || 'goster') ||
-    edit.magaza3d !== base.magaza3d
+    (edit.stoksuz || 'goster') !== (base.stoksuz || 'goster')
   );
   const openCount = MUSTERI_GORUNUM_FIELDS.filter(f => v[f.key]).length;
   const unitOptions = Array.isArray(units) && units.length > 0
@@ -106,7 +105,6 @@ export default function MusteriSection() {
   const setPriceMode = (mode) => setEdit(prev => ({ ...(prev || base), fiyat_gosterim: mode }));
   const outMode = v.stoksuz === 'gizle' ? 'gizle' : 'goster';
   const setOutMode = (mode) => setEdit(prev => ({ ...(prev || base), stoksuz: mode }));
-  const set3d = (on) => setEdit(prev => ({ ...(prev || base), magaza3d: on }));
   const allOn = () => {
     const all = { ...v };
     MUSTERI_GORUNUM_FIELDS.forEach(f => { all[f.key] = true; });
@@ -124,13 +122,13 @@ export default function MusteriSection() {
 
   useSection('musteri', {
     dirty, saving,
-    summary: `${MUSTERI_GORUNUM_FIELDS.filter(f => base[f.key]).length} / ${MUSTERI_GORUNUM_FIELDS.length} bilgi açık · 3D Mağaza ${base.magaza3d ? 'açık' : 'kapalı'}`,
+    summary: `${MUSTERI_GORUNUM_FIELDS.filter(f => base[f.key]).length} / ${MUSTERI_GORUNUM_FIELDS.length} bilgi açık`,
     onSave: save, onDiscard: () => setEdit(null),
   });
 
   return (
     <>
-      <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Müşteri ürün kartlarında gösterilecek bilgileri ve 3D Mağazayı ayarlayın." />
+      <SectionHead id="musteri" icon="layout" title="Müşteri Ekranı" desc="Müşteri ürün kartlarında gösterilecek bilgileri ve fiyat gösterimini ayarlayın." />
       <div className="st-split">
         <div className="st-stack" style={{ minWidth: 0 }}>
           <Card
@@ -151,20 +149,6 @@ export default function MusteriSection() {
               </Field>
             )}
           />
-
-          <Card title="3D Mağaza">
-            <ul className="st-toggles">
-              <li id="st-f-gor-magaza3d" className={v.magaza3d ? 'is-on' : ''}>
-                <button type="button" className="st-toggle-hit" onClick={() => set3d(!v.magaza3d)} aria-label="3D Mağaza Açık" tabIndex={-1} />
-                <span className="st-toggle-ico"><I.cube size={19} /></span>
-                <div>
-                  <b>Müşterilere 3D Mağazayı Göster</b>
-                  <p>Müşteriler raflar arasında yürüyerek alışveriş yapar. Kapatınca müşteri ekranındaki 3D Mağaza düğmesi kaybolur, alışverişin geri kalanı aynen çalışır.</p>
-                </div>
-                <Switch checked={!!v.magaza3d} onChange={set3d} label="Müşterilere 3D Mağazayı Göster" />
-              </li>
-            </ul>
-          </Card>
 
           <Card title="Stokta Olmayan Ürünler" sub="Ürünler sayfasında Stokta Yok yapılan ürünler müşteri ekranında nasıl görünsün?">
             <div className="st-opts is-wide" role="radiogroup" aria-label="Stokta Olmayan Ürünler">

@@ -36,13 +36,24 @@ const PER_SEC = DIM.SLOTS * DIM.LEVELS.length;      // bir yüzde bir bölümün
 const MAX_ITEMS = 2 * DIM.MAX_SEC * PER_SEC;          // bir koridora sığan ürün (240)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** Ürünleri ana reyonlara ayırır; reyon sırası katalogdakiyle aynı. Reyonsuz ürünler en sonda "Diğer ürünler". */
-export function groupAisles(products, kids, catById) {
-  const roots = kidsOf(kids, null);
+/**
+ * Ürünleri ana reyonlara ayırır; reyon sırası katalogdakiyle aynı. Reyonsuz ürünler en sonda "Diğer ürünler".
+ * opts (Ayarlar > 3D Mağaza, config.reyon): sira'daki kök kategoriler önce o sırayla, kalanlar katalog sırasıyla;
+ * gizli'dekiler (ürünleriyle) 3D'de hiç yer almaz.
+ */
+export function groupAisles(products, kids, catById, { sira = [], gizli = [] } = {}) {
+  const hide = new Set(gizli.map(String));
+  const rank = new Map(sira.map((id, i) => [String(id), i]));
+  const roots = kidsOf(kids, null)
+    .filter(c => !hide.has(String(c.id)))
+    .map((c, i) => ({ c, r: rank.has(String(c.id)) ? rank.get(String(c.id)) : sira.length + i }))
+    .sort((a, b) => a.r - b.r)
+    .map(x => x.c);
   const rootIds = new Set(roots.map(c => c.id));
   const buckets = new Map();
   for (const p of products) {
     const chain = ancestorsOf(catById, (p.categoryIds || [])[0]);
+    if (chain[0] && hide.has(String(chain[0].id))) continue;
     const key = chain[0] && rootIds.has(chain[0].id) ? chain[0].id : 'x';
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push({ p, sub: chain[1] || null });

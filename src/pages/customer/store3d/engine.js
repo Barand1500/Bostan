@@ -5,7 +5,9 @@ import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
 import { buildDecor, decorPlan } from './decor';
-import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
+import { applyLightMood, applyWorldTheme } from './theme';
+import PreviewTour from './preview';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -105,10 +107,12 @@ export default class StoreEngine {
     pmrem.dispose();
     scene.environment = this.envRT.texture;
     scene.environmentIntensity = 0.8;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xece6db, 0.95));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xece6db, 0.95);
+    scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 0.9);
     sun.position.set(-6, 14, 9);
     scene.add(sun);
+    this.sun = sun;
     this.scene = scene;
 
     this.camera = new THREE.PerspectiveCamera(66, 1, 0.04, 400);
@@ -125,6 +129,7 @@ export default class StoreEngine {
     // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
     this.decor = buildDecor(this.layout, { highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced, dv: o.dv, cut: cutOf, signs: this.world.signs });
     scene.add(this.decor.group);
+    applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
 
     this.cart = buildCart();
     this.cart.group.position.set(0, 0, -0.62);
@@ -148,7 +153,8 @@ export default class StoreEngine {
     this.auto = null;
     this.hand = null;
     this.route = null;
-    this.mode = o.start ? 'walk' : 'intro';
+    this.preview = !!o.preview; // Ayarlar önizlemesi: giriş yok, kamera kendiliğinden gezer (preview.js)
+    this.mode = this.preview ? 'preview' : o.start ? 'walk' : 'intro';
     this.paused = false;
     this.doorOpen = 0;
     this.doorWas = false;
@@ -169,7 +175,8 @@ export default class StoreEngine {
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
 
-    this.bindInput();
+    if (this.preview) this.tour = new PreviewTour(this, { start: o.start?.stop ?? 0, focus: o.previewStop || null });
+    else this.bindInput();
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas.parentElement || canvas);
@@ -484,8 +491,24 @@ export default class StoreEngine {
 
   setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); this.decor.hover(null); } }
   setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
-  getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw }; }
+  getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw, stop: this.tour?.i }; }
   getRoute() { return this.route?.points || null; }
+
+  /** Ayarlar önizlemesi: tema değişince malzemeler, zemin dokusu ve ışık sahne yeniden kurulmadan güncellenir */
+  applyTheme(config) {
+    this.config = config || DEFAULT_MAGAZA3D;
+    const th = resolveTheme(this.config);
+    applyWorldTheme(this.world, th, this.mobile ? 2 : 8);
+    applyLightMood(this, th.light);
+  }
+
+  /** Görünmezken çizim döngüsü tamamen durur (önizleme ekran dışına kayınca) */
+  setActive(on) {
+    if (!on === !!this.idle) return;
+    this.idle = !on;
+    cancelAnimationFrame(this.raf);
+    if (on) { this.clock.getDelta(); this.raf = requestAnimationFrame(this.loop); }
+  }
 
   endIntro() {
     if (this.mode !== 'intro') return;
@@ -1207,7 +1230,8 @@ export default class StoreEngine {
     const dt = Math.min(0.25, this.clock.getDelta());
     if (document.hidden) return;
     this.t += dt;
-    if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
+    if (this.tour) this.tour.update(dt);
+    else if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
     this.updateDoors(dt);
     this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
     this.updateHand(dt);

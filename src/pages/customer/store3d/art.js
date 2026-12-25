@@ -1315,3 +1315,225 @@ export function drawBrandTile(ctx, ox, oy, w, h, logo, name) {
   }
   ctx.restore();
 }
+
+/* ---------- Ayarlar > 3D Mağaza: tema zeminleri ve gökyüzü ---------- */
+
+const hexRgb = (h) => { const n = parseInt(String(h || '#eee6da').slice(1), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgba = (c, a = 1) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`;
+// k > 0 beyaza açar, k < 0 koyulaştırır
+const shade = (c, k) => c.map(v => Math.max(0, Math.min(255, k >= 0 ? v + (255 - v) * k : v * (1 + k))));
+const mixRgb = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const seeded = (s) => { let seed = s; return () => (seed = (seed * 16807) % 2147483647) / 2147483647; };
+const lum = (c) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+
+/** Kenarlardan taşan yumuşak lekeyi karşı kenarda da çizer (doku dikişsiz tekrarlansın); kenara doğru aynı renkte söner */
+function wrapBlob(x, S, cx, cy, r, c, a) {
+  for (const ox of [-S, 0, S]) {
+    for (const oy of [-S, 0, S]) {
+      const px = cx + ox;
+      const py = cy + oy;
+      if (px + r < 0 || px - r > S || py + r < 0 || py - r > S) continue;
+      const g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, rgba(c, a));
+      g.addColorStop(1, rgba(c, 0));
+      x.fillStyle = g;
+      x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+  }
+}
+
+function grain(x, S, base, n, seed, alpha = 0.05) {
+  const rnd = seeded(seed);
+  const dk = shade(base, -0.45);
+  const lt = shade(base, 0.6);
+  for (let k = 0; k < n; k++) {
+    x.fillStyle = rgba(rnd() < 0.6 ? dk : lt, rnd() * alpha);
+    x.fillRect(rnd() * S, rnd() * S, 2, 2);
+  }
+}
+
+/** Karo: 1 m'lik iri seramik, ince derz; doku 4 × 4 karo */
+function floorKaro(x, S, base) {
+  const rnd = seeded(3);
+  const T = S / 4;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      x.fillStyle = rgba(shade(base, (rnd() - 0.5) * 0.035));
+      x.fillRect(i * T, j * T, T, T);
+      // karonun üstünde çok hafif parlaklık geçişi
+      const g = x.createLinearGradient(i * T, j * T, (i + 1) * T, (j + 1) * T);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      x.fillStyle = g;
+      x.fillRect(i * T, j * T, T, T);
+    }
+  }
+  grain(x, S, base, 9000, 11, 0.05);
+  x.fillStyle = rgba(shade(base, -0.09));
+  for (let i = 0; i <= 4; i++) {
+    x.fillRect(i * T - 2, 0, 4, S);
+    x.fillRect(0, i * T - 2, S, 4);
+  }
+}
+
+/** Ahşap parke: koridor boyunca uzanan 16 cm'lik tahtalar, şaşırtmalı ekler, ince damar */
+function floorParke(x, S, base) {
+  const rnd = seeded(17);
+  const rows = 24;
+  const h = S / rows;
+  const dark = lum(base) < 0.45;
+  const vein = shade(base, dark ? -0.4 : -0.3);
+  const joint = shade(base, dark ? -0.45 : -0.32);
+  for (let r = 0; r < rows; r++) {
+    const y = r * h;
+    let at = rnd() * S;
+    const end = at + S;
+    while (at < end - 1) {
+      // sıra sonunda kısacık parça kalmasın: kalan az ise bu tahta sona kadar uzar
+      let len = S * (0.3 + rnd() * 0.3);
+      if (end - at - len < S * 0.2) len = end - at;
+      const tone = shade(mixRgb(base, [196, 142, 92], (rnd() - 0.5) * 0.12), (rnd() - 0.5) * 0.14);
+      for (const ox of [0, -S]) {
+        const px = at + ox;
+        if (px > S || px + len < 0) continue;
+        x.fillStyle = rgba(tone);
+        x.fillRect(px, y, len, h);
+        x.save();
+        x.beginPath();
+        x.rect(px, y, len, h);
+        x.clip();
+        const lines = 5 + Math.floor(rnd() * 4);
+        for (let k = 0; k < lines; k++) {
+          const ly = y + rnd() * h;
+          const amp = 0.4 + rnd() * 1.3;
+          const wl = 40 + rnd() * 90;
+          const ph = rnd() * 6;
+          x.strokeStyle = rgba(vein, 0.05 + rnd() * 0.09);
+          x.lineWidth = 0.6 + rnd() * 1.2;
+          x.beginPath();
+          for (let q = 0; q <= len; q += 12) x.lineTo(px + q, ly + Math.sin(q / wl + ph) * amp);
+          x.stroke();
+        }
+        // ara sıra küçük budak
+        if (rnd() < 0.25) {
+          const kx = px + 20 + rnd() * Math.max(1, len - 40);
+          const ky = y + h * (0.3 + rnd() * 0.4);
+          x.fillStyle = rgba(vein, 0.16);
+          x.beginPath();
+          x.ellipse(kx, ky, 5 + rnd() * 5, 1.6 + rnd() * 1.4, 0, 0, Math.PI * 2);
+          x.fill();
+        }
+        x.restore();
+        // tahta ucu
+        x.fillStyle = rgba(joint, 0.55);
+        x.fillRect(px + len - 1, y, 1.5, h);
+      }
+      at += len;
+    }
+    // tahtalar arası ince gölge ve üst kenarda parıltı
+    x.fillStyle = rgba(joint, 0.5);
+    x.fillRect(0, y, S, 1.4);
+    x.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    x.fillRect(0, y + 1.4, S, 1.2);
+  }
+  grain(x, S, base, 4000, 23, 0.04);
+}
+
+/** Cilalı beton: yumuşak bulut lekeleri, ince agrega, 2 m'de bir kesim derzi */
+function floorBeton(x, S, base) {
+  const rnd = seeded(29);
+  x.fillStyle = rgba(base);
+  x.fillRect(0, 0, S, S);
+  for (let k = 0; k < 70; k++) {
+    const r = 70 + rnd() * 220;
+    const c = shade(base, (rnd() - 0.5) * 0.36);
+    wrapBlob(x, S, rnd() * S, rnd() * S, r, c, 0.36);
+  }
+  grain(x, S, base, 16000, 31, 0.1);
+  const rnd2 = seeded(37);
+  for (let k = 0; k < 900; k++) {
+    x.fillStyle = rgba(shade(base, rnd2() < 0.5 ? -0.25 : 0.3), 0.2 + rnd2() * 0.25);
+    x.beginPath();
+    x.arc(rnd2() * S, rnd2() * S, 0.6 + rnd2() * 1.4, 0, Math.PI * 2);
+    x.fill();
+  }
+  const cut = shade(base, -0.16);
+  for (const p of [0, S / 2]) {
+    x.fillStyle = rgba(cut, 0.75);
+    x.fillRect(p - 1, 0, 2, S);
+    x.fillRect(0, p - 1, S, 2);
+    x.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    x.fillRect(p + 1, 0, 1, S);
+    x.fillRect(0, p + 1, S, 1);
+  }
+}
+
+/** Mozaik (terrazzo) karo: 50 cm'lik karolarda mermer kırıkları; renkler zemin renginden türer */
+function floorMozaik(x, S, base) {
+  const rnd = seeded(41);
+  const n = 8;
+  const T = S / n;
+  const chips = [
+    [shade(base, -0.3), 0.5], [shade(base, -0.17), 0.7], [shade(base, 0.5), 0.85],
+    [mixRgb(base, [176, 132, 104], 0.45), 0.55], [mixRgb(base, [128, 134, 146], 0.45), 0.5],
+  ];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const x0 = i * T;
+      const y0 = j * T;
+      x.fillStyle = rgba(shade(base, (rnd() - 0.5) * 0.03));
+      x.fillRect(x0, y0, T, T);
+      for (let k = 0; k < 85; k++) {
+        const [c, a] = chips[Math.floor(rnd() * chips.length)];
+        const cx = x0 + 3 + rnd() * (T - 6);
+        const cy = y0 + 3 + rnd() * (T - 6);
+        const r = 1.2 + rnd() * rnd() * 5.5;
+        const sides = 3 + Math.floor(rnd() * 3);
+        const rot = rnd() * 6;
+        x.fillStyle = rgba(c, a * (0.75 + rnd() * 0.25));
+        x.beginPath();
+        for (let s = 0; s < sides; s++) {
+          const ang = rot + (s / sides) * Math.PI * 2;
+          const rr2 = r * (0.65 + rnd() * 0.5);
+          x.lineTo(cx + Math.cos(ang) * rr2, cy + Math.sin(ang) * rr2);
+        }
+        x.closePath();
+        x.fill();
+      }
+    }
+  }
+  grain(x, S, base, 5000, 43, 0.04);
+  x.fillStyle = rgba(shade(base, -0.12));
+  for (let i = 0; i <= n; i++) {
+    x.fillRect(i * T - 1.5, 0, 3, S);
+    x.fillRect(0, i * T - 1.5, S, 3);
+  }
+}
+
+const FLOOR_DRAW = { karo: floorKaro, parke: floorParke, beton: floorBeton, mozaik: floorMozaik };
+
+/** Tema zemini (doku 4 × 4 m); kind: FLOORS anahtarı, color: '#rrggbb' */
+export function themeFloorCanvas(kind, color) {
+  const S = 1024;
+  const c = makeCanvas(S, S);
+  const x = c.getContext('2d');
+  (FLOOR_DRAW[kind] || floorKaro)(x, S, hexRgb(color));
+  return c;
+}
+
+const SKY = {
+  gunduz: [[0, '#bcd2fb'], [0.45, '#dfe9fd'], [0.62, '#f7f9ff'], [1, '#f1eee8']],
+  sicak: [[0, '#c3d3f2'], [0.45, '#e6ebf8'], [0.6, '#fbf5ec'], [1, '#f3ebe0']],
+  aksam: [[0, '#2f3a6b'], [0.3, '#5d5f97'], [0.46, '#b88aa6'], [0.55, '#f0ad86'], [0.61, '#f8d2aa'], [1, '#e8ddd0']],
+};
+
+/** Gökyüzü ışık havasına göre: gün ışığı, sıcak öğleden sonra, akşam alacası */
+export function themeSkyCanvas(mood) {
+  const c = makeCanvas(8, 512);
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  (SKY[mood] || SKY.gunduz).forEach(([t, col]) => g.addColorStop(t, col));
+  x.fillStyle = g;
+  x.fillRect(0, 0, 8, 512);
+  return c;
+}

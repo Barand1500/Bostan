@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DIM } from './layout';
 import * as art from './art';
 import { buildCashier } from './person';
-import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
+import { FLOOR_LOOK, MOODS, themeTextures } from './theme';
 
 /*
  * Mağazanın durağan kısmı: zemin, tavan, duvarlar, cephe (camlar, kapılar, tabela), meydan, raflar,
@@ -101,13 +102,15 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const { aisles, bounds, plaza, checkout } = layout;
   const root = new THREE.Group();
   const aniso = mobile ? 2 : 8;
+  const th = resolveTheme(config); // Ayarlar > 3D Mağaza: duvar, tavan, zemin, ışık havası (theme.js)
+  const thTex = themeTextures(th, aniso);
 
   const tex = {
     wood: canvasTex(art.woodCanvas(), { repeat: true, aniso }),
-    floor: canvasTex(art.floorCanvas(), { repeat: true, aniso }),
+    floor: thTex.floor,
     stone: canvasTex(art.stoneCanvas(), { repeat: true, aniso }),
     panel: canvasTex(art.panelCanvas(), { repeat: true, aniso }),
-    sky: canvasTex(art.skyCanvas(), { mip: false }),
+    sky: thTex.sky,
   };
 
   const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -119,9 +122,9 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     rail: std({ color: 0xf2f4f9, roughness: 0.3, metalness: 0.15 }),
     accent: std({ color: art.C.acc, roughness: 0.45 }),
     accentDeep: std({ color: art.C.accDeep, roughness: 0.5 }),
-    wall: std({ color: 0xf6f7fb, roughness: 0.92 }),
-    ceiling: std({ color: 0xffffff, roughness: 1 }),
-    light: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+    wall: std({ color: th.wall, roughness: 0.92 }),
+    ceiling: std({ color: th.ceiling, roughness: 1 }),
+    light: new THREE.MeshBasicMaterial({ color: (MOODS[th.light] || MOODS.gunduz).lamp, toneMapped: false }),
     dark: std({ color: 0x2c3560, roughness: 0.42, metalness: 0.3 }),
     plant: std({ color: 0x8fb98a, roughness: 0.85, flatShading: true }),
     pot: std({ color: 0xf1ece3, roughness: 0.8 }),
@@ -208,7 +211,8 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   floorG.translate((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ + 0.3) / 2);
   worldUV(floorG, 0.25, 0.25);
   // Parlaklık kısık: tavan ışığını beyaz yansıtıp göze batmasın
-  const floor = new THREE.Mesh(floorG, std({ map: tex.floor, roughness: 0.62, metalness: 0, envMapIntensity: 0.5 }));
+  const fLook = FLOOR_LOOK[th.floor] || FLOOR_LOOK.karo;
+  const floor = new THREE.Mesh(floorG, std({ map: tex.floor, roughness: fLook.roughness, metalness: 0, envMapIntensity: fLook.env }));
   floor.userData.kind = 'floor';
   root.add(floor);
 
@@ -362,7 +366,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(new THREE.Mesh(g, M[key]));
   });
 
-  return { root, doors, checkout: k, cashier, floor, materials: M, signs };
+  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
 }
 
 /**
