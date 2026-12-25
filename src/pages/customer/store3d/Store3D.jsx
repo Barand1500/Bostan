@@ -8,6 +8,8 @@ import QtyControl from '../QtyControl';
 import Packshot from '../Packshot';
 import StoreEngine from './engine';
 import { buildLayout, groupAisles } from './layout';
+import { buildHighlights } from './highlights';
+import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
 import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
@@ -167,7 +169,7 @@ function HandPanel({ p, units, cartQ, fiyatGosterim, flipped, mobile, onAdd, onD
 
 export default function Store3D({
   products, kids, catById, ozelFiyatlar, listOn, pricing, cart, cartLines, cartSum, cartCount,
-  onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, onClose,
+  onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, config = DEFAULT_MAGAZA3D, onClose,
 }) {
   const { discount, categories, markalar, order, gorunum, dv } = pricing;
   const canvasRef = useRef(null);
@@ -231,6 +233,9 @@ export default function Store3D({
     };
   }, [pickD]);
 
+  // Öne çıkanlar (indirim, fiyatı değişen, yeni, az kalan): LED yazı, afişler, anonslar
+  const highlights = useMemo(() => buildHighlights(products, describe), [products, describe]);
+
   const kunyeOf = useCallback((p, d = pickD(p)) => ({
     name: p.name,
     rows: specRows(d).map(r => ({ ...r, label: r.k === 'koli' ? 'Koli Çarpanı' : r.label })),
@@ -255,7 +260,7 @@ export default function Store3D({
 
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
-    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound,
+    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound, config, highlights,
     tipEl: tipRef.current, start: poseRef.current,
     on: {
       ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); },

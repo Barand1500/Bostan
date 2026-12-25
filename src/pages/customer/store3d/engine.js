@@ -4,6 +4,7 @@ import { DIM, aisleAt, standFor } from './layout';
 import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
+import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -115,7 +116,9 @@ export default class StoreEngine {
     this.camera.position.y = EYE;
     scene.add(this.body);
 
-    this.world = buildWorld(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile });
+    this.config = o.config || DEFAULT_MAGAZA3D; // Ayarlar > 3D Mağaza (utils/magaza3d.js)
+    this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
+    this.world = buildWorld(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
     scene.add(this.world.root);
 
     this.cart = buildCart();
@@ -1043,7 +1046,7 @@ export default class StoreEngine {
         this.shake = 1;
         this.sound?.play('alarm');
         this.on.exitBlocked?.();
-        this.world.cashier.greet('Kasa bu tarafta!');
+        this.world.cashier?.greet('Kasa bu tarafta!');
       }
     }
     const moved = Math.hypot(nx - this.pos.x, nz - this.pos.y);
@@ -1190,7 +1193,7 @@ export default class StoreEngine {
     this.t += dt;
     if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
     this.updateDoors(dt);
-    this.world.cashier.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
+    this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
     this.updateHand(dt);
     this.updateBasket(dt);
     this.updateFx(dt);
@@ -1241,7 +1244,7 @@ export default class StoreEngine {
         m.dispose();
       });
     });
-    this.world.cashier.dispose();
+    this.world.cashier?.dispose();
     this.routeTex.dispose();
     this.routeMat.dispose();
     this.envRT.dispose();

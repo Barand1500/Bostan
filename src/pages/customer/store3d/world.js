@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DIM } from './layout';
 import * as art from './art';
 import { buildCashier } from './person';
+import { DEFAULT_MAGAZA3D } from '../../../utils/magaza3d';
 
 /*
  * Mağazanın durağan kısmı: zemin, tavan, duvarlar, cephe (camlar, kapılar, tabela), meydan, raflar,
@@ -95,7 +96,7 @@ export function buildAtlas(count, cw, ch, maxW = 2048) {
   return { canvas, ctx, rect, uv, cw, ch };
 }
 
-export function buildWorld(layout, { siteName = '', logoImg = null, mobile = false } = {}) {
+export function buildWorld(layout, { siteName = '', logoImg = null, mobile = false, config = DEFAULT_MAGAZA3D } = {}) {
   const D = DIM;
   const { aisles, bounds, plaza, checkout } = layout;
   const root = new THREE.Group();
@@ -335,10 +336,12 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   k.add(new THREE.Mesh(box(2.04, 0.626, 0.04, 0, 2.55, 0), M.accentDeep));
   k.add(new THREE.Mesh(mergeAll([cyl(0.006, 1.75, -0.8, 3.72, 0, 6), cyl(0.006, 1.75, 0.8, 3.72, 0, 6)]), M.metal));
   // Kasiyer: tezgâhın arkasında, mağazanın içine bakar; şapkasında mağaza adı
-  const cashier = buildCashier({ name: siteName || 'Bostan', aniso });
-  cashier.root.position.set(0.55, 0, 0.62);
-  cashier.root.rotation.y = Math.PI;
-  k.add(cashier.root);
+  const cashier = config.goster?.kasiyer === false ? null : buildCashier({ name: siteName || 'Bostan', aniso });
+  if (cashier) {
+    cashier.root.position.set(0.55, 0, 0.62);
+    cashier.root.rotation.y = Math.PI;
+    k.add(cashier.root);
+  }
   k.position.set(checkout.x, 0, checkout.z);
   root.add(k);
 

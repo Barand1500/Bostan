@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef
 import { flushSync } from 'react-dom';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
+import { parseMagaza3d } from '../utils/magaza3d';
 import useCatalog, { ancestorsOf, kidsOf } from './customer/useCatalog';
 import useSpotlight from './customer/useSpotlight';
 import { ShelfItem, ListRow, ListFrame, Money } from './customer/Items';
@@ -146,6 +147,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const { categories, products, markalar, updateCustomer, refetchCatalog, siteSettings } = useData();
   const gorunum = useMemo(() => parseMusteriGorunum(siteSettings?.musteri_gorunum_ayarlari), [siteSettings?.musteri_gorunum_ayarlari]);
   const dv = useMemo(() => defaultVisual(siteSettings), [siteSettings]);
+  // 3D Mağaza ayarları (Ayarlar > 3D Mağaza); kayıt yoksa eski Müşteri Ekranı anahtarına bakılır
+  const m3d = useMemo(() => parseMagaza3d(siteSettings?.magaza3d_ayarlari, gorunum.magaza3d), [siteSettings?.magaza3d_ayarlari, gorunum.magaza3d]);
 
   const [search, setSearch] = useState('');
   const [catId, setCatIdRaw] = useState(() => readLS('cp2_cat', null));
@@ -178,7 +181,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [lastOrder, setLastOrder] = useState(() => readLS(`cp3_last_${customer.id}`, null));
   const [lastOpen, setLastOpen] = useState(false);
   const [store3d, setStore3d] = useState(false);
-  const in3d = store3d && gorunum.magaza3d; // yönetici kapatırsa açık mağaza da kapanır
+  const in3d = store3d && m3d.acik; // yönetici kapatırsa açık mağaza da kapanır
 
   const wide = useMedia('(min-width: 1180px)');
   const reduced = useMedia('(prefers-reduced-motion: reduce)');
@@ -899,7 +902,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                 <button type="button" className={view === 'raf' ? 'is-on' : ''} onClick={() => setView('raf')} aria-pressed={view === 'raf'} title="Raf"><Ico.grid size={17} /></button>
                 <button type="button" className={view === 'liste' ? 'is-on' : ''} onClick={() => setView('liste')} aria-pressed={view === 'liste'} title="Liste"><Ico.list size={17} /></button>
               </div>
-              {gorunum.magaza3d && (
+              {m3d.acik && (
                 <button type="button" className="cp-3d" onClick={() => setStore3d(true)} title="3D Mağaza: raflar arasında yürüyerek alışveriş">
                   <Ico.cube size={17} /><span>3D Mağaza</span>
                 </button>
@@ -1063,7 +1066,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
                     </button>
                   ))}
                 </div>
-                {gorunum.magaza3d && (
+                {m3d.acik && (
                   <button type="button" className="cp-filt-3d" onClick={() => { close(); setStore3d(true); }}>
                     <Ico.cube size={20} />
                     <span><b>3D Mağaza</b><small>Raflar arasında yürüyerek gezin</small></span>
@@ -1113,7 +1116,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             cart={cart} cartLines={cartLines} cartSum={cartSum} cartCount={cartCount} onQty={onQty}
             covered={showCart || !!detail || !!ticket || showProfile || !!sheet || showLogout || !!zoom}
             onOpenCart={() => setShowCart(true)} onOpenProduct={openProduct}
-            siteName={siteName} logo={logo} reduced={reduced} onClose={() => setStore3d(false)}
+            siteName={siteName} logo={logo} reduced={reduced} config={m3d} onClose={() => setStore3d(false)}
           />
         </Suspense>
       )}
