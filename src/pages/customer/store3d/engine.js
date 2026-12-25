@@ -9,6 +9,7 @@ import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
+import { buildCrowd } from './crowd';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -172,6 +173,8 @@ export default class StoreEngine {
     this.t = 0;
     this.clock = new THREE.Clock();
     this.hover = { dirty: false, x: 0, y: 0, pid: null };
+    // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz
+    if (this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
 
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
@@ -891,6 +894,7 @@ export default class StoreEngine {
 
   pickables() {
     const list = [this.world.floor, this.cart.group, this.world.checkout, ...this.decor.pickables];
+    if (this.crowd) list.push(...this.crowd.pickables);
     this.rt.forEach(rt => {
       if (rt.photos?.mf && rt.d < 14) list.push(rt.photos.mf);
       if (rt.labels?.mesh && rt.d < 14) list.push(rt.labels.mesh);
@@ -914,6 +918,7 @@ export default class StoreEngine {
       }
       if (kind === 'cart' || kind === 'checkout' || kind === 'hand') return { kind };
       if (kind === 'sign' || kind === 'decor') { const d = this.decor.hit(h, kind, this); if (d) return d; continue; }
+      if (kind === 'crowd') { const d = this.crowd.hit(h); if (d) return d; continue; }
       if (kind === 'floor') return { kind, point: h.point, dist: h.distance };
     }
     return null;
@@ -949,7 +954,7 @@ export default class StoreEngine {
       return;
     }
     if (this.mode !== 'walk') return;
-    const hit = this.hitTest(cx, cy);
+    const hit = this.crowd?.bubbleHit(cx, cy) || this.hitTest(cx, cy);
     // İmleç serbestken ürüne, arabaya ya da kasaya tıklamak doğrudan çalışır; boş yere tıklamak fareyle bakışı açar
     if (mouse && !this.locked && !this.mobile && (!hit || hit.kind === 'floor')) { this.lock(); return; }
     if (!hit) return;
@@ -957,6 +962,7 @@ export default class StoreEngine {
     else if (hit.kind === 'cart') this.on.cart?.();
     else if (hit.kind === 'checkout') this.walkToCheckout();
     else if (hit.kind === 'decor') this.decor.pick(hit, this);
+    else if (hit.kind === 'crowd') this.crowd.pick(hit);
     else if (hit.kind === 'floor' && hit.dist < 40) this.walkToPoint(hit.point.x, hit.point.z);
   }
 
@@ -973,7 +979,18 @@ export default class StoreEngine {
   doHover() {
     this.hover.dirty = false;
     if (this.mode !== 'walk') { this.frame.visible = false; this.decor.hover(null); return; }
-    const hit = this.hitTest(this.hover.x, this.hover.y);
+    const hit = this.crowd?.bubbleHit(this.hover.x, this.hover.y) || this.hitTest(this.hover.x, this.hover.y);
+    // Gezen müşteri ya da balonu: yerde halka, imleç el olur; tıklayınca konuştuğu ürüne yol tarifi
+    if (hit?.kind === 'crowd') {
+      this.frame.visible = false;
+      this.setHover(null);
+      this.decor.hover(null);
+      this.crowd.hover(hit, this.hover.x, this.hover.y);
+      this.canvas.style.cursor = 'pointer';
+      if (!this.auto) this.ring.visible = false;
+      return;
+    }
+    this.crowd?.hover(null);
     if (hit?.kind === 'decor') {
       this.frame.visible = false;
       this.setHover(null);
@@ -1098,11 +1115,13 @@ export default class StoreEngine {
   updateDoors(dt) {
     const near = Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
     const held = this.cartItems > 0 && this.pos.y < -0.05; // içerideyken araba doluysa kapı kapalı kalır
-    const target = near && !held ? 1 : 0;
+    // Gezen müşteri kapıdan geçerken de açılır (ses yalnız oyuncu yakındayken)
+    const guest = !!this.crowd?.some((x, z) => Math.abs(x) < 2.4 && z > -2.4 && z < 2.8);
+    const target = (near && !held) || guest ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 3.2);
     this.world.doors.forEach(d => { d.position.x = d.userData.sgn * (0.8 + this.doorOpen * 1.42); });
     const open = this.doorOpen > 0.3;
-    if (open && !this.doorWas) { this.sound?.play('door'); this.sound?.play('chime'); }
+    if (open && !this.doorWas && near) { this.sound?.play('door'); this.sound?.play('chime'); }
     this.doorWas = open;
   }
 
@@ -1247,6 +1266,7 @@ export default class StoreEngine {
     // Kapıda durdurulunca kısa bir "hop" sarsıntısı
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
     this.camera.position.x = this.reduced ? 0 : Math.sin(this.t * 55) * 0.022 * this.shake;
+    this.crowd?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
@@ -1271,6 +1291,7 @@ export default class StoreEngine {
     c.removeEventListener('wheel', this.onWheel);
     c.removeEventListener('contextmenu', this.onCtx);
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
+    this.crowd?.dispose();
     const seen = new Set();
     this.scene.traverse(o => {
       if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }

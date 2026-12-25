@@ -287,3 +287,19 @@
   .s3-ann-txt { font-size: 14.5px; line-height: 1.45; }
   .s3-ann-go { grid-column: 2; justify-self: start; height: 36px; }
 }
+
+/* ---------- Gezen müşteriler: konuşma balonları (konumu ve ölçeği her karede crowd.js verir) ---------- */
+.s3-crowd { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.s3-say { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.s3-say-in { position: absolute; left: 0; bottom: 8px; translate: -50% 0; width: max-content; max-width: 228px; padding: 8px 12px 9px; border-radius: 15px; background: #fff; border: 1px solid var(--line); box-shadow: 0 12px 26px -14px rgb(18 26 62 / .45), 0 2px 5px -2px rgb(18 26 62 / .08); font: 600 13px/1.38 var(--font); letter-spacing: -.005em; color: var(--ink-2); text-wrap: pretty; opacity: 0; scale: .86; transform-origin: 50% 100%; transition: opacity .2s ease, scale .32s var(--ease), border-color .15s, box-shadow .15s; }
+.s3-say-in::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 11px; height: 11px; margin-left: -5.5px; background: #fff; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-bottom-right-radius: 3px; rotate: 45deg; transition: border-color .15s; }
+.s3-say.is-on .s3-say-in { opacity: 1; scale: 1; }
+.s3-say b { font-weight: 800; color: var(--ink); }
+.s3-say .is-deal { font-style: normal; font-weight: 800; color: var(--deal); }
+.s3-say s { color: var(--mute-2); text-decoration-thickness: 1.5px; }
+.s3-say.is-on.can-go { pointer-events: auto; cursor: pointer; }
+.s3-say.can-go:hover .s3-say-in, .s3-say.is-hover .s3-say-in { border-color: var(--acc); box-shadow: 0 14px 28px -14px rgb(79 99 224 / .55), 0 0 0 3px rgb(79 99 224 / .12); }
+.s3-say.can-go:hover .s3-say-in::after, .s3-say.is-hover .s3-say-in::after { border-color: var(--acc); }
+@media (max-width: 860px), (pointer: coarse) {
+  .s3-say-in { max-width: 204px; padding: 7px 11px 8px; font-size: 12.5px; }
+}
