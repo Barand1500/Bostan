@@ -4,11 +4,17 @@
  *
  * Bütün 3D modülleri bu biçimi okur:
  *   acik    : müşteri ekranında 3D Mağaza düğmesi görünsün mü
+ *   tip     : STORE_TYPES anahtarı; market (kapalı mağaza) ya da manav (açık hava çarşı sokağı)
  *   tema    : THEMES anahtarı (hazır renk takımı)
  *   renk    : temanın üstüne yazılan ince ayarlar (boş alan = temadaki değer)
  *   reyon   : kök kategori id'leri; sira (reyon sırası), soguk (camlı soğutucu dolap), gizli (3D'de gösterilmez)
  *   goster  : sahne öğeleri açık/kapalı
  */
+
+export const STORE_TYPES = {
+  market: { label: 'Market', desc: 'Kapalı mağaza: reyonlar, raflar, soğutucular ve kasa' },
+  manav: { label: 'Manav Çarşısı', desc: 'Açık hava: sokağın iki yanında tenteli tezgahlar, kasalarda ürünler' },
+};
 
 export const THEMES = {
   ferah: { label: 'Ferah Beyaz', wall: '#f6f7fb', ceiling: '#ffffff', floor: 'karo', floorColor: '#eee6da', shelf: 'beyaz', light: 'gunduz' },
@@ -27,14 +33,16 @@ export const SHOW_FIELDS = [
   { key: 'anons', label: 'Mağaza Anonsları', desc: 'Arada bir indirim ve yeni ürün anonsu; ekranın altında yazıyla görünür' },
   { key: 'koli', label: 'Koli Yığınları', desc: 'Rafların üst katında koliler: toptan deposu havası' },
   { key: 'afis', label: 'Duvar Afişleri', desc: 'Duvarlarda indirimli ve öne çıkan ürünlerin afişleri' },
+  { key: 'musteriler', label: 'Gezen Müşteriler', desc: 'Reyonlarda dolaşıp indirimli ve yeni ürünleri konuşan müşteriler; tıklayınca ürüne götürür' },
 ];
 
 export const DEFAULT_MAGAZA3D = {
   acik: true,
+  tip: 'market',
   tema: 'ferah',
   renk: {},
   reyon: { sira: [], soguk: [], gizli: [] },
-  goster: { kasiyer: true, ledYazi: true, anons: true, koli: true, afis: true },
+  goster: { kasiyer: true, ledYazi: true, anons: true, koli: true, afis: true, musteriler: true },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -53,6 +61,7 @@ export function parseMagaza3d(raw, legacyOn) {
   try { v = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { v = null; }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
   if (typeof v.acik === 'boolean') out.acik = v.acik;
+  if (STORE_TYPES[v.tip]) out.tip = v.tip;
   if (THEMES[v.tema]) out.tema = v.tema;
   const r = v.renk && typeof v.renk === 'object' ? v.renk : {};
   for (const k of ['wall', 'ceiling', 'floorColor']) if (HEX.test(r[k] || '')) out.renk[k] = r[k].toLowerCase();
