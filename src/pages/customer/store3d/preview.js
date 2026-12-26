@@ -20,6 +20,7 @@ const face = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
 
 /** Plana göre duraklar; reyon sayısı ve genişliği ne olursa olsun boş yerlerde durur */
 export function tourStops(layout) {
+  if (layout.tour) return layout.tour; // manav çarşısı: duraklar planda (street.js)
   const { aisles, bounds, checkout } = layout;
   const stops = [];
   // Genel bakış: sol ön köşeden çapraz; duvar, tavan, zemin ve reyonlar birlikte görünür

@@ -144,7 +144,7 @@ export default function Announcer({ enabled, busy, highlights, layout, siteName,
     >
       <span className="s3-ann-ico"><Speaker /></span>
       <div className="s3-ann-body">
-        <span className="s3-ann-tag">Mağaza Anonsu</span>
+        <span className="s3-ann-tag">{layout?.street ? 'Pazarcı Anonsu' : 'Mağaza Anonsu'}</span>
         <p className="s3-ann-txt" aria-hidden="true">{body}</p>
         <span className="s3-ann-sr">{ann.text}</span>
       </div>

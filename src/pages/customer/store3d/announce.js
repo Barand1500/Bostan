@@ -53,6 +53,8 @@ function indirim(h, n, ctx) {
     i3: [S('İndirim haberi: '), name, S(`, %${h.pct} indirimle `), now, S('. Ürün '), S(nb(`${n}. reyonda`), 'b'), S('.')],
   };
   if (!(h.pct >= 1)) { delete out.i1; delete out.i3; }
+  // Manav çarşısı: pazarcı ağzıyla bir kalıp daha
+  if (ctx.layout?.street) out.p1 = [S('Gel vatandaş gel! '), name, S(' '), was, S(' değil, '), now, S('!')];
   // Aynı markanın birden çok indirimli ürünü varsa marka adıyla duyurulur (sayı yalnızca kesinse söylenir)
   if (h.brand) {
     const k = ctx.highlights.filter(x => x.kind === 'indirim' && x.brand === h.brand).length;
@@ -64,10 +66,11 @@ function indirim(h, n, ctx) {
   return out;
 }
 
-const yeni = (h, n) => ({
+const yeni = (h, n, ctx) => ({
   y1: [S('Yeni geldi: '), S(h.name, 'b'), S('. '), S(nb(`${n}. reyonda`), 'b'), S(' sizi bekliyor.')],
   y2: [S('Raflarımıza yeni eklendi: '), S(h.name, 'b'), S(', '), S(tl(h.price, h.sym), 'b'), S('. Ürün '), S(nb(`${n}. reyonda`), 'b'), S('.')],
   y3: [S('Değerli müşterilerimiz, '), S(h.name, 'b'), S(' artık raflarımızda. Yerini '), S(nb(`${n}. reyonda`), 'b'), S(' bulabilirsiniz.')],
+  ...(ctx.layout?.street ? { p2: [S('Buyurun, yeni geldi! '), S(h.name, 'b'), S(', '), S(tl(h.price, h.sym), 'b'), S('. '), S(nb(`${n}. reyonda`), 'b'), S('.')] } : {}),
 });
 
 const fiyat = (h, n) => ({
@@ -87,12 +90,14 @@ const BUILD = { indirim, yeni, fiyat, az };
 function genel(ctx, mem) {
   const { highlights, cartCount, siteName, layout } = ctx;
   const side = (layout?.checkout?.x ?? 1) >= 0 ? 'sağında' : 'solunda';
+  // Çarşıda kasa sokağın sonunda (street.js)
+  const kasa = layout?.street ? 'kasamız çarşının sonunda' : `kasamız girişin ${side}`;
   if (cartCount > 0 && mem.count - mem.saidCart >= 3) {
     const k = S(nb(`${cartCount} kalem`), 'b');
     mem.saidCart = mem.count;
     return mem.cartN++ % 2
-      ? { tpl: 'g-kasa2', segs: [S('Arabanızda '), k, S(` var. Siparişinizi tamamlamak için kasamız girişin ${side}.`)] }
-      : { tpl: 'g-kasa', segs: [S(`Alışverişinizi tamamladıysanız kasamız girişin ${side}. Arabanızda `), k, S(' var.')] };
+      ? { tpl: 'g-kasa2', segs: [S('Arabanızda '), k, S(` var. Siparişinizi tamamlamak için ${kasa}.`)] }
+      : { tpl: 'g-kasa', segs: [S(`Alışverişinizi tamamladıysanız ${kasa}. Arabanızda `), k, S(' var.')] };
   }
   const deals = highlights.filter(h => h.kind === 'indirim').length;
   const news = highlights.filter(h => h.kind === 'yeni').length;
@@ -115,6 +120,14 @@ function genel(ctx, mem) {
   if (o.tpl === 'g-hos') mem.saidWelcome = true;
   return o;
 }
+
+/* ---------- Manav çarşısı: reyon ve raf yerine tezgah ---------- */
+const PAZAR = [
+  [/reyonda/g, 'tezgahta'], [/reyona/g, 'tezgaha'], [/Raflarımıza/g, 'Tezgahlarımıza'], [/raflarımızda/g, 'tezgahlarımızda'],
+  [/raflarımıza/g, 'tezgahlarımıza'], [/Raflarda/g, 'Tezgahlarda'], [/rafına/g, 'tezgahına'], [/ mağazasına/g, ' çarşısına'],
+  [/Mağazamıza/g, 'Çarşımıza'],
+];
+const pazar = (seg) => ({ ...seg, t: PAZAR.reduce((t, [a, b]) => t.replace(a, b), seg.t) });
 
 /* ---------- Seçim ---------- */
 
@@ -157,5 +170,6 @@ export function makeAnnouncement(ctx, mem, force) {
   mem.tpls = [a.tpl, ...mem.tpls].slice(0, 4);
   mem.lastKind = kind;
   if (a.pid != null) mem.recent = [a.pid, ...mem.recent].slice(0, 8);
-  return { kind, pid: a.pid ?? null, segs: a.segs, text: a.segs.map(s => s.t).join('') };
+  const segs = c.layout?.street ? a.segs.map(pazar) : a.segs;
+  return { kind, pid: a.pid ?? null, segs, text: segs.map(s => s.t).join('') };
 }

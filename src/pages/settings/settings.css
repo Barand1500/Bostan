@@ -853,3 +853,7 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
   .st-m3-sx.is-s2 { grid-area: s2; }
   .st-m3-sx .st-switch { order: -1; }
 }
+
+/* 3D Mağaza: mağaza tipi kartları (Market / Manav Çarşısı), her zaman iki sütun */
+.st-m3-themes.st-m3-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.st-m3-types .st-m3-theme-txt small { white-space: normal; line-height: 1.4; }

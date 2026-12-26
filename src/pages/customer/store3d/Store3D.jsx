@@ -8,6 +8,7 @@ import QtyControl from '../QtyControl';
 import Packshot from '../Packshot';
 import StoreEngine from './engine';
 import { buildLayout, groupAisles } from './layout';
+import { buildStreetLayout } from './street';
 import { buildHighlights } from './highlights';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import Sound from './sound';
@@ -210,9 +211,11 @@ export default function Store3D({
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
   const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : 1}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
-  const layout = useMemo(() => buildLayout(groupAisles(products, kids, catById, config.reyon), { cold: config.reyon?.soguk, pallets: config.goster?.koli !== false }), [products, kids, catById, config.reyon, config.goster]);
+  // Mağaza tipi: market (içeri girilir) ya da manav çarşısı (sokakta tezgahlar, street.js)
+  const manav = config.tip === 'manav';
+  const layout = useMemo(() => (manav ? buildStreetLayout : buildLayout)(groupAisles(products, kids, catById, config.reyon), { cold: config.reyon?.soguk, pallets: config.goster?.koli !== false }), [manav, products, kids, catById, config.reyon, config.goster]);
   // Reyon düzeni ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
-  const cfgKey = useMemo(() => JSON.stringify([config.reyon, config.goster, resolveTheme(config).shelf]), [config]);
+  const cfgKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf]), [config]);
 
   const units = useCallback((p) => {
     const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, listOn);
@@ -496,7 +499,7 @@ export default function Store3D({
           <div className="s3-loading-in">
             <span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>
             <b>Önizleme hazırlanıyor</b>
-            <small>{layout.aisles.length} reyon · {products.length} ürün</small>
+            <small>{layout.aisles.length} {manav ? 'tezgah' : 'reyon'} · {products.length} ürün</small>
           </div>
         </div>
       </div>
@@ -725,7 +728,7 @@ export default function Store3D({
             <small>Hoş geldiniz</small>
             <b>{siteName || 'Mağaza'}</b>
           </div>
-          <button type="button" className="s3-btn s3-glass s3-skip" onClick={() => engRef.current?.skipIntro()}>İçeri gir <Ico.chev size={16} /></button>
+          <button type="button" className="s3-btn s3-glass s3-skip" onClick={() => engRef.current?.skipIntro()}>{manav ? 'Çarşıya gir' : 'İçeri gir'} <Ico.chev size={16} /></button>
         </>
       )}
 
@@ -734,8 +737,8 @@ export default function Store3D({
         <div className="s3-layer" role="dialog" aria-label="Nasıl gezilir">
           <div className="s3-scrim" onClick={closeHelp} />
           <div className="s3-help s3-glass">
-            <h3>3D mağazaya hoş geldiniz</h3>
-            <p>Raflar arasında yürüyün, ürünü elinize alın, arabanıza atın.</p>
+            <h3>{manav ? 'Çarşıya hoş geldiniz' : '3D mağazaya hoş geldiniz'}</h3>
+            <p>{manav ? 'Tezgahların önünde dolaşın, ürünü elinize alın, arabanıza atın.' : 'Raflar arasında yürüyün, ürünü elinize alın, arabanıza atın.'}</p>
             <ul>
               {mobile ? (
                 <>
@@ -764,8 +767,8 @@ export default function Store3D({
       <div className={`s3-loading${ready ? ' is-done' : ''}`} aria-hidden={ready}>
         <div className="s3-loading-in">
           <span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>
-          <b>Mağaza hazırlanıyor</b>
-          <small>{layout.aisles.length} reyon · {products.length} ürün raflara diziliyor</small>
+          <b>{manav ? 'Çarşı hazırlanıyor' : 'Mağaza hazırlanıyor'}</b>
+          <small>{manav ? `${layout.aisles.length} tezgah · ${products.length} ürün tezgahlara diziliyor` : `${layout.aisles.length} reyon · ${products.length} ürün raflara diziliyor`}</small>
         </div>
       </div>
 

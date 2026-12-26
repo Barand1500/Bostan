@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { FLOORS, LIGHTS, SHELVES, SHOW_FIELDS, THEMES, parseMagaza3d, resolveTheme } from '../../utils/magaza3d';
+import { FLOORS, LIGHTS, SAATLER, SHELVES, SHOW_FIELDS, STORE_TYPES, TENTES, THEMES, parseMagaza3d, resolveTheme } from '../../utils/magaza3d';
 import { parseMusteriGorunum } from '../../utils/musteriGorunum';
 import { defaultVisual } from '../customer/facts';
 import { resolveIskontoOrder } from '../customer/pricing';
@@ -12,7 +12,8 @@ import { Card, SectionHead, Switch } from './ui';
 const Store3D = lazy(() => import('../customer/store3d/Store3D'));
 
 /*
- * Ayarlar > 3D Mağaza: müşterilere açık/kapalı, hazır tema + ince ayar (duvar, tavan, zemin, raf, ışık),
+ * Ayarlar > 3D Mağaza: müşterilere açık/kapalı, mağaza tipi (market ya da manav çarşısı),
+ * markette hazır tema + ince ayar (duvar, tavan, zemin, raf, ışık), çarşıda tente ve saat,
  * reyon düzeni (sıra, soğutucu, gizle), sahne öğeleri ve sağda canlı 3D önizleme.
  * Kayıt: site_settings.magaza3d_ayarlari (utils/magaza3d.js biçimi).
  */
@@ -77,6 +78,7 @@ const Ix = {
   snow: (p) => <S {...p}><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" /><path d="m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2" /></S>,
   play: (p) => <S {...p}><path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" /></S>,
   drop: (p) => <S {...p}><path d="m14.5 6.5 3 3M6 18l-1.5 1.5M7 15l8.6-8.6a2.1 2.1 0 0 1 3 3L10 18l-4 1 1-4Z" /></S>,
+  awning: (p) => <S {...p}><path d="M3.5 5h17l-1.6 6.5H5.1Z" /><path d="M8.2 5 7.6 11.5M12 5v6.5M15.8 5l.6 6.5" /><path d="M5.1 11.5a1.9 1.9 0 0 0 3.8 0 1.9 1.9 0 0 0 3.8 0 1.9 1.9 0 0 0 3.8 0 1.9 1.9 0 0 0 2.4 1.6" /><path d="M5.5 14v6.5M18.5 14v6.5" /></S>,
 };
 const LIGHT_ICO = { gunduz: Ix.sun, sicak: Ix.warm, aksam: Ix.moon };
 
@@ -192,6 +194,134 @@ function ShelfArt({ kind }) {
   );
 }
 
+/* ---------- Manav çarşısı çizimleri: sokak, tente ---------- */
+
+const TENTE_COL = { klasik: ['#cf3f3a'], yesil: ['#2f8a57'], renkli: ['#cf3f3a', '#2f8a57', '#e0832b', '#3a74bf', '#d9a92e', '#8a55a6'] };
+const STREET_SKY = { gunduz: ['#7fa9e6', '#e6eef8'], gunbatimi: ['#4b5a95', '#ffc98f'], aksam: ['#0e1430', '#5a4f78'] };
+const SAAT_BG = {
+  gunduz: 'linear-gradient(180deg, #8fb6ec, #e6eef8)',
+  gunbatimi: 'linear-gradient(180deg, #4b5a95, #d68a8a 55%, #ffd39a)',
+  aksam: 'linear-gradient(180deg, #0e1430, #2b3366 60%, #7a5f7e)',
+};
+const SAAT_ICO = { gunduz: Ix.sun, gunbatimi: Ix.warm, aksam: Ix.moon };
+const FACADES = ['#f3d9a4', '#cfe3cf', '#f2c9b8', '#cbdcee', '#efe3c8', '#e6cfe0'];
+const HEAPS = ['#e0412b', '#f08c2a', '#f2c94c', '#7cb342', '#a0322f', '#5b8f3a', '#e86a3a', '#c9b037'];
+const STALLS = [[1.1, 2.3], [2.5, 3.5], [3.7, 4.6], [4.8, 5.6], [5.8, 6.5]];
+const SEGS = [1, 2.4, 3.6, 4.7, 5.7, 7.2];
+const SW = 1.25; // sokağın yarı genişliği (m)
+
+/** Manav çarşısı: iki yanda tenteli tezgahlar ve kasalar, sonda kasa; seçili tente ve saate göre */
+function StreetArt({ tente = 'klasik', saat = 'gunduz' }) {
+  const gid = useId();
+  const pal = TENTE_COL[tente] || TENTE_COL.klasik;
+  const sky = STREET_SKY[saat] || STREET_SKY.gunduz;
+  const night = saat === 'aksam';
+  // Basit perspektif: göz 0,7 m yükseklikte
+  const pt = (x, y, z) => [80 + (x / z) * 70, 50 + ((0.7 - y) / z) * 70];
+  const poly = (pts) => pts.map(q => pt(...q).map(n => n.toFixed(1)).join(',')).join(' ');
+  const out = [];
+  [-1, 1].forEach(s => {
+    const X = s * SW;
+    SEGS.slice(1).forEach((b, i) => {
+      const a = SEGS[i];
+      const m = (a + b) / 2;
+      out.push(<polygon key={`w${s}${i}`} points={poly([[X, 0, a], [X, 0, b], [X, 3.2, b], [X, 3.2, a]])} fill={FACADES[(i * 2 + (s > 0 ? 1 : 0)) % FACADES.length]} />);
+      out.push(<polygon key={`p${s}${i}`} points={poly([[X, 1.95, m - 0.22], [X, 1.95, m + 0.22], [X, 2.55, m + 0.22], [X, 2.55, m - 0.22]])} fill={night ? '#ffd98a' : '#56677f'} />);
+    });
+    STALLS.forEach(([a, b], i) => {
+      const k = i + (s > 0 ? 2 : 0);
+      out.push(<polygon key={`i${s}${i}`} points={poly([[X, 0, a], [X, 0, b], [X, 1.6, b], [X, 1.6, a]])} fill={night ? '#7a5634' : '#4d3d33'} />);
+      // iki kat kasa ve üstlerinde ürün yığınları
+      [[s * 1.1, 0.42, 0.7], [s * 0.96, 0.16, 0.44]].forEach(([x, y0, y1], t) => {
+        out.push(<polygon key={`c${s}${i}${t}`} points={poly([[x, y0, a + 0.06], [x, y0, b - 0.06], [x, y1, b - 0.06], [x, y1, a + 0.06]])} fill={t ? '#c0915c' : '#a87a49'} />);
+        [0, 1, 2].forEach(j => {
+          const z = a + 0.24 + ((b - a - 0.48) * j) / 2;
+          const col = HEAPS[(k * 3 + j + t * 5) % HEAPS.length];
+          [-0.07, 0, 0.07].forEach((dz, q) => {
+            const [cx, cy] = pt(x - s * 0.05, y1 + (q === 1 ? 0.07 : 0.04), z + dz);
+            out.push(<circle key={`h${s}${i}${t}${j}${q}`} cx={cx.toFixed(1)} cy={cy.toFixed(1)} r={(0.075 * 70 / z).toFixed(2)} fill={col} />);
+          });
+        });
+      });
+      // çizgili tente ve saçak
+      const n = 4;
+      for (let j = 0; j < n; j++) {
+        const za = a + ((b - a) * j) / n;
+        const zb = a + ((b - a) * (j + 1)) / n;
+        const col = j % 2 ? '#fbf7ef' : pal[(k + (j >> 1)) % pal.length];
+        out.push(<polygon key={`a${s}${i}${j}`} points={poly([[X, 1.62, za], [X, 1.62, zb], [s * 0.78, 1.24, zb], [s * 0.78, 1.24, za]])} fill={col} />);
+        out.push(<polygon key={`v${s}${i}${j}`} points={poly([[s * 0.78, 1.24, za], [s * 0.78, 1.24, zb], [s * 0.78, 1.12, zb], [s * 0.78, 1.12, za]])} fill={col} />);
+      }
+    });
+  });
+  // sokak sonunda kasa: tezgah ve lacivert çizgili tente
+  const back = [
+    <polygon key="bw" points={poly([[-SW, 0, 7.2], [SW, 0, 7.2], [SW, 3.2, 7.2], [-SW, 3.2, 7.2]])} fill="#f0e2c4" />,
+    <polygon key="bd" points={poly([[-0.5, 0, 7.2], [0.5, 0, 7.2], [0.5, 1.3, 7.2], [-0.5, 1.3, 7.2]])} fill={night ? '#7a5634' : '#4d3d33'} />,
+    ...[-0.62, 0.62].map(x => <polygon key={`bp${x}`} points={poly([[x - 0.16, 1.95, 7.2], [x + 0.16, 1.95, 7.2], [x + 0.16, 2.5, 7.2], [x - 0.16, 2.5, 7.2]])} fill={night ? '#ffd98a' : '#56677f'} />),
+    ...[0, 1, 2, 3, 4, 5].map(j => <polygon key={`ba${j}`} points={poly([[-0.6 + j * 0.2, 1.45, 7.2], [-0.4 + j * 0.2, 1.45, 7.2], [-0.4 + j * 0.2, 1.15, 6.75], [-0.6 + j * 0.2, 1.15, 6.75]])} fill={j % 2 ? '#fbf7ef' : '#3a4fd0'} />),
+    <polygon key="bk" points={poly([[-0.5, 0, 6.8], [0.5, 0, 6.8], [0.5, 0.5, 6.8], [-0.5, 0.5, 6.8]])} fill="#b98a55" />,
+  ];
+  // süs ipleri ve flamalar
+  const strings = [2.4, 4.2, 6].map((z, i) => {
+    const q = (t) => [-SW + 2 * SW * t, 2.2 - 0.32 * 4 * t * (1 - t), z];
+    const [x0, y0] = pt(...q(0));
+    const [xm, ym] = pt(0, 2.2 - 0.32 * 2, z);
+    const [x1, y1] = pt(...q(1));
+    return (
+      <g key={`s${i}`}>
+        <path d={`M${x0.toFixed(1)} ${y0.toFixed(1)}Q${xm.toFixed(1)} ${ym.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`} fill="none" stroke="#3b3b44" strokeWidth=".5" />
+        {[0.14, 0.28, 0.42, 0.56, 0.7, 0.84].map((t, j) => {
+          const [x, y] = q(t);
+          return night
+            ? <circle key={j} cx={pt(x, y, z)[0].toFixed(1)} cy={pt(x, y - 0.03, z)[1].toFixed(1)} r={(0.05 * 70 / z).toFixed(2)} fill="#ffe3a0" />
+            : <polygon key={j} points={poly([[x - 0.08, y, z], [x + 0.08, y, z], [x, y - 0.17, z]])} fill={j % 2 ? '#f2c94c' : pal[(i + j) % pal.length]} />;
+        })}
+      </g>
+    );
+  });
+  return (
+    <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="st-m3-room">
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={sky[0]} />
+          <stop offset="1" stopColor={sky[1]} />
+        </linearGradient>
+      </defs>
+      <rect width="160" height="60" fill={`url(#${gid})`} />
+      {night && [[70, 8], [88, 14], [79, 21], [94, 6], [66, 18]].map(([x, y]) => <circle key={`${x}`} cx={x} cy={y} r=".6" fill="#fff" opacity=".8" />)}
+      <polygon points={poly([[-SW, 0, 1], [SW, 0, 1], [SW, 0, 7.2], [-SW, 0, 7.2]])} fill="#d8d0c2" />
+      <g stroke="#bdb3a3" strokeWidth=".6">
+        {[1.3, 1.7, 2.2, 2.9, 3.8, 5].map(z => {
+          const [xa, y] = pt(-SW, 0, z);
+          const [xb] = pt(SW, 0, z);
+          return <line key={z} x1={xa.toFixed(1)} y1={y.toFixed(1)} x2={xb.toFixed(1)} y2={y.toFixed(1)} />;
+        })}
+        <line x1="80" y1={pt(0, 0, 1)[1].toFixed(1)} x2="80" y2={pt(0, 0, 7.2)[1].toFixed(1)} />
+      </g>
+      {back}
+      {out}
+      {strings}
+      {saat === 'gunbatimi' && <rect width="160" height="100" fill="#ff8a3d" opacity=".1" />}
+      {night && <rect width="160" height="100" fill="#0b1230" opacity=".28" />}
+    </svg>
+  );
+}
+
+/** Tente rengi düğmesindeki çizgili, dişli tente */
+function TenteArt({ kind }) {
+  const pal = TENTE_COL[kind] || TENTE_COL.klasik;
+  return (
+    <svg viewBox="0 0 64 40" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="st-m3-pat">
+      <rect width="64" height="40" fill="#f3efe6" />
+      <rect y="5" width="64" height="2.4" fill="#6b5643" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <path key={i} d={`M${i * 8} 7.4h8v18a4 4 0 0 1-8 0Z`} fill={i % 2 ? '#fbf7ef' : pal[(i >> 1) % pal.length]} />
+      ))}
+    </svg>
+  );
+}
+
 /* ---------- Parçalar ---------- */
 
 function Swatches({ value, options, onChange, label }) {
@@ -242,11 +372,11 @@ function TuneRow({ id, icon: Ic, title, hint, changed, children }) {
   );
 }
 
-/** Önizleme başlamadan önce: temanın küçük çizimi büyük boyda */
-function Poster({ th, onStart, busy }) {
+/** Önizleme başlamadan önce: temanın (çarşıda sokağın) küçük çizimi büyük boyda */
+function Poster({ th, street, onStart, busy }) {
   return (
     <div className="st-m3-poster">
-      <RoomArt th={th} />
+      {street ? <StreetArt tente={street.tente} saat={street.saat} /> : <RoomArt th={th} />}
       {onStart && (
         <button type="button" className="st-btn st-m3-start" onClick={onStart}><Ix.play size={16} />Önizlemeyi Başlat</button>
       )}
@@ -270,6 +400,9 @@ export default function Magaza3DSection() {
   const custom = Object.keys(v.renk).length > 0;
   const dirty = !!edit && JSON.stringify(parseMagaza3d(edit)) !== JSON.stringify(base);
   const patch = (fn) => setEdit(prev => fn(prev || base));
+  // Manav çarşısı: tema ve ince ayar yerine tente ve saat; reyon yerine tezgah
+  const manav = v.tip === 'manav';
+  const setManav = (key, val) => patch(c => ({ ...c, manav: { ...c.manav, [key]: val } }));
 
   /* Tema ve ince ayar: temayla aynı değer seçilirse ince ayar silinir */
   const pickTheme = (key) => patch(c => ({ ...c, tema: key, renk: {} }));
@@ -332,6 +465,7 @@ export default function Magaza3DSection() {
   const num = numbers.size;
   const soguk = rows.filter(c => isOn(v.reyon.soguk, c.id) && !isOn(v.reyon.gizli, c.id)).length;
   const gizli = rows.filter(c => isOn(v.reyon.gizli, c.id)).length;
+  const cold = manav ? 'Soğuk Vitrin' : 'Soğutucu';
 
   // Sürükle-bırak: tutamaçtan işaretçiyle; satırların ortasına göre yeni yer hesaplanır
   const listRef = useRef(null);
@@ -385,7 +519,7 @@ export default function Magaza3DSection() {
 
   useSection('magaza3d', {
     dirty, saving,
-    summary: `${base.acik ? 'Açık' : 'Kapalı'} · ${(THEMES[base.tema] || THEMES.ferah).label}`,
+    summary: `${base.acik ? 'Açık' : 'Kapalı'} · ${base.tip === 'manav' ? STORE_TYPES.manav.label : (THEMES[base.tema] || THEMES.ferah).label}`,
     onSave: save, onDiscard: () => setEdit(null),
   });
 
@@ -408,6 +542,9 @@ export default function Magaza3DSection() {
   const dFloor = useDebounced(`${v.renk.floor || ''}|${v.renk.floorColor || ''}`, 140);
   // Raf stili de sahneyi yeniden kurar: temalar arasında hızlı gezinirken renkler anında, raflar en sonda değişsin
   const dShelf = useDebounced(th.shelf, 650);
+  // Mağaza tipi ve tente de sahneyi yeniden kurar; saat anında değişir
+  const dTip = useDebounced(v.tip, 300);
+  const dTente = useDebounced(v.manav.tente, 650);
   const pvCfg = useMemo(() => {
     const [f, fc] = dFloor.split('|');
     const renk = { ...v.renk, shelf: dShelf };
@@ -415,8 +552,8 @@ export default function Magaza3DSection() {
     delete renk.floorColor;
     if (f) renk.floor = f;
     if (fc) renk.floorColor = fc;
-    return { ...v, renk, reyon: dReyon, goster: dGoster };
-  }, [v, dReyon, dGoster, dFloor, dShelf]);
+    return { ...v, tip: dTip, manav: { ...v.manav, tente: dTente }, renk, reyon: dReyon, goster: dGoster };
+  }, [v, dReyon, dGoster, dFloor, dShelf, dTip, dTente]);
   const pricing = useMemo(() => ({
     discount: 0, categories, markalar, order: resolveIskontoOrder(siteSettings?.iskonto_sirasi), gorunum, dv: defaultVisual(siteSettings),
   }), [categories, markalar, siteSettings, gorunum]);
@@ -427,10 +564,16 @@ export default function Magaza3DSection() {
     const Ic = LIGHT_ICO[k];
     return { value: k, label, bg: SKY[k], art: <Ic size={20} />, tone: k === 'aksam' ? 'is-night' : '' };
   });
+  const tenteOpts = Object.entries(TENTES).map(([k, label]) => ({ value: k, label, art: <TenteArt kind={k} /> }));
+  const saatOpts = Object.entries(SAATLER).map(([k, label]) => {
+    const Ic = SAAT_ICO[k];
+    return { value: k, label, bg: SAAT_BG[k], art: <Ic size={20} />, tone: k === 'gunduz' ? '' : 'is-night' };
+  });
+  const stopLabel = (s) => (!manav ? s.label : s.id === 'cephe' ? 'Giriş Kemeri' : s.id === 'reyon' ? 'Tezgah' : s.label);
 
   return (
     <>
-      <SectionHead id="magaza3d" icon="cube" title="3D Mağaza" desc="Müşterilerin raflar arasında yürüyerek gezdiği mağazanın görünümünü ve reyon düzenini ayarlayın." />
+      <SectionHead id="magaza3d" icon="cube" title="3D Mağaza" desc="Müşterilerin yürüyerek gezdiği 3D mağazanın tipini, görünümünü ve reyon düzenini ayarlayın." />
       <div className="st-m3">
         <div className="st-stack st-m3-main">
           <Card title="Müşteri Erişimi">
@@ -447,6 +590,38 @@ export default function Magaza3DSection() {
             </ul>
           </Card>
 
+          <Card title="Mağaza Tipi" sub="Müşteriler kapalı bir markette mi, yoksa tenteli tezgahların sıralandığı açık hava bir çarşı sokağında mı gezsin?">
+            <div className="st-m3-themes st-m3-types" role="radiogroup" aria-label="Mağaza Tipi" id="st-f-m3-tip">
+              {Object.entries(STORE_TYPES).map(([key, t]) => {
+                const on = v.tip === key;
+                return (
+                  <button key={key} type="button" role="radio" aria-checked={on} className={`st-m3-theme${on ? ' is-on' : ''}`} onClick={() => patch(c => ({ ...c, tip: key }))}>
+                    <span className="st-m3-theme-art">{key === 'manav' ? <StreetArt tente={v.manav.tente} saat={v.manav.saat} /> : <RoomArt th={th} />}</span>
+                    <span className="st-m3-theme-txt">
+                      <b>{t.label}</b>
+                      <small>{t.desc}</small>
+                    </span>
+                    {on && <i className="st-opt-check"><I.check size={14} /></i>}
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          {manav && (
+            <Card title="Çarşı Görünümü" sub="Sokağın havası: tezgahların tente rengi ve günün saati.">
+              <div className="st-m3-tune">
+                <TuneRow id="st-f-m3-tente" icon={Ix.awning} title="Tente Rengi" hint="Tezgahların üstündeki çizgili tenteler">
+                  <Tiles value={v.manav.tente} options={tenteOpts} onChange={k => setManav('tente', k)} label="Tente Rengi" />
+                </TuneRow>
+                <TuneRow id="st-f-m3-saat" icon={Ix.sun} title="Günün Saati" hint="Gökyüzü, ışık; akşam fenerler yanar">
+                  <Tiles value={v.manav.saat} options={saatOpts} onChange={k => setManav('saat', k)} label="Günün Saati" className="is-light" />
+                </TuneRow>
+              </div>
+            </Card>
+          )}
+
+          {!manav && <>
           <Card title="Tema" sub="Hazır bir görünümle başlayın; aşağıdaki ince ayarlarla kendinize göre değiştirin.">
             <div className="st-m3-themes" role="radiogroup" aria-label="Tema" id="st-f-m3-tema">
               {Object.entries(THEMES).map(([key, t]) => {
@@ -488,12 +663,15 @@ export default function Magaza3DSection() {
               </TuneRow>
             </div>
           </Card>
+          </>}
 
-          <Card title="Reyon Düzeni" sub="Her ana kategori mağazada bir reyondur. Sürükleyerek ya da oklarla sıralayın; girişe en yakın reyon en üstteki."
+          <Card title={manav ? 'Tezgah Düzeni' : 'Reyon Düzeni'} sub={manav
+            ? 'Her ana kategori çarşıda bir tezgahtır. Sürükleyerek ya da oklarla sıralayın; girişe en yakın tezgah en üstteki.'
+            : 'Her ana kategori mağazada bir reyondur. Sürükleyerek ya da oklarla sıralayın; girişe en yakın reyon en üstteki.'}
             right={<button type="button" className="st-btn is-ghost is-sm" onClick={() => patch(c => ({ ...c, reyon: { ...c.reyon, sira: [] } }))} disabled={!v.reyon.sira.length}><I.refresh size={16} />Katalog Sırası</button>}>
             <div className="st-m3-rsum" aria-live="polite">
-              <span><b>{num}</b> reyon</span>
-              <span className={soguk ? 'is-cold' : ''}><Ix.snow size={14} /><b>{soguk}</b> soğutucu</span>
+              <span><b>{num}</b> {manav ? 'tezgah' : 'reyon'}</span>
+              <span className={soguk ? 'is-cold' : ''}><Ix.snow size={14} /><b>{soguk}</b> {manav ? 'soğuk vitrin' : 'soğutucu'}</span>
               <span className={gizli ? 'is-hid' : ''}><I.eyeOff size={14} /><b>{gizli}</b> gizli</span>
             </div>
             {rows.length === 0 ? (
@@ -501,12 +679,12 @@ export default function Magaza3DSection() {
             ) : (
               <div className="st-m3-rt" id="st-f-m3-reyon">
                 <div className="st-m3-rt-head" aria-hidden="true">
-                  <span /><span>Sıra</span><span>Reyon</span><span id="st-f-m3-soguk">Soğutucu</span><span id="st-f-m3-gizli">3D'de Göster</span><span />
+                  <span /><span>Sıra</span><span>{manav ? 'Tezgah' : 'Reyon'}</span><span id="st-f-m3-soguk">{cold}</span><span id="st-f-m3-gizli">3D'de Göster</span><span />
                 </div>
                 <ol ref={listRef}>
                   {rows.map((c, idx) => {
                     const hid = isOn(v.reyon.gizli, c.id);
-                    const cold = isOn(v.reyon.soguk, c.id);
+                    const isCold = isOn(v.reyon.soguk, c.id);
                     const n = counts.get(c.id) || 0;
                     return (
                       <li key={c.id} data-id={c.id} className={`st-m3-rr${hid ? ' is-off' : ''}${dragId === c.id ? ' is-drag' : ''}${!n ? ' is-empty' : ''}`}>
@@ -518,10 +696,10 @@ export default function Magaza3DSection() {
                         <span className="st-m3-no">{numbers.get(c.id) ?? '–'}</span>
                         <div className="st-m3-rn">
                           <b>{c.name}</b>
-                          <small>{n ? `${n} ürün` : 'Ürün yok, 3D\'de görünmez'}{cold && !hid ? ' · camlı dolap' : ''}{hid ? ' · 3D\'de gizli' : ''}</small>
+                          <small>{n ? `${n} ürün` : 'Ürün yok, 3D\'de görünmez'}{isCold && !hid ? (manav ? ' · soğuk vitrin' : ' · camlı dolap') : ''}{hid ? ' · 3D\'de gizli' : ''}</small>
                         </div>
-                        <span className="st-m3-sx is-s1" data-l="Soğutucu">
-                          <Switch checked={cold} onChange={(on) => toggleIn('soguk', c.id, on)} label={`${c.name}: Soğutucu`} />
+                        <span className="st-m3-sx is-s1" data-l={cold}>
+                          <Switch checked={isCold} onChange={(on) => toggleIn('soguk', c.id, on)} label={`${c.name}: ${cold}`} />
                         </span>
                         <span className="st-m3-sx is-s2" data-l="3D'de Göster">
                           <Switch checked={!hid} onChange={(on) => toggleIn('gizli', c.id, !on)} label={`${c.name}: 3D'de Göster`} />
@@ -536,21 +714,25 @@ export default function Magaza3DSection() {
                 </ol>
               </div>
             )}
-            <p className="st-m3-foot"><I.info size={15} /><span>Soğutucu reyonlar camlı, ışıklı dolapta durur. Gizlenen reyonlar 3D'de hiç yer almaz, katalogda görünmeye devam eder. Kategorisi olmayan ürünler en sondaki “Diğer Ürünler” reyonundadır.</span></p>
+            <p className="st-m3-foot"><I.info size={15} /><span>{manav
+              ? 'Soğuk vitrinli tezgahlarda kasaların üstünde eğik bir cam siper durur. Gizlenen tezgahlar 3D\'de hiç yer almaz, katalogda görünmeye devam eder. Kategorisi olmayan ürünler en sondaki “Diğer Ürünler” tezgahındadır.'
+              : 'Soğutucu reyonlar camlı, ışıklı dolapta durur. Gizlenen reyonlar 3D\'de hiç yer almaz, katalogda görünmeye devam eder. Kategorisi olmayan ürünler en sondaki “Diğer Ürünler” reyonundadır.'}</span></p>
           </Card>
 
-          <Card title="Sahne Öğeleri" sub="Mağazayı canlandıran ayrıntılar. Kapattıklarınız 3D'de görünmez.">
+          <Card title="Sahne Öğeleri" sub={manav ? 'Çarşıyı canlandıran ayrıntılar. Kapattıklarınız 3D\'de görünmez.' : 'Mağazayı canlandıran ayrıntılar. Kapattıklarınız 3D\'de görünmez.'}>
             <ul className="st-toggles">
               {SHOW_FIELDS.map(f => {
                 const Ic = I[SHOW_ICO[f.key]] || I.info;
                 const on = v.goster[f.key] !== false;
+                const label = (manav && f.manav?.label) || f.label;
+                const desc = (manav && f.manav?.desc) || f.desc;
                 const set = (val) => patch(c => ({ ...c, goster: { ...c.goster, [f.key]: val } }));
                 return (
                   <li key={f.key} id={`st-f-m3-g-${f.key}`} className={on ? 'is-on' : ''}>
-                    <button type="button" className="st-toggle-hit" onClick={() => set(!on)} aria-label={f.label} tabIndex={-1} />
+                    <button type="button" className="st-toggle-hit" onClick={() => set(!on)} aria-label={label} tabIndex={-1} />
                     <span className="st-toggle-ico"><Ic size={19} /></span>
-                    <div><b>{f.label}</b><p>{f.desc}</p></div>
-                    <Switch checked={on} onChange={set} label={f.label} />
+                    <div><b>{label}</b><p>{desc}</p></div>
+                    <Switch checked={on} onChange={set} label={label} />
                   </li>
                 );
               })}
@@ -561,11 +743,11 @@ export default function Magaza3DSection() {
         <aside className="st-m3-pv" aria-label="Canlı Önizleme">
           <div className="st-m3-pv-cap">
             <span className="st-bp-cap">Canlı Önizleme</span>
-            <span className={`st-m3-live${live ? ' is-on' : ''}`}><i />{live ? theme.label : 'Hazır'}</span>
+            <span className={`st-m3-live${live ? ' is-on' : ''}`}><i />{live ? (manav ? STORE_TYPES.manav.label : theme.label) : 'Hazır'}</span>
           </div>
           <div className="st-m3-stage" ref={stageRef}>
             {live ? (
-              <Suspense fallback={<Poster th={th} busy />}>
+              <Suspense fallback={<Poster th={th} street={manav ? v.manav : null} busy />}>
                 <Store3D
                   preview previewStop={stop} config={pvCfg}
                   products={shown} kids={kids} catById={catById} ozelFiyatlar={NO_CART} listOn={false} pricing={pricing}
@@ -574,15 +756,17 @@ export default function Magaza3DSection() {
                   siteName={siteSettings?.site_adi || ''} logo={siteSettings?.logo || ''} reduced={reduced}
                 />
               </Suspense>
-            ) : <Poster th={th} onStart={touch ? () => setLive(true) : null} />}
+            ) : <Poster th={th} street={manav ? v.manav : null} onStart={touch ? () => setLive(true) : null} />}
             {!v.acik && <span className="st-m3-off"><I.eyeOff size={14} />Müşterilere Kapalı</span>}
           </div>
           <div className="st-m3-stops" role="radiogroup" aria-label="Kamera">
             {STOPS.map(s => (
-              <button key={s.label} type="button" role="radio" aria-checked={stop === s.id} className={stop === s.id ? 'is-on' : ''} onClick={() => setStop(s.id)} disabled={!live}>{s.label}</button>
+              <button key={s.label} type="button" role="radio" aria-checked={stop === s.id} className={stop === s.id ? 'is-on' : ''} onClick={() => setStop(s.id)} disabled={!live}>{stopLabel(s)}</button>
             ))}
           </div>
-          <small className="st-pv-cap">Renk, zemin ve ışık anında değişir; reyon düzeni ve sahne öğeleri bir an sonra yeniden kurulur. Kaydet'e basana kadar müşteriler değişikliği görmez.</small>
+          <small className="st-pv-cap">{manav
+            ? 'Günün saati anında değişir; tente, tezgah düzeni ve sahne öğeleri bir an sonra yeniden kurulur. Kaydet\'e basana kadar müşteriler değişikliği görmez.'
+            : 'Renk, zemin ve ışık anında değişir; reyon düzeni ve sahne öğeleri bir an sonra yeniden kurulur. Kaydet\'e basana kadar müşteriler değişikliği görmez.'}</small>
         </aside>
       </div>
     </>

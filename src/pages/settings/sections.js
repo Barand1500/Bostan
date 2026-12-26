@@ -52,6 +52,7 @@ export const FIELD_INDEX = [
   { section: 'musteri', label: 'KDV Oranı Göster', anchor: 'st-f-gor-kdv' },
   { section: 'musteri', label: 'Son Güncelleme Tarihi Göster', anchor: 'st-f-gor-son_guncelleme' },
   { section: 'magaza3d', label: 'Müşterilere 3D Mağazayı Göster', anchor: 'st-f-m3-acik' },
+  { section: 'magaza3d', label: 'Mağaza Tipi (Market / Manav Çarşısı)', anchor: 'st-f-m3-tip' },
   { section: 'magaza3d', label: '3D Mağaza Teması', anchor: 'st-f-m3-tema' },
   { section: 'magaza3d', label: 'Duvar Rengi', anchor: 'st-f-m3-wall' },
   { section: 'magaza3d', label: 'Tavan Rengi', anchor: 'st-f-m3-ceiling' },

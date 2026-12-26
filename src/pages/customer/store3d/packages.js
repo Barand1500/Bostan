@@ -19,7 +19,7 @@ const FRONT = 0.045;                        // ürünün önü, raf kenarından 
 const AVAIL = 0.42;                         // rafta arkaya doğru kullanılabilir derinlik
 const GAP = 0.012;                          // arka arkaya ürünler arası
 const RECT = new Float32Array(NP).fill(1);
-const PAR = { round: [2, 1], box: [7, 0], bag: [3, 2] };   // süperelips üssü, derinlik kipi
+export const PAR = { round: [2, 1], box: [7, 0], bag: [3, 2] };   // süperelips üssü, derinlik kipi
 
 /* ---------- Biçim: ad ve siluet ---------- */
 
@@ -137,7 +137,7 @@ export function itemCarton(name, cell, rgb, kind) {
 
 /* ---------- Gövde: halkalar (gölgelendirici biçimlendirir) ---------- */
 
-function ringGeo(M, H) {
+export function ringGeo(M, H) {
   const pos = [];
   const top = [];
   const idx = [];
@@ -246,7 +246,7 @@ float pkLit = mix(vPkShade, vPkRow, smoothstep(0.62, 0.96, vPkFront));
 diffuseColor.rgb = pkCol * pkLit + vPkGlint;
 `;
 
-function packMaterial(tex, tint) {
+export function packMaterial(tex, tint) {
   const m = new THREE.MeshBasicMaterial({ color: tint, toneMapped: false });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.pkMap = { value: tex };
@@ -260,7 +260,7 @@ function packMaterial(tex, tint) {
   return m;
 }
 
-function instanced(geo, mat, cap) {
+export function instanced(geo, mat, cap) {
   const ia = (n) => new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * n), n);
   ['pkCell', 'pkP0', 'pkP1', 'pkP2', 'pkPar'].forEach(k => geo.setAttribute(k, ia(4)));
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cap));
@@ -277,7 +277,7 @@ const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const Q_L = new THREE.Quaternion();
 const Q_R = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-const ROW_SHADE = [1, 0.84, 0.72];
+export const ROW_SHADE = [1, 0.84, 0.72];
 
 /**
  * o: { a: koridor, tex: ürün atlası dokusu, cellXY(pi) → hücrenin atlastaki köşesi (piksel),

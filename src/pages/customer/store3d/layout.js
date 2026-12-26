@@ -206,6 +206,7 @@ export function buildLayout(groups, { cold = [], pallets = true } = {}) {
 
 /** Bir noktanın içinde olduğu koridor (yoksa -1): rafların arasında, ön ve arka uçlarda biraz pay */
 export function aisleAt(layout, x, z) {
+  if (layout.aisleAt) return layout.aisleAt(x, z); // manav çarşısı: sokak hesabı (street.js)
   const { AISLE_W, FACE_D } = DIM;
   for (const a of layout.aisles) {
     if (Math.abs(x - a.xc) <= AISLE_W / 2 + FACE_D && z <= a.zf + 1.4 && z >= a.zb - 0.6) return a.idx;
@@ -219,6 +220,6 @@ export function standFor(layout, pid) {
   if (!hit) return null;
   const a = layout.aisles[hit.a];
   const s = a.slots[hit.slot];
-  const x = s.faceX + s.nx * 1.15;
+  const x = s.standX ?? s.faceX + s.nx * 1.15; // manav kasası: tezgahın önündeki şerit
   return { x, z: s.z, yaw: s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, aisle: a.idx, slot: hit.slot };
 }

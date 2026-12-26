@@ -38,9 +38,14 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
     const oy = (H - wd * s) / 2;
     const map = (x, z) => [ox + (x - minX) * s, oy + (z - minZ) * s];
     c.mapInv = (px, py) => ({ x: (px - ox) / s + minX, z: (py - oy) / s + minZ });
+    // Manav çarşısı (street.js): tezgah, sokağın yanındaki dikdörtgen (box); önündeki şerit de sayılır
+    const street = !!layout.street;
+    const near = (q, x, z) => (street
+      ? x > Math.min(q.box.x0, q.xc) - 0.3 && x < Math.max(q.box.x1, q.xc) + 0.3 && z < q.zf + 0.3 && z > q.zb - 0.3
+      : Math.abs(x - q.xc) < DIM.PITCH / 2 && z < q.zf + 0.8 && z > q.zb - 0.4);
     c.aisleAt = (px, py) => {
       const { x, z } = c.mapInv(px, py);
-      const a = aisles.find(q => Math.abs(x - q.xc) < DIM.PITCH / 2 && z < q.zf + 0.8 && z > q.zb - 0.4);
+      const a = aisles.find(q => near(q, x, z));
       return a ? a.idx : -1;
     };
 
@@ -59,9 +64,20 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
     g.roundRect(fx0, fz0, fx1 - fx0, fz1 - fz0, big ? 14 : 8);
     g.fill();
     g.stroke();
+    // çarşıda binalar (yürünmeyen bloklar) açık gri
+    if (street) {
+      g.fillStyle = '#eef1f7';
+      layout.solids.forEach(sd => {
+        if (sd.kind !== 'stall' && sd.kind !== 'wall') return;
+        const [a0, b0] = map(sd.x0, sd.z0);
+        const [a1, b1] = map(sd.x1, Math.min(0, sd.z1));
+        g.fillRect(a0, b0, a1 - a0, b1 - b0);
+      });
+    }
     // giriş boşluğu
-    const [dx0] = map(-DIM.DOOR_W / 2, 0);
-    const [dx1] = map(DIM.DOOR_W / 2, 0);
+    const gate = street ? layout.street.S.GATE : DIM.DOOR_W;
+    const [dx0] = map(-gate / 2, 0);
+    const [dx1] = map(gate / 2, 0);
     g.fillStyle = '#ffffff';
     g.fillRect(dx0, fz1 - 2, dx1 - dx0, 4);
     g.fillStyle = '#4f63e0';
@@ -72,14 +88,14 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
     g.closePath();
     g.fill();
     aisles.forEach(a => {
-      const [x0, z0] = map(a.xc - DIM.AISLE_W / 2 - DIM.FACE_D, a.zb);
-      const [x1, z1] = map(a.xc - DIM.AISLE_W / 2, a.zf);
+      const [x0, z0] = map(street ? a.box.x0 : a.xc - DIM.AISLE_W / 2 - DIM.FACE_D, a.zb);
+      const [x1, z1] = map(street ? a.box.x1 : a.xc - DIM.AISLE_W / 2, a.zf);
       const [x2] = map(a.xc + DIM.AISLE_W / 2, a.zf);
       const [x3] = map(a.xc + DIM.AISLE_W / 2 + DIM.FACE_D, a.zf);
       g.fillStyle = '#dfe4f2';
       g.fillRect(x0, z0, x1 - x0, z1 - z0);
-      g.fillRect(x2, z0, x3 - x2, z1 - z0);
-      const [cx] = map(a.xc, 0);
+      if (!street) g.fillRect(x2, z0, x3 - x2, z1 - z0);
+      const [cx] = street ? [(x0 + x1) / 2] : map(a.xc, 0);
       const cz = (z0 + z1) / 2;
       if (big) {
         // Büyük haritada koridorun ağzında numara rozeti; adlar yandaki listede
@@ -87,12 +103,13 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
         g.fillStyle = '#ffffff';
         g.strokeStyle = '#cdd5ee';
         g.lineWidth = 1.2;
-        g.beginPath(); g.arc(cx, z1 - r - 3, r, 0, Math.PI * 2); g.fill(); g.stroke();
+        const by = street ? cz : z1 - r - 3;
+        g.beginPath(); g.arc(cx, by, r, 0, Math.PI * 2); g.fill(); g.stroke();
         g.fillStyle = '#2f3fb8';
         g.font = `800 ${Math.round(r * 1.05)}px ${FONT}`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(String(a.num), cx, z1 - r - 2.5);
+        g.fillText(String(a.num), cx, by + 0.5);
       } else if (s * DIM.AISLE_W > 13) {
         g.fillStyle = '#5b6485';
         g.font = `800 ${Math.min(10, s * DIM.AISLE_W * 0.55)}px ${FONT}`;
@@ -128,8 +145,8 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
       for (const [i, col] of [[here, 'rgba(79, 99, 224, 0.10)'], [hi, 'rgba(79, 99, 224, 0.22)']]) {
         const a = i >= 0 ? aisles[i] : null;
         if (!a) continue;
-        const [x0, z0] = map(a.xc - DIM.AISLE_W / 2, a.zb);
-        const [x1, z1] = map(a.xc + DIM.AISLE_W / 2, a.zf);
+        const [x0, z0] = map(street ? Math.min(a.box.x0, a.xc) : a.xc - DIM.AISLE_W / 2, a.zb);
+        const [x1, z1] = map(street ? Math.max(a.box.x1, a.xc) : a.xc + DIM.AISLE_W / 2, a.zf);
         ctx.fillStyle = col;
         ctx.beginPath(); ctx.roundRect(x0 + 1, z0, x1 - x0 - 2, z1 - z0, 4); ctx.fill();
       }

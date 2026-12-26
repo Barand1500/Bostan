@@ -10,6 +10,11 @@ import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
 import { buildCrowd } from './crowd';
+// Manav Çarşısı (Ayarlar > 3D Mağaza: tip = manav): sokak sahnesi ve kasalı tezgahlar
+import { SD } from './street';
+import { TAG } from './street-art';
+import { createStall, paintTag, tagQuad } from './crates';
+import { applyStreetMood, buildStreetDecor, buildStreetWorld } from './street-world';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -87,8 +92,9 @@ export default class StoreEngine {
     this.reduced = !!o.reduced;
     this.sound = o.sound;
     this.canvas = canvas;
+    this.street = !!o.layout.street; // manav: içeri girilmez, sokakta yürünür (street.js)
     // Dekorun katı engelleri (fırsat adası, sepetler, saksılar) da çarpışmaya ve yol bulmaya girer
-    this.solids = [...o.layout.solids, ...decorPlan(o.layout, o.highlights || [], { mobile: !!o.mobile }).solids];
+    this.solids = this.street ? [...o.layout.solids] : [...o.layout.solids, ...decorPlan(o.layout, o.highlights || [], { mobile: !!o.mobile }).solids];
     this.nav = buildNav({ ...o.layout, solids: this.solids });
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: !this.mobile, powerPreference: 'high-performance' });
@@ -126,12 +132,13 @@ export default class StoreEngine {
 
     this.config = o.config || DEFAULT_MAGAZA3D; // Ayarlar > 3D Mağaza (utils/magaza3d.js)
     this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
-    this.world = buildWorld(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
+    this.world = (this.street ? buildStreetWorld : buildWorld)(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
     scene.add(this.world.root);
     // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
-    this.decor = buildDecor(this.layout, { highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced, dv: o.dv, cut: cutOf, signs: this.world.signs });
+    this.decor = (this.street ? buildStreetDecor : buildDecor)(this.layout, { highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced, dv: o.dv, cut: cutOf, signs: this.world.signs });
     scene.add(this.decor.group);
-    applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
+    if (this.street) applyStreetMood(this, this.config.manav?.saat); // gündüz, gün batımı, akşam
+    else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
 
     this.cart = buildCart();
     this.cart.group.position.set(0, 0, -0.62);
@@ -198,7 +205,7 @@ export default class StoreEngine {
   initAisles() {
     const sh = [];
     this.layout.aisles.forEach(a => a.slots.forEach(s => {
-      if (a.products[s.pi].p.inStock === false) return;
+      if (this.street || a.products[s.pi].p.inStock === false) return;
       const g = new THREE.PlaneGeometry(0.42, DIM.ITEM_W * 1.02);
       g.rotateX(-Math.PI / 2);
       g.translate(s.faceX - s.nx * 0.25, s.y + 0.003, s.z);
@@ -260,7 +267,7 @@ export default class StoreEngine {
     const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, lastUp: 0 };
     ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
     // Ürünler 3B paket (packages.js): fotoğraf önde, arkasında siluetinden gövde, yer varsa 2-3 sıra
-    ph.rack = createRack({
+    ph.rack = (this.street ? createStall : createRack)({
       a, tex: ph.tex, cell: CELL, cellXY: (pi) => { const r = cellRect(pi); return [r.x, r.y]; }, size: [canvas.width, canvas.height],
       items: a.products.map(pr => itemPlaceholder(pr.p.name, CELL)), mobile: this.mobile, cold: !!a.cold,
     });
@@ -294,7 +301,7 @@ export default class StoreEngine {
     const np = a.products.length;
     const cols = Math.min(8, np);
     const rows = Math.ceil(np / cols);
-    const { w, h } = art.LABEL;
+    const { w, h } = this.street ? TAG : art.LABEL;
     const canvas = art.makeCanvas(cols * w, rows * h);
     const ctx = canvas.getContext('2d');
     const cellRect = (pi) => ({ x: (pi % cols) * w, y: Math.floor(pi / cols) * h });
@@ -305,7 +312,7 @@ export default class StoreEngine {
       if (!s) return;
       const { x, y } = cellRect(pi);
       const uv = [x / canvas.width, 1 - (y + h) / canvas.height, (x + w) / canvas.width, 1 - y / canvas.height];
-      qs.push(quad(s.faceX + s.nx * 0.004, s.y - 0.042, s.z, s.nx, 0, 0.288, 0.069, uv));
+      qs.push(this.street ? tagQuad(s, uv) : quad(s.faceX + s.nx * 0.004, s.y - 0.042, s.z, s.nx, 0, 0.288, 0.069, uv));
       quadPi.push(pi);
     });
     const tex = canvasTex(canvas, { aniso: this.mobile ? 4 : 8 });
@@ -336,7 +343,7 @@ export default class StoreEngine {
       const a = rt.a;
       const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
       const dz = Math.max(a.zb - pz, 0, pz - a.zf);
-      rt.d = Math.hypot(dx, dz);
+      rt.d = this.layout.distTo ? this.layout.distTo(a, px, pz) : Math.hypot(dx, dz);
       // Uzak koridorda paketler tek sıra ve kaba gövdeyle çizilir
       if (rt.photos?.rack.setLod(rt.d > (this.mobile ? 3.5 : 5) ? 1 : 0)) rt.photos.dirty = true;
     });
@@ -362,7 +369,7 @@ export default class StoreEngine {
         if (c) {
           job.ph.ctx.clearRect(x, y, CELL.w, CELL.h);
           art.drawFitted(job.ph.ctx, c.canvas, x, y, CELL.w, CELL.h, 5);
-          job.ph.rack.setItem(job.pi, itemFromCut(job.p.name, c, CELL, 5));
+          job.ph.rack.setItem(job.pi, itemFromCut(job.p.name, c, CELL, 5), c);
         } else this.drawNoImage(job.ph, job.pi, job.p);
         job.ph.dirty = true;
       });
@@ -377,7 +384,9 @@ export default class StoreEngine {
       while (lb.todo.length && budget > 0) {
         const pi = lb.todo.shift();
         const { x, y } = lb.cellRect(pi);
-        art.drawShelfLabel(lb.ctx, x, y, this.o.describe(rt.a.products[pi].p));
+        const p = rt.a.products[pi].p;
+        if (this.street) paintTag(lb, pi, this.o.describe(p), p, cutOf); // kasadaki karton etiket
+        else art.drawShelfLabel(lb.ctx, x, y, this.o.describe(p));
         budget--;
       }
       lb.dirty = true;
@@ -443,9 +452,10 @@ export default class StoreEngine {
 
   placeFrame(rt, si, scale = 1) {
     const s = rt.a.slots[si];
-    this.frame.position.set(s.faceX - s.nx * 0.05 + s.nx * 0.012, s.y + DIM.ITEM_H / 2 + 0.005, s.z);
+    // manav kasası: çerçeve kasanın önünde (göz ölçüsü planda: fw, fh, fy)
+    this.frame.position.set(s.faceX - s.nx * (s.fw ? -0.012 : 0.038), s.fy ?? s.y + DIM.ITEM_H / 2 + 0.005, s.z);
     this.frame.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-    this.frame.scale.set(DIM.ITEM_W * 1.16 * scale, DIM.ITEM_H * 1.1 * scale, 1);
+    this.frame.scale.set((s.fw ? s.fw : DIM.ITEM_W * 1.16) * scale, (s.fh ? s.fh : DIM.ITEM_H * 1.1) * scale, 1);
     this.frame.visible = true;
   }
 
@@ -493,6 +503,7 @@ export default class StoreEngine {
   /** Ayarlar önizlemesi: tema değişince malzemeler, zemin dokusu ve ışık sahne yeniden kurulmadan güncellenir */
   applyTheme(config) {
     this.config = config || DEFAULT_MAGAZA3D;
+    if (this.street) { applyStreetMood(this, this.config.manav?.saat); return; }
     const th = resolveTheme(this.config);
     applyWorldTheme(this.world, th, this.mobile ? 2 : 8);
     applyLightMood(this, th.light);
@@ -545,12 +556,14 @@ export default class StoreEngine {
   walkToAisle(idx) {
     const a = this.layout.aisles[idx];
     if (!a || this.mode !== 'walk') return;
-    this.walkToPoint(a.xc, a.zf + 1.1, { faceYaw: 0 });
+    if (a.stand) this.walkToPoint(a.stand.x, a.stand.z, { faceYaw: a.stand.yaw });
+    else this.walkToPoint(a.xc, a.zf + 1.1, { faceYaw: 0 });
   }
 
   walkToCheckout() {
     const k = this.layout.checkout;
-    this.walkToPoint(k.x, k.z - 1.3, { faceYaw: Math.PI, done: () => { this.ring.visible = false; this.on.cart?.(); } });
+    const st = k.stand || { x: k.x, z: k.z - 1.3, yaw: Math.PI };
+    this.walkToPoint(st.x, st.z, { faceYaw: st.yaw, done: () => { this.ring.visible = false; this.on.cart?.(); } });
   }
 
   /** Yol tarifi: yerde ürüne giden çizgi ve ürünün üstünde iğne; dönen mesafe metre */
@@ -560,7 +573,7 @@ export default class StoreEngine {
     this.route = { pid, st, tRe: 0, points: null, dist: 0 };
     const a = this.layout.aisles[st.aisle];
     const s = a.slots[st.slot];
-    this.pinY = DIM.GON_H + 0.42 + (this.world.shelves?.topClear(a.idx, s.side) || 0); // rafın üstündeki kolilerin üstünde
+    this.pinY = this.street ? s.y + (s.fh || 0.3) + 0.36 : DIM.GON_H + 0.42 + (this.world.shelves?.topClear(a.idx, s.side) || 0); // rafın üstündeki kolilerin üstünde
     this.pin.position.set(s.faceX - s.nx * 0.25, this.pinY, s.z);
     this.pin.visible = true;
     this.updateRoute();
@@ -1088,7 +1101,7 @@ export default class StoreEngine {
     let [nx, nz] = collide(this.solids, this.pos.x + this.vel.x * dt, this.pos.y + this.vel.y * dt);
     // Araba doluyken kapıdan çıkılmaz: kapının önünde durur, hafifçe geri sekip uyarı çıkar
     const EXIT_Z = -1.3;
-    if (this.cartItems > 0 && this.mode === 'walk' && this.pos.y < 0.05 && nz > Math.max(EXIT_Z, this.pos.y) && Math.abs(nx) < DIM.DOOR_W / 2 + 0.7) {
+    if (this.cartItems > 0 && this.mode === 'walk' && this.pos.y < 0.05 && nz > Math.max(EXIT_Z, this.pos.y) && Math.abs(nx) < (this.street ? SD.GATE : DIM.DOOR_W) / 2 + 0.7) {
       nz = Math.max(EXIT_Z, this.pos.y) - 0.02;
       this.vel.y = -1.4;
       if (this.auto && !this.auto.intro) { this.auto = null; this.ring.visible = false; }
@@ -1113,6 +1126,7 @@ export default class StoreEngine {
   }
 
   updateDoors(dt) {
+    if (this.street) return; // çarşıda kapı yok: kemerin altından geçilir
     const near = Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
     const held = this.cartItems > 0 && this.pos.y < -0.05; // içerideyken araba doluysa kapı kapalı kalır
     // Gezen müşteri kapıdan geçerken de açılır (ses yalnız oyuncu yakındayken)
@@ -1212,7 +1226,7 @@ export default class StoreEngine {
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
     let free = 2.4;
-    const doorShut = this.cartItems > 0 && this.pos.y < -0.05; // kapalı kapı araba için de duvar
+    const doorShut = !this.street && this.cartItems > 0 && this.pos.y < -0.05; // kapalı kapı araba için de duvar
     for (const o of [-0.3, 0, 0.3]) {
       const px = this.pos.x + fz * -o;
       const pz = this.pos.y + fx * o;
