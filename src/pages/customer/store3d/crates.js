@@ -383,7 +383,7 @@ export function createStall({ a, tex, cellXY, size, items, mobile = false, cold 
     capH += Math.max(h.fine.length, h.coarse.length) / F;
   });
   const heapMat = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0 });
-  const geoFine = mobile ? new THREE.SphereGeometry(1, 6, 4) : new THREE.SphereGeometry(1, 7, 5);
+  const geoFine = mobile ? new THREE.SphereGeometry(1, 5, 4) : new THREE.SphereGeometry(1, 7, 5);
   const geoCoarse = new THREE.SphereGeometry(1, 5, 3);
   let heapMesh = null;
   if (capH) {
@@ -403,7 +403,7 @@ export function createStall({ a, tex, cellXY, size, items, mobile = false, cold 
   let coarse = null;
   if (capP) {
     mat = packMaterial(tex, cold ? 0xe4eeff : 0xffffff);
-    fine = instanced(ringGeo(10, 8), mat, capP);
+    fine = instanced(ringGeo(10, mobile ? 6 : 8), mat, capP); // mobilde gövde eğrisi biraz kaba (üçgen bütçesi)
     coarse = instanced(ringGeo(14, 1), mat, capP);
     [fine, coarse].forEach(m => { m.boundingSphere = sphere; m.frustumCulled = true; group.add(m); });
   }

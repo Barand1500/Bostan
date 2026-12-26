@@ -152,7 +152,12 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
   const col = (hex) => { let c = cols.get(hex); if (!c) { c = new THREE.Color(hex); cols.set(hex, c); } return c; };
   const add = (key, g, hex = '#ffffff', ks = null) => { G[key].push(tint(g, col(hex), ks)); return g; };
   const glowPts = [];
-  const bulb = (x, y, z, r = 0.035) => { add('bulb', ico(r, x, y, z)); glowPts.push(x, y, z); };
+  // mobilde ampuller sekiz yüzlü (üçgen bütçesi)
+  const bulb = (x, y, z, r = 0.035) => {
+    const g = mobile ? new THREE.OctahedronGeometry(r).translate(x, y, z) : ico(r, x, y, z);
+    add('bulb', g);
+    glowPts.push(x, y, z);
+  };
   const bay = (cx, cy, cz, nx, nz, w, h, ci, kind) => G.facade.push(quad(cx, cy, cz, nx, nz, w, h, atlas.uv(ci, kind)));
   const wallOf = (ci) => sa.WALLS[ci % sa.WALLS.length];
 
@@ -565,7 +570,7 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
     const along = x1 - x0 > z1 - z0;
     const len = along ? x1 - x0 : z1 - z0;
     const rnd = rng(Math.round((x0 * 7 + z0 * 13) * 100));
-    for (let t = 0.22; t < len - 0.1; t += 0.34) {
+    for (let t = 0.22; t < len - 0.1; t += mobile ? 0.48 : 0.34) {
       const px = along ? x0 + t : (x0 + x1) / 2 + (rnd() - 0.5) * 0.1;
       const pz = along ? (z0 + z1) / 2 + (rnd() - 0.5) * 0.1 : z0 + t;
       add('paint', ico(0.2 + rnd() * 0.06, px, 0.56, pz), rnd() < 0.5 ? '#4f8a45' : '#3f7339');
@@ -580,9 +585,10 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
   });
   function tree(x, z, base = 0) {
     add('paint', cyl(0.05, 0.07, 1.5, x, base + 0.75, z, 6), '#7a5a3e');
-    add('paint', ico(0.62, x, base + 1.95, z, 1), '#5f9a4e');
-    add('paint', ico(0.42, x + 0.3, base + 2.3, z - 0.15, 1), '#79b05f');
-    add('paint', ico(0.38, x - 0.28, base + 1.7, z + 0.2, 1), '#4d8742');
+    const d = mobile ? 0 : 1;
+    add('paint', ico(0.62, x, base + 1.95, z, d), '#5f9a4e');
+    add('paint', ico(0.42, x + 0.3, base + 2.3, z - 0.15, d), '#79b05f');
+    add('paint', ico(0.38, x - 0.28, base + 1.7, z + 0.2, d), '#4d8742');
   }
   street.props.forEach(p => {
     if (p.kind === 'tree') {
@@ -741,7 +747,17 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
     const kh = 1.2 * (kc.height / kc.width);
     k.add(new THREE.Mesh(quad(0, 2.26 - kh / 2 + 0.1, kz1 + 0.03, 0, 1, 1.2, kh), new THREE.MeshBasicMaterial({ map: kt, toneMapped: false })));
   }
-  const cashier = config.goster?.kasiyer === false ? null : buildCashier({ name: siteName || 'Bostan', aniso });
+  const kc0 = config.goster?.kasiyer === false ? null : buildCashier({ name: siteName || 'Bostan', aniso });
+  // Kasiyer çok ayrıntılı (yaklaşık 20 bin üçgen): sokağın öbür ucundan bakılırken çizilmez
+  const nearK = mobile ? 16 : 24;
+  const cashier = kc0 && {
+    ...kc0,
+    update(dt, o) {
+      const on = Math.hypot(o.x - checkout.x, o.z - checkout.z) < nearK;
+      kc0.root.visible = on;
+      if (on) kc0.update(dt, o);
+    },
+  };
   if (cashier) {
     cashier.root.position.set(-0.55, 0, -0.62);
     k.add(cashier.root);
