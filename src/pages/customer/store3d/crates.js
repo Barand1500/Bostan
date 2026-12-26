@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SD } from './street';
+import { DIM } from './layout';
 import { PAR, ROW_SHADE, instanced, packMaterial, ringGeo } from './packages';
 import { TAG, drawTag, drawTagPhoto, hashOf } from './street-art';
 
@@ -301,7 +302,8 @@ export function tagPose(s) {
   const z = s.z + right * (SD.CW / 2 - TAG_W / 2 - 0.02);
   const u = 0.05;
   const x = s.faceX - s.nx * u;
-  const y0 = s.y + s.ch - 0.035;
+  // dökme yığında kasanın ağzında; paketlide paketlerin (en çok ITEM_H × PK) üstünde, çubuğa takılı
+  const y0 = s.y + (s.heap ? s.ch - 0.035 : Math.max(s.ch, DIM.ITEM_H * PK) + 0.012);
   const yc = y0 + (TAG_H / 2) * Math.cos(TAG_TILT);
   return { x: x - s.nx * Math.sin(TAG_TILT) * (TAG_H / 2), y: yc, z, w: TAG_W, h: TAG_H, nx: s.nx, tilt: TAG_TILT, stick: [x - s.nx * 0.012, z, s.y + 0.02, y0 + 0.02] };
 }

@@ -181,7 +181,7 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
       for (let i = 0; i < n; i++) {
         const kind = f === 0 ? (rnd() < 0.6 ? 1 : 2) : f === 1 ? [0, 2, 3, 0, 1][Math.floor(rnd() * 5)] : [0, 1, 2, 0][Math.floor(rnd() * 4)];
         const t = (i + 0.5) * bw;
-        bay(ax + dx * t + nx * 0.006, y0 + h / 2, az + dz * t + nz * 0.006, nx, nz, bw + 0.002, h, ci, kind);
+        bay(ax + dx * t + nx * 0.006, y0 + h / 2, az + dz * t + nz * 0.006, nx, nz, bw, h, ci, kind);
       }
     }
     const wall = wallOf(ci);
@@ -265,10 +265,12 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
 
     // dükkânın içi: loş zemin, tavan, yan duvarlar, raflı arka duvar, sarkıt lamba
     const D1 = S.FAC + 1.8;
+    const zbi = zb + 0.02;
+    const zfi = zf - 0.02;
     add('inner', hq(X(S.FAC), X(D1), zb, zf, 0.004), '#4e4136');
     add('inner', dq(X(S.FAC), X(D1), zb, zf, 2.7), '#5c4c3e');
-    add('inner', vq(0, 1, X(S.FAC), zb, X(D1), zb, 0, 2.7, 0, 2.7), '#6b5846');
-    add('inner', vq(0, -1, X(S.FAC), zf, X(D1), zf, 0, 2.7, 0, 2.7), '#6b5846');
+    add('inner', vq(0, 1, X(S.FAC), zbi, X(D1), zbi, 0, 2.7, 0, 2.7), '#6b5846');
+    add('inner', vq(0, -1, X(S.FAC), zfi, X(D1), zfi, 0, 2.7, 0, 2.7), '#6b5846');
     G.interior.push(quad(X(D1), 1.35, (zf + zb) / 2, nx, 0, zf - zb, 2.7, [0, 0, (zf - zb) / 2.2, 1]));
     const lz = (zf + zb) / 2;
     add('paint', boxAt(X(S.FAC + 0.84), X(S.FAC + 0.86), 2.46, 2.7, lz - 0.01, lz + 0.01), IRON);
@@ -287,7 +289,7 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
       const sz1 = a.shelfZ[0] + S.SW / 2 + 0.05;
       S.SHELF_Y.forEach(y => G.plank.push(worldUV(tint(boxAt(X(u0 - 0.02), X(u1), y - 0.03, y, sz0, sz1), col('#d7b184')), 1, 1 / 0.24)));
       G.plank.push(tint(quad(X(u1) + nx * 0.003, 1.65, (sz0 + sz1) / 2, nx, 0, sz1 - sz0, 0.9, [0, 0, sz1 - sz0, 0.9 / 0.24]), col('#8f6c4c')));
-      [sz0, sz1].forEach(z => add('paint', boxAt(X(u0 - 0.02), X(u1), 1.2, 2.1, z - 0.02, z + 0.02), WOOD_D));
+      [sz0, sz1].forEach(z => add('paint', boxAt(X(u0 - 0.026), X(u1), 1.2, 2.1, z - 0.02, z + 0.02), WOOD_D)); // dikme raf tahtalarından 6 mm önde
     }
 
     // basamaklı ahşap sergi
@@ -357,16 +359,16 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
     const pw = Math.min(1.6, ze - zs - 0.3);
     const ph = pw * PANEL_R;
     const py = ya1 - yv / 2 + 0.01;
-    signQ.push(quad(X(aw1) + nx * 0.03, py, (zs + ze) / 2, nx, 0, pw, ph, uv));
+    signQ.push(quad(X(aw1) + nx * 0.036, py, (zs + ze) / 2, nx, 0, pw, ph, uv));
     add('paint', boxAt(X(aw1) + nx * 0.004, X(aw1) + nx * 0.026, py - ph / 2 - 0.02, py + ph / 2 + 0.02, (zs + ze) / 2 - pw / 2 - 0.02, (zs + ze) / 2 + pw / 2 + 0.02), WOOD_D);
     const bwid = 1.15;
     const bh = bwid * PANEL_R;
     const bz = Math.abs(zA - zf) > 0.12 ? (zA + zf) / 2 : zA - 0.06;
     const bxc = X(S.FAC - 0.68);
     const by = 3.24;
-    signQ.push(quad(bxc, by, bz + 0.013, 0, 1, bwid, bh, uv));
-    signQ.push(quad(bxc, by, bz - 0.013, 0, -1, bwid, bh, uv));
-    add('paint', boxAt(bxc - bwid / 2 - 0.02, bxc + bwid / 2 + 0.02, by - bh / 2 - 0.02, by + bh / 2 + 0.02, bz - 0.011, bz + 0.011), WOOD_D);
+    signQ.push(quad(bxc, by, bz + 0.016, 0, 1, bwid, bh, uv));
+    signQ.push(quad(bxc, by, bz - 0.016, 0, -1, bwid, bh, uv));
+    add('paint', boxAt(bxc - bwid / 2 - 0.02, bxc + bwid / 2 + 0.02, by - bh / 2 - 0.02, by + bh / 2 + 0.02, bz - 0.006, bz + 0.006), WOOD_D);
     add('paint', boxAt(X(S.FAC + 0.02), X(S.FAC - 1.32), by + bh / 2 + 0.06, by + bh / 2 + 0.09, bz - 0.015, bz + 0.015), IRON);
     [-0.45, 0.45].forEach(o => add('paint', boxAt(bxc + o - 0.006, bxc + o + 0.006, by + bh / 2, by + bh / 2 + 0.07, bz - 0.006, bz + 0.006), IRON));
     glowOf[a.idx] = [
@@ -687,7 +689,7 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
   const floor = new THREE.Mesh(planeXZ(fx0, fx1, fz0, fz1, 0, 2), std({ map: tex.cobble, roughness: 0.9 }));
   floor.userData.kind = 'floor';
   root.add(floor);
-  root.add(new THREE.Mesh(planeXZ(plaza.x0 - 0.6, plaza.x1 + 0.6, 0.36, fz1, 0.003, 2.6), std({ map: tex.flag, roughness: 0.9 })));
+  root.add(new THREE.Mesh(planeXZ(plaza.x0 - 0.6, plaza.x1 + 0.6, 0.36, fz1, 0.003, 2.6), std({ map: tex.flag, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
   const ground = new THREE.Mesh(planeXZ(-200, 200, -200, 200, -0.02, 1), std({ color: 0xb9b1a4, roughness: 1 }));
   root.add(ground);
   // sokak ortasında taş oluk
@@ -719,7 +721,7 @@ export function buildStreetWorld(layout, { siteName = '', logoImg = null, mobile
     // kese kâğıtları
     [[0.62, 0.3], [0.8, 0.24], [0.97, 0.27]].forEach(([x, h], i) => {
       kp(boxAt(x - 0.07, x + 0.07, 0.95, 0.95 + h, -0.05 - i * 0.03, 0.05 - i * 0.03), '#c8a272', [0.95 + i * 0.04]);
-      kp(boxAt(x - 0.072, x + 0.072, 0.95 + h - 0.03, 0.95 + h, -0.052 - i * 0.03, 0.052 - i * 0.03), '#b38c5c');
+      kp(boxAt(x - 0.076, x + 0.076, 0.95 + h - 0.03, 0.95 + h, -0.056 - i * 0.03, 0.056 - i * 0.03), '#b38c5c');
     });
     // sepet: limon
     kp(cyl(0.16, 0.12, 0.1, 0.2, 1.0, 0.12, 10), '#a87a4a');

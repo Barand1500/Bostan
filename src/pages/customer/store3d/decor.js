@@ -392,7 +392,7 @@ export function buildDecor(layout, o = {}) {
     const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]];
     tiers.forEach((T, ti) => {
       add('white', box(T.s, T.y1 - T.y0, T.s, I.x, (T.y0 + T.y1) / 2, I.z));
-      add('deal', box(T.s + 0.012, 0.035, T.s + 0.012, I.x, T.y1 - 0.0175, I.z));
+      add('deal', box(T.s + 0.012, 0.035, T.s + 0.012, I.x, T.y1 - 0.0205, I.z)); // üstü beyazın 3 mm altında: yalnız kenar şeridi görünür
       sides.forEach(([sx, sz]) => {
         const px = -sz;
         const pz = sx;
@@ -539,7 +539,7 @@ export function buildDecor(layout, o = {}) {
     const g = new THREE.PlaneGeometry(0.46, 1.46);
     g.rotateX(-Math.PI / 2);
     g.rotateY(Math.PI / 2);
-    g.translate(checkout.x - 0.32, 0.952, checkout.z);
+    g.translate(checkout.x - 0.32, 0.958, checkout.z);
     group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 })));
     belt = t;
   }

@@ -11,7 +11,6 @@ import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
 import { buildCrowd } from './crowd';
 // Manav Çarşısı (Ayarlar > 3D Mağaza: tip = manav): sokak sahnesi ve kasalı tezgahlar
-import { SD } from './street';
 import { TAG } from './street-art';
 import { createStall, paintTag, tagQuad } from './crates';
 import { applyStreetMood, buildStreetDecor, buildStreetWorld } from './street-world';
@@ -123,7 +122,7 @@ export default class StoreEngine {
     this.sun = sun;
     this.scene = scene;
 
-    this.camera = new THREE.PerspectiveCamera(66, 1, 0.04, 400);
+    this.camera = new THREE.PerspectiveCamera(66, 1, 0.1, 400); // yakın düzlem küçük olursa uzaktaki yüzeyler titrer
     this.camera.rotation.order = 'YXZ';
     this.body = new THREE.Group();
     this.body.add(this.camera);
@@ -1099,9 +1098,10 @@ export default class StoreEngine {
     this.vel.x += (tx - this.vel.x) * acc;
     this.vel.y += (tz - this.vel.y) * acc;
     let [nx, nz] = collide(this.solids, this.pos.x + this.vel.x * dt, this.pos.y + this.vel.y * dt);
-    // Araba doluyken kapıdan çıkılmaz: kapının önünde durur, hafifçe geri sekip uyarı çıkar
+    // Araba doluyken kapıdan çıkılmaz: kapının önünde durur, hafifçe geri sekip uyarı çıkar.
+    // Manavda kapı yok: kemerden meydana (fırsat afişlerine) her zaman çıkılır
     const EXIT_Z = -1.3;
-    if (this.cartItems > 0 && this.mode === 'walk' && this.pos.y < 0.05 && nz > Math.max(EXIT_Z, this.pos.y) && Math.abs(nx) < (this.street ? SD.GATE : DIM.DOOR_W) / 2 + 0.7) {
+    if (!this.street && this.cartItems > 0 && this.mode === 'walk' && this.pos.y < 0.05 && nz > Math.max(EXIT_Z, this.pos.y) && Math.abs(nx) < DIM.DOOR_W / 2 + 0.7) {
       nz = Math.max(EXIT_Z, this.pos.y) - 0.02;
       this.vel.y = -1.4;
       if (this.auto && !this.auto.intro) { this.auto = null; this.ring.visible = false; }

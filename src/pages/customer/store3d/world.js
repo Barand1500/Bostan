@@ -256,7 +256,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   }
   seg(-hw, hw, 2.75, FH);                            // kapı üstü
   add('accent', box(2 * wx + 0.6, 0.18, 1.7, 0, 3.12, 0.3 + 0.85));   // sayvan
-  add('accentDeep', box(2 * wx + 0.6, 0.06, 1.72, 0, 3.02, 0.3 + 0.86));
+  add('accentDeep', box(2 * wx + 0.62, 0.06, 1.72, 0, 3.02, 0.3 + 0.86));
   const signT = canvasTex(art.bandCanvas(siteName || 'Bostan', { logo: logoImg || null }), { aniso });
   const fw = Math.min(7.2, 2 * wx - 1);
   root.add(new THREE.Mesh(quad(0, 4.15, 0.32, 0, 1, fw, fw * (320 / 2048)), new THREE.MeshBasicMaterial({ map: signT, toneMapped: false })));
@@ -268,7 +268,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     const fr = mergeAll([box(1.6, 0.07, 0.06, 0, 2.7, 0), box(1.6, 0.07, 0.06, 0, 0.035, 0), box(0.07, 2.7, 0.06, -0.765, 1.35, 0), box(0.07, 2.7, 0.06, 0.765, 1.35, 0), box(0.03, 0.5, 0.07, -sgn * 0.62, 1.15, 0)]);
     g.add(new THREE.Mesh(fr, M.dark));
     g.add(new THREE.Mesh(quad(0, 1.36, 0, 0, 1, 1.5, 2.6), doorMat));
-    g.position.set(sgn * 0.8, 0, fz);
+    g.position.set(sgn * 0.8, 0, -0.04); // cephenin iç yüzünde: açılınca sabit camla aynı düzleme girip titremesin
     g.userData.sgn = sgn;
     root.add(g);
     return g;
@@ -307,7 +307,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const dX = -(hw + 2.5);
   const dZ = -2.4;
   const dY = 0.5 + dh / 2;
-  root.add(new THREE.Mesh(quad(dX, dY, dZ + 0.026, 0, 1, dw, dh), new THREE.MeshBasicMaterial({ map: canvasTex(dir, { aniso }), toneMapped: false })));
+  root.add(new THREE.Mesh(quad(dX, dY, dZ + 0.032, 0, 1, dw, dh), new THREE.MeshBasicMaterial({ map: canvasTex(dir, { aniso }), toneMapped: false })));
   add('white', box(dw + 0.06, dh + 0.06, 0.05, dX, dY, dZ));
   add('metal', box(0.06, dY, 0.06, dX - dw / 2 + 0.2, dY / 2, dZ - 0.04));
   add('metal', box(0.06, dY, 0.06, dX + dw / 2 - 0.2, dY / 2, dZ - 0.04));
