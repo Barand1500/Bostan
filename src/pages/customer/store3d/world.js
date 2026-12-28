@@ -13,12 +13,15 @@ import { buildShelves } from './shelves';
  * Aynı malzemeli parçalar tek geometride birleştirilir (yüzlerce raf birkaç çizimde çizilir).
  */
 
-export function canvasTex(c, { repeat = false, srgb = true, aniso = 4, mip = true } = {}) {
+export function canvasTex(c, { repeat = false, srgb = true, aniso = 4, mip = true, once = false } = {}) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
   t.anisotropy = aniso;
   if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+  // once: tuval bir kez çizilmiş, sonra değişmez (tabela, pano). Ekran kartına yüklenince RAM'deki kopyası bırakılır.
+  // Ekran kartı sıfırlanırsa motor sahneyi baştan kurar (engine.js, webglcontextrestored).
+  if (once) t.onUpdate = () => { t.onUpdate = null; t.userData.size = [c.width, c.height]; c.width = 1; c.height = 1; };
   return t;
 }
 
@@ -178,7 +181,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   });
   const atlasMesh = (list, at) => {
     if (!list.length) return;
-    const t = canvasTex(at.canvas, { aniso });
+    const t = canvasTex(at.canvas, { aniso, once: true });
     const m = new THREE.Mesh(mergeAll(list), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
     root.add(m);
     return m;
@@ -227,7 +230,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   add('accent', box(W, 0.22, 0.02, (bounds.minX + bounds.maxX) / 2, 2.85, bounds.minZ + 0.01));
 
   // Arka duvarda büyük firma tabelası
-  const backT = canvasTex(art.bandCanvas(siteName || 'Bostan', { logo: logoImg || null }), { aniso });
+  const backT = canvasTex(art.bandCanvas(siteName || 'Bostan', { logo: logoImg || null }), { aniso, once: true });
   const bw = Math.min(9, W * 0.5);
   const back = new THREE.Mesh(quad(0, 3.35, bounds.minZ + 0.03, 0, 1, bw, bw * (320 / 2048)), new THREE.MeshBasicMaterial({ map: backT, toneMapped: false }));
   root.add(back);
@@ -257,7 +260,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   seg(-hw, hw, 2.75, FH);                            // kapı üstü
   add('accent', box(2 * wx + 0.6, 0.18, 1.7, 0, 3.12, 0.3 + 0.85));   // sayvan
   add('accentDeep', box(2 * wx + 0.62, 0.06, 1.72, 0, 3.02, 0.3 + 0.86));
-  const signT = canvasTex(art.bandCanvas(siteName || 'Bostan', { logo: logoImg || null }), { aniso });
+  const signT = canvasTex(art.bandCanvas(siteName || 'Bostan', { logo: logoImg || null }), { aniso, once: true });
   const fw = Math.min(7.2, 2 * wx - 1);
   root.add(new THREE.Mesh(quad(0, 4.15, 0.32, 0, 1, fw, fw * (320 / 2048)), new THREE.MeshBasicMaterial({ map: signT, toneMapped: false })));
 
@@ -307,7 +310,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const dX = -(hw + 2.5);
   const dZ = -2.4;
   const dY = 0.5 + dh / 2;
-  root.add(new THREE.Mesh(quad(dX, dY, dZ + 0.032, 0, 1, dw, dh), new THREE.MeshBasicMaterial({ map: canvasTex(dir, { aniso }), toneMapped: false })));
+  root.add(new THREE.Mesh(quad(dX, dY, dZ + 0.032, 0, 1, dw, dh), new THREE.MeshBasicMaterial({ map: canvasTex(dir, { aniso, once: true }), toneMapped: false })));
   add('white', box(dw + 0.06, dh + 0.06, 0.05, dX, dY, dZ));
   add('metal', box(0.06, dY, 0.06, dX - dw / 2 + 0.2, dY / 2, dZ - 0.04));
   add('metal', box(0.06, dY, 0.06, dX + dw / 2 - 0.2, dY / 2, dZ - 0.04));
@@ -326,7 +329,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   kG.dark.push(scr);
   kG.metal.push(cyl(0.015, 0.16, 1.0, 1.0, 0.1));
   Object.entries(kG).forEach(([m, list]) => { if (list.length) k.add(new THREE.Mesh(mergeAll(list), M[m])); });
-  const kT = canvasTex(art.bandCanvas('Kasa', { sub: 'Siparişi tamamla', w: 1024, h: 300, logo: false }), { aniso });
+  const kT = canvasTex(art.bandCanvas('Kasa', { sub: 'Siparişi tamamla', w: 1024, h: 300, logo: false }), { aniso, once: true });
   const kMat = new THREE.MeshBasicMaterial({ map: kT, toneMapped: false });
   k.add(new THREE.Mesh(quad(0, 2.55, 0.025, 0, 1, 2.0, 0.586), kMat));
   k.add(new THREE.Mesh(quad(0, 2.55, -0.025, 0, -1, 2.0, 0.586), kMat));

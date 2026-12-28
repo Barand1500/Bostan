@@ -28,6 +28,9 @@ const DOOR_SOLID = [{ x0: -DIM.DOOR_W / 2 - 0.2, x1: DIM.DOOR_W / 2 + 0.2, z0: -
 const EYE = DIM.EYE;
 const START = { x: 0, z: 12.5, yaw: 0 };
 const INSIDE = { x: 0, z: -4.4, yaw: 0 };
+// Kare temposu: 120/144 Hz ekranda da en çok 60 kare; bu kadar saniye kimse dokunmazsa 30 kare (müşteriler, LED yazı yine akar)
+const CALM_AFTER = 2.5;
+const WAKE_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
 const ease = (t) => 1 - (1 - t) ** 3;
 const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
@@ -69,8 +72,25 @@ function cutOf(url, maxDim) {
   }
   const p = loadImage(url).then(im => (im ? art.cutout(im, maxDim) : null)).catch(() => null);
   CUTS.set(key, p);
-  if (CUTS.size > 520) CUTS.delete(CUTS.keys().next().value);
+  if (CUTS.size > 360) CUTS.delete(CUTS.keys().next().value);
   return p;
+}
+
+/**
+ * Atlas (raf fotoğrafları, fiyat etiketleri) tamamlanıp ekran kartına yüklenince tuvalin piksel belleği bırakılır:
+ * doku kartta kalır, tuvalin kopyası RAM'de boşuna durmaz. Yükleme anında hâlâ çizilecek bir şey varsa bırakılmaz.
+ * Bırakılan atlas bir daha çizilmez; gerekirse (fiyat değişti, bağlam kaybı) baştan kurulur.
+ */
+function releaseAfterUpload(o) {
+  if (o.freed) return;
+  o.tex.onUpdate = () => {
+    if (o.pending || o.todo?.length || !o.alive) return;
+    o.tex.onUpdate = null;
+    o.tex.userData.size = [o.canvas.width, o.canvas.height];
+    o.canvas.width = 1;
+    o.canvas.height = 1;
+    o.freed = true;
+  };
 }
 
 function kindOf(o) {
@@ -99,7 +119,8 @@ export default class StoreEngine {
     this.planDecor();
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: !this.mobile, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.mobile ? 1.5 : 2));
+    this.dpr = Math.min(window.devicePixelRatio || 1, this.mobile ? 1.5 : 2);
+    r.setPixelRatio(this.dpr);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.02;
@@ -109,12 +130,8 @@ export default class StoreEngine {
     // Sis hafif sıcak: uzaktaki krem zemin beyaza dönmeden yumuşakça kaybolur
     scene.background = new THREE.Color(0xf1eee8);
     scene.fog = new THREE.Fog(0xf1eee8, this.mobile ? 15 : 20, this.mobile ? 40 : 54);
-    const pmrem = new THREE.PMREMGenerator(r);
-    const room = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(room, 0.04);
-    room.traverse(x => { x.geometry?.dispose?.(); });
-    pmrem.dispose();
-    scene.environment = this.envRT.texture;
+    this.scene = scene;
+    this.makeEnv();
     scene.environmentIntensity = 0.8;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xece6db, 0.95);
     scene.add(this.hemi);
@@ -122,7 +139,6 @@ export default class StoreEngine {
     sun.position.set(-6, 14, 9);
     scene.add(sun);
     this.sun = sun;
-    this.scene = scene;
 
     this.camera = new THREE.PerspectiveCamera(66, 1, 0.1, 400); // yakın düzlem küçük olursa uzaktaki yüzeyler titrer
     this.camera.rotation.order = 'YXZ';
@@ -173,6 +189,16 @@ export default class StoreEngine {
     this.tStream = 0;
     this.t = 0;
     this.clock = new THREE.Clock();
+    this.calm = 0;
+    this.lastDraw = 0;
+    this.nextDraw = 0;
+    this.gaps = [];
+    this.gapSum = 0;
+    this.wake = () => { this.calm = 0; };
+    WAKE_EVENTS.forEach(t => window.addEventListener(t, this.wake, { passive: true }));
+    // Ekran kartı sıfırlanırsa (bağlam kaybı) RAM'den bırakılmış tuvaller yeniden çizilsin: sahne, raflar ve yansıma baştan kurulur
+    this.onRestore = () => { this.makeEnv(); this.rebuild({ layout: this.layout, config: this.config, highlights: this.highlights }); };
+    canvas.addEventListener('webglcontextrestored', this.onRestore);
     this.hover = { dirty: false, x: 0, y: 0, pid: null };
     // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar)
     if (!this.edit && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
@@ -193,6 +219,17 @@ export default class StoreEngine {
       this.auto = { path: [{ x: 0, z: 2.2 }, { x: INSIDE.x, z: INSIDE.z }], i: 0, speed: this.reduced ? 6 : 2.7, faceYaw: 0, intro: true, done: () => this.endIntro() };
     }
     queueMicrotask(() => this.on.ready?.());
+  }
+
+  /** Yansıma ortamı (oda ışığı); ekran kartı sıfırlanınca içeriği kaybolur, yeniden üretilir */
+  makeEnv() {
+    this.envRT?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.envRT = pmrem.fromScene(room, 0.04);
+    room.traverse(x => { x.geometry?.dispose?.(); });
+    pmrem.dispose();
+    this.scene.environment = this.envRT.texture;
   }
 
   /* ================= Sahne içeriği: plan, dünya, süsler (Stüdyo'da baştan açmadan yeniden kurulur) ================= */
@@ -300,8 +337,11 @@ export default class StoreEngine {
     const dv = this.o.dv || {};
     if (dv.url) {
       this.drawPlaceholder(ctx, x, y);
+      ph.pending++;
       cutOf(dv.url, 256).then(c => {
         if (!ph.alive) return;
+        ph.pending--;
+        ph.texDirty = true;
         ctx.clearRect(x, y, CELL.w, CELL.h);
         if (c) {
           art.drawFitted(ctx, c.canvas, x, y, CELL.w, CELL.h, 6);
@@ -329,7 +369,8 @@ export default class StoreEngine {
       const { x, y } = cellRect(pi);
       return [x / canvas.width, 1 - (y + CELL.h) / canvas.height, (x + CELL.w) / canvas.width, 1 - y / canvas.height];
     };
-    const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, lastUp: 0 };
+    // dirty: raf (paket gövdeleri) güncellenecek · texDirty: tuval değişti, doku yeniden yüklenecek · pending: yolda olan görsel
+    const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, texDirty: true, pending: 0, lastUp: 0 };
     ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
     // Ürünler 3B paket (packages.js): fotoğraf önde, arkasında siluetinden gövde, yer varsa 2-3 sıra
     ph.rack = (this.street ? createStall : createRack)({
@@ -347,7 +388,7 @@ export default class StoreEngine {
       this.scene.add(ph.rack.group);
     }
     rt.photos = ph;
-    a.products.forEach((pr, pi) => { if (pr.p.image) this.queue.push({ rt, ph, pi, url: pr.p.image, p: pr.p }); });
+    a.products.forEach((pr, pi) => { if (pr.p.image) { ph.pending++; this.queue.push({ rt, ph, pi, url: pr.p.image, p: pr.p }); } });
   }
 
   unloadPhotos(rt) {
@@ -408,8 +449,9 @@ export default class StoreEngine {
     const pz = this.pos.y;
     // Stüdyo kuşbakışında bütün raflar dolu görünsün; etiketler yalnız bakılan yerin çevresinde
     const wide = this.editor?.view === 'orbit';
-    const R_IN = wide ? 70 : this.mobile ? 13 : 18;
-    const L_IN = wide ? 16 : this.mobile ? 9 : 12;
+    // Yükleme yarıçapı; bırakma birkaç metre ötede (sınırda gidip gelince sürekli kurulup sökülmesin)
+    const R_IN = wide ? 70 : this.mobile ? 12 : 16;
+    const L_IN = wide ? 16 : this.mobile ? 7 : 10;
     this.rt.forEach(rt => {
       const a = rt.a;
       const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
@@ -421,8 +463,8 @@ export default class StoreEngine {
     const list = [...this.rt].sort((p, q) => p.d - q.d);
     let built = 0;
     for (const rt of list) {
-      if (rt.photos && rt.d > R_IN + 10) this.unloadPhotos(rt);
-      if (rt.labels && rt.d > L_IN + 7) this.unloadLabels(rt);
+      if (rt.photos && rt.d > R_IN + 5) this.unloadPhotos(rt);
+      if (rt.labels && rt.d > L_IN + 4) this.unloadLabels(rt);
       if (built < 2 && !rt.photos && rt.d < R_IN) { this.loadPhotos(rt); built++; }
       if (built < 2 && !rt.labels && rt.d < L_IN) { this.loadLabels(rt); built++; }
     }
@@ -436,6 +478,7 @@ export default class StoreEngine {
       cutOf(job.url, 160).then(c => {
         this.inflight--;
         if (!job.ph.alive) return;
+        job.ph.pending--;
         const { x, y } = job.ph.cellRect(job.pi);
         if (c) {
           job.ph.ctx.clearRect(x, y, CELL.w, CELL.h);
@@ -443,6 +486,7 @@ export default class StoreEngine {
           job.ph.rack.setItem(job.pi, itemFromCut(job.p.name, c, CELL, 5), c);
         } else this.drawNoImage(job.ph, job.pi, job.p);
         job.ph.dirty = true;
+        job.ph.texDirty = true;
       });
     }
   }
@@ -468,9 +512,18 @@ export default class StoreEngine {
   flushTextures() {
     for (const rt of this.rt) {
       const ph = rt.photos;
-      if (ph?.dirty && this.t - ph.lastUp > 0.2) { ph.tex.needsUpdate = true; ph.dirty = false; ph.lastUp = this.t; ph.rack.update(); }
+      if (ph && (ph.dirty || ph.texDirty) && this.t - ph.lastUp > 0.2) {
+        if (ph.texDirty && !ph.freed) { ph.tex.needsUpdate = true; if (!ph.pending) releaseAfterUpload(ph); }
+        ph.texDirty = false;
+        if (ph.dirty) { ph.rack.update(); ph.dirty = false; }
+        ph.lastUp = this.t;
+      }
       const lb = rt.labels;
-      if (lb?.dirty && (!lb.todo.length || this.t - (lb.lastUp || 0) > 0.25)) { lb.tex.needsUpdate = true; lb.dirty = false; lb.lastUp = this.t; }
+      if (lb?.dirty && !lb.freed && (!lb.todo.length || this.t - (lb.lastUp || 0) > 0.25)) {
+        lb.tex.needsUpdate = true; lb.dirty = false; lb.lastUp = this.t;
+        // manavın karton etiketine görsel sonradan eklenir; onun tuvali kalır
+        if (!lb.todo.length && !this.street) releaseAfterUpload(lb);
+      }
     }
   }
 
@@ -484,7 +537,9 @@ export default class StoreEngine {
   /** Fiyatlar ya da stok değişince: raflar yeniden kurulur (görseller önbellekten hızla gelir) */
   refresh() {
     this.rt.forEach(rt => {
-      if (rt.labels) rt.labels.todo = rt.a.products.map((_, i) => i);
+      // tuvali bırakılmış etiketler baştan kurulur (yakındaysa yükleme döngüsü hemen yeniden çizer)
+      if (rt.labels?.freed) this.unloadLabels(rt);
+      else if (rt.labels) rt.labels.todo = rt.a.products.map((_, i) => i);
     });
   }
 
@@ -1325,11 +1380,35 @@ export default class StoreEngine {
     this.camera.updateProjectionMatrix();
   }
 
-  loop() {
+  /** Uyarlanır çözünürlük: kareler sürekli yavaş geliyorsa (ekran kartı yetişemiyor) piksel yoğunluğu adım adım 1'e iner */
+  adaptDpr(gap, calm) {
+    if (this.dpr <= 1 || this.mode === 'intro' || this.t < 4) return;
+    if (gap > 1000) { this.gaps.length = 0; this.gapSum = 0; return; } // sekme değişimi, uzun takılma: sayılmaz
+    this.gaps.push(calm ? gap / 2 : gap); // sakinken hedef 30 kare: aralık 60 kare ölçeğine çevrilir
+    this.gapSum += gap;
+    // en az ~2,5 sn ya da 60 kare dolunca karar (çok yavaş cihazda da kısa sürede iner)
+    if (this.gaps.length < 60 && (this.gaps.length < 8 || this.gapSum < 2500)) return;
+    const med = [...this.gaps].sort((p, q) => p - q)[this.gaps.length >> 1];
+    this.gaps.length = 0;
+    this.gapSum = 0;
+    if (med < 24) return; // saniyede ~40 kareden hızlı: yeter
+    this.dpr = Math.max(1, Math.round((this.dpr - 0.25) * 4) / 4);
+    this.renderer.setPixelRatio(this.dpr);
+    this.resize();
+  }
+
+  loop(now = performance.now()) {
     this.raf = requestAnimationFrame(this.loop);
+    if (document.hidden) { this.clock.getDelta(); return; }
+    // Kare temposu: 120/144 Hz ekranda da en çok 60 kare; bir süredir kimse dokunmuyorsa 30 kare.
+    // Çizim zamanı birikerek ilerler (144 Hz'de 2-3 karede bir çizilir, ortalama 60); geride kalan cihaz her karede çizer.
+    const calm = this.calm > CALM_AFTER;
+    if (now < this.nextDraw - 2) return;
+    this.nextDraw = Math.max(now, this.nextDraw + (calm ? 1000 / 30 : 1000 / 60));
+    if (this.lastDraw) this.adaptDpr(now - this.lastDraw, calm);
+    this.lastDraw = now;
     // Yavaş cihazda kare seyrek gelse de yürüyüş gerçek zamanda ilerler: hareket 0,05 sn'lik adımlara bölünür (duvardan geçmez)
     const dt = Math.min(0.25, this.clock.getDelta());
-    if (document.hidden) return;
     this.t += dt;
     if (this.editor) this.editor.update(dt);
     else if (this.tour) this.tour.update(dt);
@@ -1357,6 +1436,7 @@ export default class StoreEngine {
     this.crowd?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
+    if (moving || this.auto || this.tour || this.mode === 'intro') this.calm = 0; else this.calm += dt;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
     if (!this.edit && !this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
     this.editor?.frame();
@@ -1366,6 +1446,8 @@ export default class StoreEngine {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
+    WAKE_EVENTS.forEach(t => window.removeEventListener(t, this.wake));
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestore);
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.unlock();
     window.removeEventListener('keydown', this.onKeyDown);

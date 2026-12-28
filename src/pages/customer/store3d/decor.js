@@ -525,7 +525,7 @@ export function buildDecor(layout, o = {}) {
       ? (() => { const ps = list.map(h => h.pct); const lo = Math.min(...ps); const hi = Math.max(...ps); return lo === hi ? `%${hi} İndirim` : `%${lo} – %${hi} İndirim`; })()
       : `${list.length} ürün`;
     const title = kind === 'indirim' ? 'Fırsat Köşesi' : kind === 'yeni' ? 'Yeni Ürünler' : 'Fiyatı Güncellenenler';
-    const ht = canvasTex(art.dealHeaderCanvas(title, sub), { aniso });
+    const ht = canvasTex(art.dealHeaderCanvas(title, sub), { aniso, once: true });
     const hm = basic(ht);
     const HW = 1.12;
     const HH = HW * (360 / 768);
@@ -632,7 +632,7 @@ export function buildDecor(layout, o = {}) {
 
   /* ---------- 6) Yerde karşılama yazısı, kasada yürüyen bant, duvarda marka şeridi ---------- */
   {
-    const wt = canvasTex(art.welcomeCanvas(siteName), { aniso });
+    const wt = canvasTex(art.welcomeCanvas(siteName), { aniso, once: true });
     const wm = new THREE.Mesh(flat(0, 0.004, -1.75, 2.9, 2.9 * (360 / 1024)), basic(wt, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
     wm.renderOrder = 1;
     group.add(wm);

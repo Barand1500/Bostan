@@ -639,7 +639,8 @@ export function cutout(img, maxDim = 256) {
     const tw = maxX - minX + 1;
     const th = maxY - minY + 1;
     const out = makeCanvas(tw, th);
-    out.getContext('2d').drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
+    // işlemci belleğinde: paket şekli (shapeOf) ve baskın renk (dominantColor) piksel okur; ekran kartından geri okuma yavaş
+    out.getContext('2d', { willReadFrequently: true }).drawImage(c, minX, minY, tw, th, 0, 0, tw, th);
     const avg = cnt ? [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)] : [200, 205, 220];
     return { canvas: out, w: tw, h: th, avg };
   }
@@ -647,7 +648,7 @@ export function cutout(img, maxDim = 256) {
   // Kesilmeyen fotoğraf: olduğu gibi, köşeleri yuvarlatılmış, ince çerçeveli kart
   function asCard() {
     const out = makeCanvas(w, h);
-    const o = out.getContext('2d');
+    const o = out.getContext('2d', { willReadFrequently: true });
     const r = Math.round(Math.min(w, h) * 0.07);
     o.save();
     o.beginPath();
