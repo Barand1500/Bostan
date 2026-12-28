@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DIM } from './layout';
 import { FONT } from './art';
+import { renkOf } from './canli';
 
 /*
  * Mağaza planı (Google Haritalar gibi): koridorlar, numaraları, kasa, giriş; mavi nokta ve bakış konisi sensin.
  * Yol tarifi varsa çizgi ve iğne de görünür. Tıklanan yere yürünür; büyük haritada koridora tıklayınca o koridora.
+ * Canlı mağazada öteki müşteriler kendi renkleriyle nokta; büyük haritada adlarıyla.
  */
 export default function Minimap({ layout, engRef, big = false, hiRef, onPick, onAisle, className = '' }) {
   const ref = useRef(null);
@@ -166,6 +168,28 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
         ctx.beginPath(); ctx.arc(ex, ey, big ? 7 : 5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(ex, ey, big ? 3 : 2, 0, Math.PI * 2); ctx.fill();
+      }
+      const people = eng.o?.room?.people;
+      if (people?.size) {
+        for (const q of people.values()) {
+          if (typeof q.x !== 'number') continue;
+          const [qx, qy] = map(q.x, Math.min(q.z, 3.2));
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(qx, qy, big ? 7 : 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = renkOf(q.g);
+          ctx.beginPath(); ctx.arc(qx, qy, big ? 5 : 4, 0, Math.PI * 2); ctx.fill();
+          if (big) {
+            const name = String(q.ad || '').split(/\s+/)[0];
+            ctx.font = `800 11px ${FONT}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+            ctx.strokeText(name, qx, qy - 9);
+            ctx.fillStyle = '#1d2140';
+            ctx.fillText(name, qx, qy - 9);
+          }
+        }
       }
       const pose = eng.getPose();
       const [px, py] = map(pose.x, Math.min(pose.z, 3.2));

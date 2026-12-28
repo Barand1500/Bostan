@@ -303,3 +303,68 @@
 @media (max-width: 860px), (pointer: coarse) {
   .s3-say-in { max-width: 204px; padding: 7px 11px 8px; font-size: 12.5px; }
 }
+
+/* ---------- Canlı mağaza: öteki müşterilerin ad etiketleri ve balonları (konumu her karede peers.js verir) ---------- */
+.s3-peers { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.s3-peer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; opacity: 0; transition: opacity .25s ease; }
+.s3-peer.is-on { opacity: 1; }
+.s3-peer.is-on.is-behind { opacity: .52; }
+.s3-peer-name { position: absolute; left: 0; bottom: 0; translate: -50% 0; max-width: 220px; height: 27px; padding: 0 12px 0 8px; border-radius: 999px; display: flex; align-items: center; gap: 7px; background: rgb(255 255 255 / .94); border: 1px solid var(--line); box-shadow: 0 10px 22px -12px rgb(18 26 62 / .5), 0 2px 5px -2px rgb(18 26 62 / .1); font: 750 12.5px/1 var(--font); letter-spacing: -.005em; color: var(--ink); white-space: nowrap; transition: box-shadow .15s, border-color .15s; }
+.s3-peer-name i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgb(18 26 62 / .08); }
+.s3-peer-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.s3-peer.is-hover .s3-peer-name { border-color: var(--c); box-shadow: 0 10px 22px -12px rgb(18 26 62 / .5), 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+.s3-peer-say { position: absolute; left: 0; bottom: 37px; translate: -50% 0; width: max-content; max-width: 230px; padding: 8px 13px 9px; border-radius: 15px; background: #fff; border: 1px solid var(--line); box-shadow: 0 12px 26px -14px rgb(18 26 62 / .45), 0 2px 5px -2px rgb(18 26 62 / .08); font: 700 13.5px/1.35 var(--font); letter-spacing: -.005em; color: var(--ink); text-wrap: pretty; opacity: 0; scale: .8; transform-origin: 50% 100%; transition: opacity .2s ease, scale .34s var(--ease); }
+.s3-peer-say::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 11px; height: 11px; margin-left: -5.5px; background: #fff; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-bottom-right-radius: 3px; rotate: 45deg; }
+.s3-peer-say.is-on { opacity: 1; scale: 1; }
+
+/* Yanındakiler düğmesi ve paneli */
+.s3-live { position: absolute; left: 18px; top: calc(max(14px, env(safe-area-inset-top)) + 60px); z-index: 4; animation: s3-drop .4s var(--ease); }
+.s3-live-btn { height: 44px; padding: 0 16px 0 7px; border-radius: 999px; display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 650; color: var(--ink-2); transition: background .15s, transform .12s; }
+.s3-live-btn:hover, .s3-live.is-open .s3-live-btn { background: #fff; }
+.s3-live-btn:active { transform: scale(.97); }
+.s3-live-btn b { font-weight: 800; color: var(--ink); }
+.s3-live-stack { display: flex; }
+.s3-live-stack i, .s3-live-badge { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--c, var(--acc)); color: #fff; font-style: normal; font-weight: 800; font-size: 11.5px; letter-spacing: .01em; }
+.s3-live-stack i { border: 2px solid #fff; }
+.s3-live-stack i + i { margin-left: -10px; }
+.s3-live-stack .is-more { background: var(--tint); color: var(--acc-deep); }
+.s3-live-panel { position: absolute; left: 0; top: calc(100% + 8px); width: 372px; max-height: min(64vh, 480px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 14px; border-radius: 22px; background: rgb(255 255 255 / .95); animation: s3-drop .26s var(--ease); }
+.s3-live-panel header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 2px 2px 8px 6px; }
+.s3-live-panel header b { display: block; font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.s3-live-panel header small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.s3-live-panel ul { list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.s3-live-panel li { display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-radius: 14px; }
+.s3-live-panel li:hover { background: var(--wall, #f4f6fb); }
+.s3-live-badge { width: 34px; height: 34px; font-size: 12px; }
+.s3-live-badge.is-ico { background: var(--tint); color: var(--acc-deep); }
+.s3-live-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.s3-live-who b { font-size: 13.5px; font-weight: 800; line-height: 1.3; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.s3-live-who small { font-size: 12.5px; font-weight: 600; color: var(--mute); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s3-live-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--acc-deep); background: var(--tint); transition: background .15s, color .15s; }
+.s3-live-ic:hover { background: var(--acc); color: #fff; }
+.s3-live-go { flex: none; height: 34px; padding: 0 12px 0 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; background: var(--tint); color: var(--acc-deep); font-size: 13px; font-weight: 750; white-space: nowrap; transition: background .15s, color .15s; }
+.s3-live-go:hover { background: var(--acc); color: #fff; }
+.s3-live-msgs { margin-top: 10px; padding: 10px 6px 0; border-top: 1px solid var(--line); }
+.s3-live-msgs small { display: block; margin-bottom: 8px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--mute-2); }
+.s3-live-msgs div { display: flex; flex-wrap: wrap; gap: 6px; }
+.s3-live-msgs button { height: 34px; padding: 0 13px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; font-weight: 700; transition: background .15s, color .15s, border-color .15s; }
+.s3-live-msgs button:hover { background: var(--acc); border-color: var(--acc); color: #fff; }
+.s3-live-msgs button:active, .s3-live-go:active, .s3-live-ic:active { transform: scale(.96); }
+
+/* Gelen mesajlar, girip çıkanlar */
+.s3-feed { position: absolute; left: 18px; top: calc(max(14px, env(safe-area-inset-top)) + 114px); z-index: 3; width: 320px; list-style: none; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.s3-feed-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; border-radius: 18px; pointer-events: auto; animation: s3-feed-in .36s var(--ease); }
+.s3-feed-item.is-me { border-color: color-mix(in srgb, var(--acc) 45%, transparent); box-shadow: 0 14px 34px -18px rgb(18 26 62 / .42), 0 0 0 3px rgb(79 99 224 / .12); }
+.s3-feed-item.is-note .s3-live-who small { white-space: normal; }
+@keyframes s3-feed-in { from { opacity: 0; transform: translateX(-14px); } }
+
+@media (max-width: 860px), (pointer: coarse) {
+  .s3-peer-name { height: 25px; font-size: 12px; max-width: 170px; }
+  .s3-peer-say { max-width: 200px; font-size: 13px; }
+  .s3-live { left: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 112px); }
+  .s3-live-btn { height: 40px; padding: 0 12px 0 5px; gap: 8px; font-size: 13px; }
+  .s3-live-txt .is-long { display: none; }
+  .s3-live-panel { width: calc(100vw - 20px); max-height: 58vh; }
+  .s3-live-go { padding: 0 11px 0 9px; }
+  .s3-feed { left: 10px; right: 10px; width: auto; top: calc(max(10px, env(safe-area-inset-top)) + 160px); }
+}

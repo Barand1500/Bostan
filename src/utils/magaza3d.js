@@ -47,6 +47,7 @@ export const SHOW_FIELDS = [
   { key: 'koli', label: 'Koli Yığınları', desc: 'Rafların üst katında koliler: toptan deposu havası', manav: { label: 'Kasa Yığınları', desc: 'Tezgahların arasında ve kasanın yanında üst üste boş kasalar' } },
   { key: 'afis', label: 'Duvar Afişleri', desc: 'Duvarlarda indirimli ve öne çıkan ürünlerin afişleri', manav: { label: 'Cephe Afişleri', desc: 'Binaların cephelerinde indirimli ve öne çıkan ürünlerin afişleri' } },
   { key: 'musteriler', label: 'Gezen Müşteriler', desc: 'Reyonlarda dolaşıp indirimli ve yeni ürünleri konuşan müşteriler; tıklayınca ürüne götürür' },
+  { key: 'canli', label: 'Canlı Mağaza', desc: 'Aynı anda gezen müşterileriniz birbirini görür: başlarının üstünde Müşteriler sayfasındaki adları yazar; el sallayıp hazır mesaj gönderebilirler', manav: { label: 'Canlı Çarşı' } },
 ];
 
 // Raf fiyat etiketi: biçim, vurgu rengi (indirim turuncusu ve stok kırmızısı ayrılmıştır, burada yoktur), boyut, bilgiler
@@ -79,7 +80,7 @@ export const DEFAULT_MAGAZA3D = {
   tema: 'ferah',
   renk: {},
   reyon: { sira: [], soguk: [], gizli: [] },
-  goster: { kasiyer: true, ledYazi: true, anons: true, koli: true, afis: true, musteriler: true },
+  goster: { kasiyer: true, ledYazi: true, anons: true, koli: true, afis: true, musteriler: true, canli: true },
   manav: { tente: 'klasik', saat: 'gunduz' },
   etiket: DEFAULT_ETIKET,
   duzen: DEFAULT_DUZEN,

@@ -58,9 +58,25 @@ const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 const { createLicenseService } = require('./services/licenseService');
 const { kdvAl, kalemKdvli, siparisToplamlari, oranYaz } = require('./services/siparisKdv');
+const { createCanliMagaza } = require('./services/canliMagaza');
 
 const JWT_ADMIN_SECRET = process.env.JWT_SECRET || 'bostan_local_admin_secret_fallback';
 const ADMIN_COOKIE_NAME = 'bostan_admin_token';
+// Müşteri oturum çerezi: şimdilik yalnız 3D mağazada "kim olduğunu" söyler (canlı mağaza); başka uç buna bakmıyor
+const MUSTERI_COOKIE_NAME = 'bostan_musteri_token';
+const COOKIE_OPTS = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' };
+
+/** Müşteri çerezindeki müşteri numarası (yoksa ya da geçersizse null) */
+function musteriKimligi(req) {
+  const token = req.cookies?.[MUSTERI_COOKIE_NAME];
+  if (!token) return null;
+  try {
+    const d = jwt.verify(token, JWT_ADMIN_SECRET);
+    return d?.role === 'customer' && Number.isInteger(d.id) ? d.id : null;
+  } catch {
+    return null;
+  }
+}
 
 function createRateLimiter({ windowMs, max }) {
   const hits = new Map();
@@ -129,7 +145,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 const VERI_ONEK = Date.now().toString(36);
 let veriSayac = 0;
 let veriDegisti = new Date().toISOString();
-const VERI_SAYMA = /^\/(login|logout|siparis|public\/|verify-|send-reset-code|reset-password|personeller|upload\/|license)/;
+const VERI_SAYMA = /^\/(login|logout|siparis|public\/|verify-|send-reset-code|reset-password|personeller|upload\/|license|canli-magaza)/;
 app.use('/api', (req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || VERI_SAYMA.test(req.path)) return next();
   res.on('finish', () => {
@@ -203,6 +219,7 @@ app.post('/api/logout', (_req, res) => {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
   });
+  res.clearCookie(MUSTERI_COOKIE_NAME, COOKIE_OPTS);
   res.json({ ok: true });
 });
 
@@ -356,6 +373,15 @@ db.getConnection((err, connection) => {
 
 // DB'yi app.locals'a ata (route'lardan erişim için)
 app.locals.db = db;
+
+// --- CANLI MAĞAZA (3D mağazada aynı anda gezen müşteriler birbirini görür; services/canliMagaza.js) ---
+const canliMagaza = createCanliMagaza({
+  kimlik: musteriKimligi,
+  adOf: (id) => db.promise().query('SELECT ad_soyad FROM musteriler WHERE id = ?', [id]).then(([rows]) => rows[0]?.ad_soyad || null),
+});
+app.get('/api/canli-magaza/ben', canliMagaza.ben);
+app.get('/api/canli-magaza/akis', canliMagaza.akis);
+app.post('/api/canli-magaza/durum', canliMagaza.durum);
 
 // Lisans doğrulama servisini başlat (site_settings tablosu kullanılır, yeni migration gerekmez)
 licenseService = createLicenseService({ db });
@@ -2506,6 +2532,10 @@ app.post('/api/login', (req, res) => {
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
       });
+      res.cookie(MUSTERI_COOKIE_NAME, jwt.sign({ id: cust[0].id, role: 'customer' }, JWT_ADMIN_SECRET, { expiresIn: '30d' }), {
+        ...COOKIE_OPTS,
+        maxAge: 30 * 24 * 60 * 60 * 1000,
+      });
       return res.json({ user: cust[0], role: 'customer' });
     });
   };
@@ -2513,6 +2543,7 @@ app.post('/api/login', (req, res) => {
   db.query('SELECT * FROM personeller WHERE kullanici_adi = ? AND sifre = ?', [identity, password], (err, staff) => {
     if (err) return res.status(500).json({ error: err.message });
     if (staff && staff.length > 0) {
+      res.clearCookie(MUSTERI_COOKIE_NAME, COOKIE_OPTS);
       const pId = staff[0].id;
       const isAdmin = staff[0].kullanici_adi === 'admin';
       if (isAdmin) {

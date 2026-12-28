@@ -7,7 +7,7 @@ import { Money, OutTag, PriceStack } from '../Items';
 import QtyControl from '../QtyControl';
 import Packshot from '../Packshot';
 import StoreEngine from './engine';
-import { buildLayout, groupAisles } from './layout';
+import { aisleAt, buildLayout, groupAisles } from './layout';
 import { buildStreetLayout } from './street';
 import { buildHighlights } from './highlights';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
@@ -15,6 +15,7 @@ import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
 import Announcer from './Announcer';
+import { MESAJ, MESAJLAR, basHarf, connectCanli, createRoom, renkOf } from './canli';
 import './store3d.css';
 
 /*
@@ -27,6 +28,8 @@ import './store3d.css';
 const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
 const trimN = (n) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const HELP_KEY = 's3_help_v2';
+const LIVE_NOTE_KEY = 's3_live_note';
+let feedSeq = 0;
 
 /** Aranan kelimeleri adın içinde vurgular (fold harf sayısını değiştirmez, konumlar birebir tutar) */
 function Hi({ text, toks }) {
@@ -101,6 +104,16 @@ const I = {
   mouse: ({ size = 18 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <rect x="6.5" y="3" width="11" height="18" rx="5.5" /><path d="M12 7v3" />
+    </svg>
+  ),
+  wave: ({ size = 17 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9.5 11.5V5.8a1.4 1.4 0 0 1 2.8 0v5M12.3 10.8V4.4a1.4 1.4 0 0 1 2.8 0v6.6M15.1 11V6.4a1.4 1.4 0 0 1 2.8 0v7.1a7 7 0 0 1-7 7h-.6a6 6 0 0 1-4.6-2.2l-2.8-3.6a1.5 1.5 0 0 1 2.3-1.9l2.3 2.4V8.2a1.4 1.4 0 0 1 2.8 0" /><path d="M3.5 6.5a5 5 0 0 1 2-3M20.5 4.5a4 4 0 0 1 .8 2.6" />
+    </svg>
+  ),
+  people: ({ size = 17 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.3" /><path d="M2.8 19.5c.6-3.6 3-5.5 6.2-5.5s5.6 1.9 6.2 5.5" /><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M18 14.3c1.9.6 3 2.3 3.3 5.2" />
     </svg>
   ),
   walk: ({ size = 17 }) => (
@@ -208,6 +221,15 @@ export default function Store3D({
   const [chipEdge, setChipEdge] = useState({ l: false, r: false });
   const [locked, setLocked] = useState(false); // fare kilitli: oyunlardaki gibi bakış
   const [lockedOnce, setLockedOnce] = useState(false);
+  // Canlı mağaza: aynı anda gezen öteki müşteriler (canli.js bağlantı, peers.js beden ve ad etiketi); Ayarlar > 3D Mağaza'dan kapatılır
+  const liveOn = !preview && !edit && config.goster?.canli !== false;
+  const [room] = useState(createRoom);
+  const connRef = useRef(null);
+  const [people, setPeople] = useState([]); // [{ id, ad, g }] yalnız gelince / gidince değişir
+  const [feed, setFeed] = useState([]); // gelen mesajlar, girip çıkanlar
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [whereOf, setWhereOf] = useState({}); // açık panelde: kim nerede, kaç metre
+  const [liveNote, setLiveNote] = useState(false); // eski oturum (müşteri çerezi yok): mağaza açılınca bir kez söylenir
 
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
@@ -282,7 +304,7 @@ export default function Store3D({
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
     layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit ? null : sound, config, highlights, preview, previewStop,
-    edit, editor, tipEl: tipRef.current, start: poseRef.current,
+    edit, editor, tipEl: tipRef.current, start: poseRef.current, room: liveOn ? room : null,
     on: {
       ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); },
       introDone: () => {
@@ -302,6 +324,8 @@ export default function Store3D({
       exitBlocked: () => setExitWarn(w => ({ id: Date.now(), n: (w?.n ?? -1) + 1 })),
       // "Beni götür" ile gelince ürün zaten ele gelir; kendi yürüyüp gelince haber ver
       arrive: (pid, auto) => { if (!auto) setToast({ text: 'Geldiniz, ürün tam karşınızda', id: Date.now() }); },
+      // Canlı mağazada birine tıklayınca ona el sallanır
+      peer: (id) => sendLive('selam', { h: id }),
     },
   }));
   const fillBasket = useEffectEvent((eng, initial) => {
@@ -379,6 +403,61 @@ export default function Store3D({
     return () => clearTimeout(t);
   }, [toast]);
 
+  /* ---------- Canlı mağaza ---------- */
+  const shown = liveOn ? people : [];
+  const panelOpen = peopleOpen && shown.length > 0;
+  const pushFeed = (item) => setFeed(f => [...f.slice(-2), { key: ++feedSeq, until: Date.now() + (item.kind === 'soz' ? 7000 : item.kind === 'not' ? 9000 : 4500), ...item }]);
+  const onLive = useEffectEvent((kind, d) => {
+    if (kind === 'liste') setPeople([...room.people.values()].map(q => ({ id: q.id, ad: q.ad, g: q.g })));
+    else if (kind === 'geldi' || kind === 'gitti') pushFeed({ kind, kisi: { id: d.id, ad: d.ad, g: d.g } });
+    else if (kind === 'soz') pushFeed({ kind, kisi: { id: d.kisi.id, ad: d.kisi.ad, g: d.kisi.g }, m: d.m, u: d.u, bana: d.bana });
+    else if (kind === 'state' && d === 'oturumsuz') {
+      // Canlı mağaza bu girişten sonra eklendi: eski oturumda müşteri çerezi yok
+      let seen = false;
+      try { seen = sessionStorage.getItem(LIVE_NOTE_KEY) === '1'; sessionStorage.setItem(LIVE_NOTE_KEY, '1'); } catch { /* yok say */ }
+      if (!seen) setLiveNote(true);
+    }
+  });
+  // Not, yükleme ve giriş bitince düşer (yükleme uzun sürerse görülmeden kaybolmasın)
+  useEffect(() => {
+    if (!liveNote || !ready || intro) return undefined;
+    const t = setTimeout(() => { setLiveNote(false); pushFeed({ kind: 'not' }); }, 700);
+    return () => clearTimeout(t);
+  }, [liveNote, ready, intro]);
+  useEffect(() => {
+    if (!liveOn) return undefined;
+    const c = connectCanli(room, { getPose: () => engRef.current?.livePose() ?? null, onChange: (k, d) => onLive(k, d) });
+    connRef.current = c;
+    return () => { c.close(); connRef.current = null; };
+  }, [liveOn, room]);
+  useEffect(() => {
+    if (!feed.length) return undefined;
+    const t = setTimeout(() => setFeed(f => f.filter(x => x.until > Date.now() + 50)), Math.max(60, feed[0].until - Date.now()));
+    return () => clearTimeout(t);
+  }, [feed]);
+  const placeOf = useCallback((q) => {
+    if (typeof q?.x !== 'number') return 'Giriyor';
+    const i = aisleAt(layout, q.x, q.z);
+    if (i >= 0) { const a = layout.aisles[i]; return `${manav ? 'Tezgah' : 'Reyon'} ${a.num} · ${a.label}`; }
+    const k = layout.checkout;
+    if (k && Math.hypot(q.x - k.x, q.z - k.z) < 2.8) return 'Kasada';
+    if (!manav && q.z > 0.4) return 'Mağazanın önünde';
+    return manav ? 'Çarşıda' : 'Mağazada';
+  }, [layout, manav]);
+  // Panel açıkken kim nerede: saniyede bir (konum her karede değişir, liste her karede çizilmez)
+  useEffect(() => {
+    if (!panelOpen) return undefined;
+    const run = () => {
+      const me = engRef.current?.getPose();
+      const out = {};
+      for (const q of room.people.values()) out[q.id] = { place: placeOf(q), m: me && typeof q.x === 'number' ? Math.hypot(q.x - me.x, q.z - me.z) : null };
+      setWhereOf(out);
+    };
+    const t0 = setTimeout(run, 0);
+    const t = setInterval(run, 1000);
+    return () => { clearTimeout(t0); clearInterval(t); };
+  }, [panelOpen, room, placeOf]);
+
   useEffect(() => {
     if (!exitWarn) return undefined;
     const t = setTimeout(() => setExitWarn(null), 7000);
@@ -432,11 +511,26 @@ export default function Store3D({
     return () => window.removeEventListener('popstate', h);
   }, [bare]);
 
+  // G: herkese el salla (yanında kimse yoksa bir şey yapmaz)
+  const onKeyG = useEffectEvent((e) => {
+    if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !shown.length || covered) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    sendLive('selam');
+  });
+  useEffect(() => {
+    if (bare || !liveOn) return undefined;
+    const h = (e) => onKeyG(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [bare, liveOn]);
+
   const onEsc = useEffectEvent((e) => {
     if (e.key !== 'Escape' || document.querySelector('.cp-layer, .cp-pdp, .cp-umenu')) return;
     // Bu Esc fare kilidini bıraktıysa başka bir şey kapatmaz
     if (engRef.current?.justUnlocked()) return;
     if (hand) engRef.current?.dropHand();
+    else if (panelOpen) setPeopleOpen(false);
     else if (bigMap) setBigMap(false);
     else if (help) closeHelp();
     else if (searchOpen) { setSearchOpen(false); setSearch(''); }
@@ -467,6 +561,23 @@ export default function Store3D({
       onQty(p.id, d.unitKey, prev + amt, null);
       setToast({ text: `${p.name} · sepette ${fmtQty(prev + amt)} ${d.cartUnit}`, id: Date.now() });
     });
+  };
+  /** Canlı mağaza: hazır mesaj (h: yalnız o kişiye el salla; "Şuna bak": eldeki ya da imlecin altındaki ürün de gider) */
+  function sendLive(m, { h = null } = {}) {
+    const c = connRef.current;
+    if (!c || !MESAJ[m]) return;
+    const pid = m === 'bak' ? (hand ?? hoverPid ?? null) : null;
+    const p = pid != null ? productById.get(pid) : null;
+    const to = h ? room.people.get(h) : null;
+    c.send(m, { h, u: p ? p.id : null }).then((ok) => {
+      if (!ok) return;
+      const text = to ? `El salladınız: ${to.ad}` : p ? `Herkese gösterdiniz: ${p.name}` : m === 'selam' ? 'Herkese el salladınız' : `Herkese: ${MESAJ[m].say}`;
+      setToast({ text, id: Date.now() });
+    });
+  }
+  const goPeer = (id) => {
+    setPeopleOpen(false);
+    engRef.current?.walkToPeer(id);
   };
   const goTo = (p) => {
     setSearchOpen(false);
@@ -647,6 +758,80 @@ export default function Store3D({
         </div>
       )}
 
+      {/* Canlı mağaza: yanındakiler, hazır mesajlar */}
+      {ready && !intro && shown.length > 0 && (
+        <div className={`s3-live${panelOpen ? ' is-open' : ''}`}>
+          <button type="button" className="s3-live-btn s3-glass" onClick={() => setPeopleOpen(!panelOpen)} aria-expanded={panelOpen} aria-label={`Mağazada ${shown.length} kişi daha var`} title="Mağazadakiler">
+            <span className="s3-live-stack">
+              {shown.slice(0, 3).map(q => <i key={q.id} style={{ '--c': renkOf(q.g) }}>{basHarf(q.ad)}</i>)}
+              {shown.length > 3 && <i className="is-more">+{shown.length - 3}</i>}
+            </span>
+            <span className="s3-live-txt"><span className="is-long">Mağazada </span><b>{shown.length} kişi</b><span className="is-long"> daha var</span></span>
+          </button>
+          {panelOpen && (
+            <div className="s3-live-panel s3-glass" role="dialog" aria-label="Mağazadakiler">
+              <header>
+                <span><b>Mağazadakiler</b><small>Şu an sizinle birlikte gezenler</small></span>
+                <button type="button" className="s3-x" onClick={() => setPeopleOpen(false)} aria-label="Kapat"><Ico.x size={15} /></button>
+              </header>
+              <ul>
+                {shown.map(q => {
+                  const w = whereOf[q.id];
+                  return (
+                    <li key={q.id}>
+                      <i className="s3-live-badge" style={{ '--c': renkOf(q.g) }}>{basHarf(q.ad)}</i>
+                      <span className="s3-live-who">
+                        <b>{q.ad}</b>
+                        <small>{w ? `${w.place}${w.m != null ? ` · ${Math.max(1, Math.round(w.m))} m` : ''}` : ' '}</small>
+                      </span>
+                      <button type="button" className="s3-live-ic" onClick={() => sendLive('selam', { h: q.id })} aria-label={`El salla: ${q.ad}`} title="El salla"><I.wave size={16} /></button>
+                      <button type="button" className="s3-live-go" onClick={() => goPeer(q.id)} title="Yanına yürü"><I.walk size={15} /> Yanına git</button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="s3-live-msgs" role="group" aria-label="Herkese hazır mesaj">
+                <small>Herkese</small>
+                <div>
+                  {MESAJLAR.map(m => (
+                    <button key={m.key} type="button" onClick={() => sendLive(m.key)} title={m.key === 'bak' ? 'Elinizdeki ya da baktığınız ürünü gösterir' : undefined}>
+                      {m.key === 'selam' && <I.wave size={15} />}{m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {liveOn && feed.length > 0 && !panelOpen && !hand && (
+        <ol className="s3-feed" aria-live="polite">
+          {feed.map(f => {
+            if (f.kind === 'not') {
+              return (
+                <li key={f.key} className="s3-feed-item s3-glass is-note">
+                  <i className="s3-live-badge is-ico"><I.people size={17} /></i>
+                  <span className="s3-live-who"><b>Canlı mağaza</b><small>Mağazadaki öteki müşterileri görmek için bir kez çıkış yapıp yeniden giriş yapın.</small></span>
+                </li>
+              );
+            }
+            const p = f.kind === 'soz' && f.m === 'bak' && f.u != null ? productById.get(f.u) : null;
+            const here = f.kind !== 'gitti' && room.people.has(f.kisi.id);
+            const text = f.kind === 'geldi' ? 'Mağazaya girdi' : f.kind === 'gitti' ? 'Mağazadan çıktı'
+              : f.bana && f.m === 'selam' ? 'Size el salladı' : p ? `Şuna bak: ${p.name}` : MESAJ[f.m]?.say;
+            return (
+              <li key={f.key} className={`s3-feed-item s3-glass${f.bana ? ' is-me' : ''}`}>
+                <i className="s3-live-badge" style={{ '--c': renkOf(f.kisi.g) }}>{basHarf(f.kisi.ad)}</i>
+                <span className="s3-live-who"><b>{f.kisi.ad}</b><small>{text}</small></span>
+                {p && layout.where.has(p.id) ? <button type="button" className="s3-live-go" onClick={() => engRef.current?.routeTo(p.id)}><I.pin size={14} /> Göster</button>
+                  : here && f.kind === 'soz' && f.m !== 'gorusuruz' && f.m !== 'tamam' ? <button type="button" className="s3-live-go" onClick={() => goPeer(f.kisi.id)}><I.walk size={14} /> Yanına git</button>
+                    : null}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
       {/* Üstüne gelinen ürün */}
       <div ref={tipRef} className={`s3-tip${hoverD && !hand ? ' is-on' : ''}`} aria-hidden="true">
         {hoverD && (
@@ -731,6 +916,7 @@ export default function Store3D({
         <div className="s3-keys" aria-hidden="true">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / oklar yürü</span>
           <span><kbd>Shift</kbd> koş</span>
+          {shown.length > 0 && <span><kbd>G</kbd> el salla</span>}
           {locked
             ? <span>Tıkla: ürünü al ya da oraya yürü · <kbd>Esc</kbd> imleç</span>
             : <span>Boş yere tıkla: fareyle bak · Ürüne tıkla: eline al</span>}

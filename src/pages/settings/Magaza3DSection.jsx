@@ -40,7 +40,7 @@ const STOPS = [
   { id: null, label: 'Otomatik Tur' }, { id: 'genel', label: 'Genel Bakış' }, { id: 'reyon', label: 'Reyon' },
   { id: 'kasa', label: 'Kasa' }, { id: 'cephe', label: 'Dış Cephe' },
 ];
-const SHOW_ICO = { kasiyer: 'user', ledYazi: 'spark', anons: 'msg', koli: 'package', afis: 'image' };
+const SHOW_ICO = { kasiyer: 'user', ledYazi: 'spark', anons: 'msg', koli: 'package', afis: 'image', canli: 'globe' };
 const NO_CART = {};
 const NO_LINES = [];
 const NO_SUM = { total: 0 };

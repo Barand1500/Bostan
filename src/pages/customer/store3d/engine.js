@@ -10,6 +10,7 @@ import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
 import { buildCrowd } from './crowd';
+import { buildPeers } from './peers';
 // Manav Çarşısı (Ayarlar > 3D Mağaza: tip = manav): sokak sahnesi ve kasalı tezgahlar
 import { TAG } from './street-art';
 import { createStall, paintTag, tagQuad } from './crates';
@@ -202,6 +203,8 @@ export default class StoreEngine {
     this.hover = { dirty: false, x: 0, y: 0, pid: null };
     // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar)
     if (!this.edit && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
+    // Canlı mağaza (peers.js): aynı anda gezen öteki müşteriler; oda canli.js'ten gelir, önizlemede ve Stüdyo'da yok
+    if (!this.edit && !this.preview && o.room) { this.peers = buildPeers(this, o.room); scene.add(this.peers.group); }
 
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
@@ -624,6 +627,36 @@ export default class StoreEngine {
   setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); this.decor.hover(null); } }
   setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
   getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw, stop: this.tour?.i }; }
+
+  /** Canlı mağazada öbürlerine giden konum: yürürken ve girişte (r: bakış yönü, p: bakış eğimi) */
+  livePose() {
+    if (this.mode !== 'walk' && this.mode !== 'intro') return null;
+    return { x: this.pos.x, z: this.pos.y, r: this.yaw, p: this.pitch };
+  }
+
+  /** Canlı mağaza: kişinin yanına yürü (dibine girmeden durur, ona döner) */
+  walkToPeer(id) {
+    const q = this.peers?.where(id);
+    if (!q || this.mode !== 'walk') return false;
+    const faceTo = (x, z) => Math.atan2(-(q.x - x), -(q.z - z));
+    const path = this.nav.find(this.pos.x, this.pos.y, q.x, q.z);
+    const pts = path ? [{ x: this.pos.x, z: this.pos.y }, ...path] : null;
+    let left = 1.6;
+    while (pts && pts.length > 1) {
+      const b = pts[pts.length - 1];
+      const a = pts[pts.length - 2];
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (L > left) { const k = (L - left) / L; pts[pts.length - 1] = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }; break; }
+      left -= L;
+      pts.pop();
+    }
+    const route = pts ? pts.slice(1) : [];
+    if (!route.length) { this.cancelAuto(); this.turnTo = faceTo(this.pos.x, this.pos.y); return true; }
+    const end = route[route.length - 1];
+    this.ring.position.set(end.x, 0.016, end.z);
+    this.ring.visible = true;
+    return this.goPath(route, { faceYaw: faceTo(end.x, end.z), done: () => { this.ring.visible = false; } });
+  }
   getRoute() { return this.route?.points || null; }
 
   /** Ayarlar önizlemesi: tema değişince malzemeler, zemin dokusu ve ışık sahne yeniden kurulmadan güncellenir */
@@ -1034,6 +1067,7 @@ export default class StoreEngine {
   pickables() {
     const list = [this.world.floor, this.cart.group, this.world.checkout, ...this.decor.pickables];
     if (this.crowd) list.push(...this.crowd.pickables);
+    if (this.peers) list.push(...this.peers.pickables);
     this.rt.forEach(rt => {
       if (rt.photos?.mf && rt.d < 14) list.push(rt.photos.mf);
       if (rt.labels?.mesh && rt.d < 14) list.push(rt.labels.mesh);
@@ -1058,6 +1092,7 @@ export default class StoreEngine {
       if (kind === 'cart' || kind === 'checkout' || kind === 'hand') return { kind };
       if (kind === 'sign' || kind === 'decor') { const d = this.decor.hit(h, kind, this); if (d) return d; continue; }
       if (kind === 'crowd') { const d = this.crowd.hit(h); if (d) return d; continue; }
+      if (kind === 'peer') { const d = this.peers?.hit(h); if (d) return d; continue; }
       if (kind === 'floor') return { kind, point: h.point, dist: h.distance };
     }
     return null;
@@ -1102,6 +1137,7 @@ export default class StoreEngine {
     else if (hit.kind === 'checkout') this.walkToCheckout();
     else if (hit.kind === 'decor') this.decor.pick(hit, this);
     else if (hit.kind === 'crowd') this.crowd.pick(hit);
+    else if (hit.kind === 'peer') this.on.peer?.(hit.id);
     else if (hit.kind === 'floor' && hit.dist < 40) this.walkToPoint(hit.point.x, hit.point.z);
   }
 
@@ -1117,8 +1153,10 @@ export default class StoreEngine {
 
   doHover() {
     this.hover.dirty = false;
-    if (this.mode !== 'walk') { this.frame.visible = false; this.decor.hover(null); return; }
+    if (this.mode !== 'walk') { this.frame.visible = false; this.decor.hover(null); this.peers?.hover(null); return; }
     const hit = this.crowd?.bubbleHit(this.hover.x, this.hover.y) || this.hitTest(this.hover.x, this.hover.y);
+    // Canlı mağazadaki kişi: etiketi vurgulanır, tıklayınca ona el sallanır
+    this.peers?.hover(hit?.kind === 'peer' ? hit.id : null);
     // Gezen müşteri ya da balonu: yerde halka, imleç el olur; tıklayınca konuştuğu ürüne yol tarifi
     if (hit?.kind === 'crowd') {
       this.frame.visible = false;
@@ -1130,6 +1168,14 @@ export default class StoreEngine {
       return;
     }
     this.crowd?.hover(null);
+    if (hit?.kind === 'peer') {
+      this.frame.visible = false;
+      this.setHover(null);
+      this.decor.hover(null);
+      this.canvas.style.cursor = 'pointer';
+      if (!this.auto) this.ring.visible = false;
+      return;
+    }
     if (hit?.kind === 'decor') {
       this.frame.visible = false;
       this.setHover(null);
@@ -1434,6 +1480,7 @@ export default class StoreEngine {
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
     this.camera.position.x = this.reduced ? 0 : Math.sin(this.t * 55) * 0.022 * this.shake;
     this.crowd?.update(dt);
+    this.peers?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (moving || this.auto || this.tour || this.mode === 'intro') this.calm = 0; else this.calm += dt;
@@ -1463,6 +1510,7 @@ export default class StoreEngine {
     c.removeEventListener('contextmenu', this.onCtx);
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
     this.crowd?.dispose();
+    this.peers?.dispose();
     this.editor?.dispose();
     const seen = new Set();
     this.scene.traverse(o => {
