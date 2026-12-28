@@ -27,7 +27,7 @@ export default function UserRow({ user, index, isNew, busy, onToggle, onEdit, on
             @{user.username}
             <i aria-hidden="true">·</i>
             {admin
-              ? 'Tüm sayfalar'
+              ? 'Tüm Sayfalar'
               : count === 0
                 ? <span className="is-warn">Hiçbir sayfaya erişemiyor</span>
                 : `${count} / ${PAGES.length} sayfa`}

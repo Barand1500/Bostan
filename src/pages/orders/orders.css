@@ -10,7 +10,7 @@ html:has(.or-root), html:has(.or-root) body { overflow-x: clip; }
 .or-layer, .or-print-root { font-family: var(--bx-display); color: var(--bx-ink); -webkit-font-smoothing: antialiased; }
 .or-print-root i { font-style: normal; }
 .or-root :where(button, input, textarea) { font-family: inherit; }
-.or-root :where(button) { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+:where(.or-root) :where(button) { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 .or-root :focus-visible, .or-layer :focus-visible { outline: 2.5px solid var(--bx-accent); outline-offset: 2px; }
 .or-root :where(input, textarea):focus-visible, .or-layer textarea:focus-visible { outline: 0; }
 .or-root h1, .or-root h2, .or-root h3, .or-root h4, .or-root p, .or-layer h2, .or-layer p { font-family: var(--bx-display); margin: 0; }
@@ -188,7 +188,7 @@ html:has(.or-root), html:has(.or-root) body { overflow-x: clip; }
 .or-compose h4 { display: flex; align-items: center; gap: 8px; margin-bottom: 12px !important; font-size: 15.5px; font-weight: 800; letter-spacing: -.02em; }
 .or-compose h4 svg { color: var(--bx-accent); }
 .or-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.or-chip { height: 34px; padding: 0 14px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--bx-line-2); font-size: 13.5px; font-weight: 600; color: var(--bx-ink-2); transition: background .2s, box-shadow .2s, color .2s, transform .3s var(--bx-spring); }
+.or-chip { height: 34px; padding: 0 14px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--bx-line-2); font-size: 13.5px; font-weight: 600; color: var(--bx-ink-2); white-space: nowrap; transition: background .2s, box-shadow .2s, color .2s, transform .3s var(--bx-spring); }
 .or-chip:hover { background: var(--bx-paper); }
 .or-chip:active { transform: scale(.94); }
 .or-chip.is-on { background: var(--bx-accent-tint); box-shadow: inset 0 0 0 1.5px var(--bx-accent); color: var(--bx-accent-deep); }

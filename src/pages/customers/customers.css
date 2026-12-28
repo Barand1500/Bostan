@@ -12,7 +12,7 @@ html:has(.cu-root), html:has(.cu-root) body { overflow-x: clip; }
   display: flex; flex-direction: column; gap: 22px;
 }
 .cu-root :where(button, input, select, textarea) { font-family: inherit; }
-.cu-root :where(button) { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+:where(.cu-root) :where(button) { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 .cu-root :focus-visible, .cu-layer :focus-visible, .cu-pop :focus-visible { outline: 2.5px solid var(--bx-accent); outline-offset: 2px; }
 .cu-layer, .cu-layer-top { font-family: var(--bx-display); color: var(--bx-ink); }
 .cu-root input:focus-visible, .cu-root select:focus-visible, .cu-root textarea:focus-visible, .cu-root .cu-selbtn:focus-visible, .cu-layer input:focus-visible, .cu-layer textarea:focus-visible, .cu-layer select:focus-visible, .cu-search input:focus-visible { outline: 0; }
@@ -132,9 +132,9 @@ html:has(.cu-root), html:has(.cu-root) body { overflow-x: clip; }
 .cu-opt.is-sel { background: var(--bx-accent-tint); color: var(--bx-accent-deep); font-weight: 650; }
 .cu-opt.is-sel:hover, .cu-opt.is-sel.is-act { background: var(--bx-accent-soft); }
 .cu-opt svg { flex: none; color: var(--bx-accent); }
-.cu-dr-sel { width: 100%; height: 48px; padding: 0 36px 0 14px; border: 1px solid var(--bx-line-2); border-radius: 10px; background: #fff; box-shadow: none; font: 500 15px/1.2 var(--bx-display); color: var(--bx-ink); transition: border-color .2s, box-shadow .2s; }
-.cu-dr-sel:hover { border-color: var(--bx-mute-2); }
-.cu-dr-sel:focus, .cu-dr-sel[aria-expanded="true"] { border-color: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); }
+.cu-layer .cu-dr-sel, .cu-dr-sel { width: 100%; height: 48px; padding: 0 36px 0 14px; border: 1px solid var(--bx-line-2); border-radius: 10px; background: #fff; box-shadow: none; font: 500 15px/1.2 var(--bx-display); color: var(--bx-ink); transition: border-color .2s, box-shadow .2s; }
+.cu-layer .cu-dr-sel:hover, .cu-dr-sel:hover { border-color: var(--bx-mute-2); }
+.cu-layer .cu-dr-sel:focus, .cu-layer .cu-dr-sel[aria-expanded="true"], .cu-dr-sel:focus, .cu-dr-sel[aria-expanded="true"] { border-color: var(--bx-accent); box-shadow: 0 0 0 3px var(--bx-accent-soft); }
 @keyframes cu-pop-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
 .cu-sfx { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--bx-accent-soft); color: var(--bx-accent-deep); pointer-events: none; }
 .cu-td-disc:has(.cu-sfx) .cu-in { padding-right: 62px; }
@@ -272,10 +272,10 @@ html:has(.cu-root), html:has(.cu-root) body { overflow-x: clip; }
 .cu-hint b { color: var(--bx-accent-deep); }
 .cu-hint.is-bad { color: var(--bx-bad); }
 .cu-hint.is-ok { color: var(--bx-accent-deep); }
-.cu-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; margin: 2px 0 0 2px; font-size: 13.5px; font-weight: 600; color: var(--bx-accent-deep); }
-.cu-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.cu-more { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--bx-paper); text-align: left; transition: background .2s; }
-.cu-more:hover { background: var(--bx-paper-2); }
+.cu-layer .cu-link, .cu-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; margin: 2px 0 0 2px; font-size: 13.5px; font-weight: 600; color: var(--bx-accent-deep); }
+.cu-layer .cu-link:hover, .cu-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cu-layer .cu-more, .cu-more { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--bx-paper); text-align: left; transition: background .2s; }
+.cu-layer .cu-more:hover, .cu-more:hover { background: var(--bx-paper-2); }
 .cu-more span { font-size: 14.5px; font-weight: 700; flex: none; }
 .cu-more small { flex: 1; min-width: 0; font-size: 12.5px; color: var(--bx-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-more svg { margin-left: auto; flex: none; color: var(--bx-mute); transition: transform .35s var(--bx-spring); }

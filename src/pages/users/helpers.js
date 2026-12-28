@@ -12,9 +12,9 @@ export const ALL_IDS = PAGES.map((p) => p.id);
 
 // Tek tıkla uygulanan yetki şablonları
 export const PRESETS = [
-  { id: 'urun', label: 'Sadece ürünler', pages: ['products'] },
-  { id: 'satis', label: 'Satış ekibi', pages: ['products', 'orders', 'customers'] },
-  { id: 'tam', label: 'Tam yetki', pages: ALL_IDS },
+  { id: 'urun', label: 'Sadece Ürünler', pages: ['products'] },
+  { id: 'satis', label: 'Satış Ekibi', pages: ['products', 'orders', 'customers'] },
+  { id: 'tam', label: 'Tam Yetki', pages: ALL_IDS },
 ];
 
 // Sistem yöneticisi: yetkileri sabit, silinemez (eski kurallarla birebir aynı)

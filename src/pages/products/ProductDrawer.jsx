@@ -246,7 +246,7 @@ export default function ProductDrawer({ product, defaultListId, paraBirimleri, c
         <div className="pr-drawer-head">
           <div>
             <h2>{isNew ? 'Yeni Ürün' : 'Ürünü Düzenle'}</h2>
-            <p>{isNew ? 'Gerekli bilgileri girin, gerisi isteğe bağlı' : (product.stokKodu ? `Stok Kodu: ${product.stokKodu}` : 'Bilgileri güncelleyin')}</p>
+            {isNew && <p>Gerekli bilgileri girin, gerisi isteğe bağlı</p>}
           </div>
           <button type="button" className="adm-x" onClick={onClose} aria-label="Kapat"><I.x size={18} /></button>
         </div>
