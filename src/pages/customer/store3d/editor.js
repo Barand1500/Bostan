@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DIM, FRONT_MAX, GRID, footOf, overlaps } from './layout';
-import { BASKET, ISLAND_S, PLANT, posterAt, posterSize } from './decor';
+import { DIM, FRONT_MAX, GRID, HALF, footOf, overlaps, rectW, toWorld, yawOf } from './layout';
+import { BASKET, ISLAND_S, PLANT, posterAt, posterSize, turned } from './decor';
 import { collide } from './nav';
 import { SAKSILAR } from '../../../utils/magaza3d';
 
@@ -9,11 +9,14 @@ import { SAKSILAR } from '../../../utils/magaza3d';
  *   Kuşbakışı: duvarlar 3 m'de kesilir, tavan gizlenir. Boş yeri sürükle: kaydır · sağ tuşla sürükle: döndür ve eğ ·
  *   tekerlek: imlecin olduğu yere yakınlaş · WASD / oklar: kaydır · Q / E: döndür. Dokunmatik: iki parmakla yakınlaş, döndür.
  *   İçeriden bak: müşteri gözüyle yürünür (WASD), boş yeri sürükleyince bakılır.
- *   Nesneler (reyon, fırsat köşesi, sepet yığını, saksı, afiş) tıklanınca seçilir, sürüklenince taşınır. Bırakılan yer
- *   uygunsa Stüdyo'ya config.duzen yaması bildirilir (cb.change); Stüdyo ayarı değiştirir, sahne o yerle yeniden kurulur.
- *   Uygun değilse (başka bir şeyin üstü, giriş yolu) nesne yerinde kalır, nedeni söylenir (cb.blocked).
+ *   Nesneler (reyon, fırsat köşesi, sepet yığını, reyon panosu, saksı, afiş) tıklanınca seçilir, sürüklenince taşınır.
+ *   Reyon, pano ve sepet R ile (ya da Stüdyo'daki Döndür düğmesiyle) çeyrek tur döner: tutarken hayalet döner, seçiliyken
+ *   yerinde döner (sığmazsa yakındaki boş yere kayar). Bırakılan yer uygunsa Stüdyo'ya config.duzen yaması bildirilir
+ *   (cb.change); Stüdyo ayarı değiştirir, sahne o yerle yeniden kurulur. Uygun değilse (başka bir şeyin üstü, giriş yolu)
+ *   nesne yerinde kalır, nedeni söylenir (cb.blocked).
  *
- * cb: { select(item|null), change(patch, text), blocked(text), view(v), placing(kind|null), labelsEl }
+ * cb: { select(item|null), change(patch, text), blocked(text), view(v), placing(kind|null), labelsEl, actionEl }
+ *   actionEl: seçili öğe dönebiliyorsa üstünde duran "Döndür" düğmesi (Stüdyo çizer, burada ekranda öğeyle birlikte kayar)
  */
 
 const CLIP_Y = 3.0;
@@ -22,11 +25,18 @@ const BAD = 0xf59e0b;
 const ENTRY = { x0: -2.1, x1: 2.1, z0: -1.7, z1: 0.5 }; // girişten içeri yürüme yolu boş kalır
 const snap = (v, g) => Math.round(v / g) * g;
 const rectAt = (x, z, w, d) => ({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
-const KIND_NAME = { aisle: 'reyonun', island: 'Fırsat Köşesi\'nin', basket: 'sepet yığınının', plant: 'saksının', poster: 'afişin', checkout: 'kasanın', person: 'kasiyerin', pallet: 'paletin' };
+const KIND_NAME = { aisle: 'reyonun', island: 'Fırsat Köşesi\'nin', basket: 'sepet yığınının', board: 'reyon panosunun', plant: 'saksının', poster: 'afişin', checkout: 'kasanın', person: 'kasiyerin', pallet: 'paletin' };
+/** R ile dönen öğeler (fırsat köşesi kare, saksı yuvarlak: dönünce değişmez) */
+export const ROTATABLE = new Set(['aisle', 'board', 'basket']);
+const turn = (r, dir) => ((((r || 0) + dir) % 4) + 4) % 4;
+// Yerinde dönüş sığmazsa denenecek kaydırmalar: önce yerinde, sonra 25 cm adımla 2 m'ye kadar sekiz yön
+const RING = [[0, 0]];
+for (let d = 0.25; d <= 2.01; d += 0.25) [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([u, v]) => RING.push([u * d, v * d]));
+const withR = (p) => (p.r ? { x: p.x, z: p.z, r: p.r } : { x: p.x, z: p.z });
 
 /** Stüdyo yaması için şu anki yerleşimin kopyası (kind: reyon | saksi | afis) */
 export function snapshotDuzen(layout, plan, kind) {
-  if (kind === 'reyon') return Object.fromEntries(layout.aisles.map(a => [a.key, { x: a.xc, z: a.zf }]));
+  if (kind === 'reyon') return Object.fromEntries(layout.aisles.map(a => [a.key, withR({ x: a.xc, z: a.zf, r: a.rot })]));
   if (kind === 'saksi') return plan.plants.map(p => ({ x: p.x, z: p.z, t: p.kind }));
   if (kind === 'afis') return plan.posters.map(p => ({ d: p.d, u: p.u, pid: p.pid ?? null, boyut: p.boyut || 'o', cerceve: p.cerceve || 'lacivert' }));
   return null;
@@ -76,27 +86,35 @@ export default class StoreEditor {
       const f = a.foot;
       const top = DIM.GON_H + 0.3;
       items.push({
-        id: `a:${a.key}`, kind: 'aisle', key: a.key, catId: a.catId, a, x: a.xc, z: a.zf, S: a.S, name: a.label, num: a.num,
+        // x, z: ön ucun ortası (kayıttaki yer); cx, cz: dikdörtgenin ortası (taşıma ve dönüş bunun çevresinde)
+        id: `a:${a.key}`, kind: 'aisle', key: a.key, catId: a.catId, a, x: a.xc, z: a.zf, rot: a.rot || 0,
+        cx: (f.x0 + f.x1) / 2, cz: (f.z0 + f.z1) / 2, S: a.S, name: a.label, num: a.num,
         box: { ...f, y0: 0, y1: top },
         // seçme: iki raf ve koridorun zemini (koridorun içindeyken kamera kutunun içinde kalmasın)
         hit: [
-          { x0: f.x0, x1: a.xc - AW, y0: 0, y1: top, z0: f.z0, z1: f.z1 },
-          { x0: a.xc + AW, x1: f.x1, y0: 0, y1: top, z0: f.z0, z1: f.z1 },
-          { x0: a.xc - AW, x1: a.xc + AW, y0: 0, y1: 0.03, z0: f.z0, z1: f.z1 },
+          rectW(a, { x0: a.xc - HALF, x1: a.xc - AW, y0: 0, y1: top, z0: a.zb, z1: a.zf }),
+          rectW(a, { x0: a.xc + AW, x1: a.xc + HALF, y0: 0, y1: top, z0: a.zb, z1: a.zf }),
+          rectW(a, { x0: a.xc - AW, x1: a.xc + AW, y0: 0, y1: 0.03, z0: a.zb, z1: a.zf }),
         ],
       });
     });
     if (P.island) {
       const { x, z } = P.island;
-      items.push({ id: 'ada', kind: 'island', x, z, w: ISLAND_S, d: ISLAND_S, name: 'Fırsat Köşesi', box: { ...rectAt(x, z, ISLAND_S, ISLAND_S), y0: 0, y1: 1.35 } });
+      items.push({ id: 'ada', kind: 'island', x, z, cx: x, cz: z, rot: 0, w: ISLAND_S, d: ISLAND_S, name: 'Fırsat Köşesi', box: { ...rectAt(x, z, ISLAND_S, ISLAND_S), y0: 0, y1: 1.35 } });
     }
     {
-      const { x, z } = P.baskets;
-      items.push({ id: 'sepet', kind: 'basket', x, z, w: BASKET.w, d: BASKET.d, name: 'Sepet Yığını', box: { ...rectAt(x, z, BASKET.w, BASKET.d), y0: 0, y1: BASKET.h } });
+      const { x, z, r = 0 } = P.baskets;
+      const [w, d] = turned(BASKET.w, BASKET.d, r);
+      items.push({ id: 'sepet', kind: 'basket', x, z, cx: x, cz: z, rot: r, w0: BASKET.w, d0: BASKET.d, w, d, name: 'Sepet Yığını', box: { ...rectAt(x, z, w, d), y0: 0, y1: BASKET.h } });
+    }
+    if (P.pano) {
+      const { x, z, r = 0 } = P.pano;
+      const [w, d] = turned(P.pano.w, P.pano.d, r);
+      items.push({ id: 'pano', kind: 'board', x, z, cx: x, cz: z, rot: r, w0: P.pano.w, d0: P.pano.d, w, d, name: 'Reyon Panosu', box: { ...rectAt(x, z, w, d), y0: 0, y1: P.pano.h } });
     }
     P.plants.forEach((p, i) => {
       const r = PLANT[p.kind].r;
-      items.push({ id: `s:${i}`, kind: 'plant', i, t: p.kind, x: p.x, z: p.z, w: r * 2, d: r * 2, name: SAKSILAR[p.kind], box: { ...rectAt(p.x, p.z, r * 2, r * 2), y0: 0, y1: PLANT[p.kind].h } });
+      items.push({ id: `s:${i}`, kind: 'plant', i, t: p.kind, x: p.x, z: p.z, cx: p.x, cz: p.z, rot: 0, w: r * 2, d: r * 2, name: SAKSILAR[p.kind], box: { ...rectAt(p.x, p.z, r * 2, r * 2), y0: 0, y1: PLANT[p.kind].h } });
     });
     P.posters.forEach((p, i) => {
       items.push({ id: `f:${i}`, kind: 'poster', i, d: p.d, u: p.u, w: p.w, h: p.h, y: p.y, pid: p.pid ?? null, boyut: p.boyut || 'o', cerceve: p.cerceve || 'lacivert', name: 'Duvar Afişi', box: posterBox(p) });
@@ -117,6 +135,8 @@ export default class StoreEditor {
     this.pending = null;
     clearTimeout(this.pendT);
     this.setView(this.view, true);
+    this.hov = null; // eski kutu kalmasın: bir sonraki fare hareketi yeniden bulur
+    this.hovFx.visible = false;
     const want = this.selectAfter || this.sel;
     this.selectAfter = null;
     this.select(this.byId.has(want) ? want : null);
@@ -219,7 +239,23 @@ export default class StoreEditor {
     this.labelsDirty = true;
   }
 
+  /** Seçili öğenin üstündeki "Döndür" düğmesi (cb.actionEl): öğeyle birlikte ekranda kayar; tutarken gizlenir */
+  placeAction() {
+    const el = this.cb.actionEl;
+    if (!el) return;
+    const it = this.item(this.sel);
+    if (!it || !ROTATABLE.has(it.kind) || this.drag?.moved || this.place) { el.style.visibility = 'hidden'; return; }
+    const cam = this.e.camera;
+    cam.updateMatrixWorld();
+    const r = this.e.canvas.getBoundingClientRect();
+    const v = this.v3.set(it.cx, Math.min(it.box.y1, this.view === 'orbit' ? CLIP_Y : 9) + 0.25, it.cz).project(cam);
+    const off = v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05;
+    el.style.visibility = off ? 'hidden' : 'visible';
+    if (!off) el.style.transform = `translate(${Math.round((v.x + 1) / 2 * r.width)}px, ${Math.round((1 - v.y) / 2 * r.height)}px) translate(-50%, calc(-100% - 8px))`;
+  }
+
   frame() {
+    this.placeAction();
     if (!this.lbls || !this.cb.labelsEl) return;
     const show = this.view === 'orbit';
     this.cb.labelsEl.style.display = show ? '' : 'none';
@@ -233,14 +269,18 @@ export default class StoreEditor {
     this.labelsDirty = false;
     const v = this.v3;
     this.lbls.forEach(({ it, el }) => {
-      const a = it.a;
-      const y = DIM.GON_H + 0.55, zc = (a.zf + a.zb) / 2;
-      // iki reyon arası ekranda dar kalıyorsa yalnız numara (seçili ve üstüne gelinen reyonun adı hep görünür)
-      v.set(a.xc - DIM.PITCH / 2, y, zc).project(cam);
+      const y = DIM.GON_H + 0.55;
+      // iki reyon arası ekranda dar kalıyorsa yalnız numara (seçili ve üstüne gelinen reyonun adı hep görünür);
+      // ölçü reyonun eni boyunca (dönmüş reyonda z yönünde)
+      const odd = it.rot % 2 === 1;
+      const ax = odd ? 0 : DIM.PITCH / 2;
+      const az = odd ? DIM.PITCH / 2 : 0;
+      v.set(it.cx - ax, y, it.cz - az).project(cam);
       const lx = v.x;
-      v.set(a.xc + DIM.PITCH / 2, y, zc).project(cam);
-      const gap = Math.abs(v.x - lx) / 2 * r.width;
-      v.set(a.xc, y, zc).project(cam);
+      const ly = v.y;
+      v.set(it.cx + ax, y, it.cz + az).project(cam);
+      const gap = Math.hypot((v.x - lx) / 2 * r.width, (v.y - ly) / 2 * r.height);
+      v.set(it.cx, y, it.cz).project(cam);
       const off = v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2;
       el.style.visibility = off ? 'hidden' : '';
       if (off) return;
@@ -315,12 +355,16 @@ export default class StoreEditor {
     let x;
     let z;
     let yaw;
-    if (it.kind === 'aisle') { x = it.a.xc; z = it.a.zf + 1.2; yaw = 0; } else if (it.kind === 'poster') {
+    if (it.kind === 'aisle') { [x, z] = toWorld(it.a, it.a.xc, it.a.zf + 1.2); yaw = yawOf(it.a); } else if (it.kind === 'poster') {
       const n = it.d === 'L' ? [1, 0] : it.d === 'R' ? [-1, 0] : [0, 1];
       const px = it.d === 'B' ? it.u : it.box.x0;
       const pz = it.d === 'B' ? it.box.z0 : it.u;
       x = px + n[0] * 2.4; z = pz + n[1] * 2.4; yaw = Math.atan2(n[0], n[1]);
-    } else { x = it.x; z = it.z + 2.2; yaw = 0; }
+    } else {
+      // önüne geçilir (pano döndürülmüşse yüzü başka yöne bakar)
+      yaw = ((it.rot || 0) * Math.PI) / 2;
+      x = it.x + Math.sin(yaw) * 2.2; z = it.z + Math.cos(yaw) * 2.2;
+    }
     const [cx, cz] = collide(e.solids, x, z);
     e.pos.set(cx, cz);
     e.yaw = yaw;
@@ -465,7 +509,7 @@ export default class StoreEditor {
       if (s.kind === 'wall' || s.kind === 'planter' || s.kind === 'shelf' || s.kind === 'pallet') continue;
       if (s.id && s.id === selfId) continue;
       if (r.x0 < s.x1 - 0.01 && r.x1 > s.x0 + 0.01 && r.z0 < s.z1 - 0.01 && r.z1 > s.z0 + 0.01) {
-        if (s.kind === 'decor') return s.id === 'ada' ? 'island' : s.id === 'sepet' ? 'basket' : 'plant';
+        if (s.kind === 'decor') return s.id === 'ada' ? 'island' : s.id === 'sepet' ? 'basket' : s.id === 'pano' ? 'board' : 'plant';
         return s.kind;
       }
     }
@@ -483,36 +527,83 @@ export default class StoreEditor {
 
   why(kind) { return `Buraya konamaz: ${KIND_NAME[kind] || 'başka bir şeyin'} üstüne geliyor`; }
 
-  /** Taşınan öğenin yeni yeri (ızgaraya oturmuş) ve uygunluğu */
-  propose(it, x, z) {
+  /**
+   * Taşınan öğenin yeni yeri (ızgaraya oturmuş) ve uygunluğu. cx, cz: öğenin ortası nereye gelsin; rot: çeyrek tur.
+   * Dönen x, z: kayıttaki yer (reyonda ön ucun ortası, ötekilerde orta), r: dönüş.
+   */
+  propose(it, cx, cz, rot = it.rot || 0) {
     const B = this.e.layout.bounds;
     if (it.kind === 'aisle') {
-      let xc = snap(x, GRID);
-      let zf = snap(z, GRID);
-      // Mıknatıs: yakındaki reyonla sırt sırta ya da aynı hizada; ön ya da arka çizgisi aynı hizaya oturur
+      // istenen ön uç ortası: dikdörtgenin ortası bu dönüşte ön uca göre nerede
+      const f0 = footOf(0, 0, it.S, rot);
+      const wx = cx - (f0.x0 + f0.x1) / 2;
+      const wz = cz - (f0.z0 + f0.z1) / 2;
+      let xc = snap(wx, GRID);
+      let zf = snap(wz, GRID);
+      // Mıknatıs: yakındaki reyonla aynı hizada (kenarlar çakışır) ya da aynı yöndelerse sırt sırta (eni boyunca değer)
       let bx = 0.55;
       let bz = 0.55;
-      const S = it.S * DIM.SEC_W;
+      const even = rot % 2 === 0;
       for (const o of this.items) {
-        if (o.kind !== 'aisle' || o === it) continue;
-        for (const c of [o.a.xc - DIM.PITCH, o.a.xc + DIM.PITCH, o.a.xc]) { const dd = Math.abs(x - c); if (dd < bx) { bx = dd; xc = c; } }
-        for (const c of [o.a.zf, o.a.zb + S]) { const dd = Math.abs(z - c); if (dd < bz) { bz = dd; zf = c; } }
+        if (o.kind !== 'aisle' || o.id === it.id) continue;
+        const F = o.a.foot;
+        const oEven = (o.rot || 0) % 2 === 0;
+        const xs = [F.x0 - f0.x0, F.x1 - f0.x1];
+        if (even && oEven) xs.push(F.x1 - f0.x0, F.x0 - f0.x1);
+        const zs = [F.z1 - f0.z1, F.z0 - f0.z0];
+        if (!even && !oEven) zs.push(F.z1 - f0.z0, F.z0 - f0.z1);
+        for (const c of xs) { const dd = Math.abs(wx - c); if (dd < bx) { bx = dd; xc = c; } }
+        for (const c of zs) { const dd = Math.abs(wz - c); if (dd < bz) { bz = dd; zf = c; } }
       }
-      zf = Math.min(FRONT_MAX, Math.max(-150, zf));
+      zf = Math.min(FRONT_MAX - f0.z1, Math.max(-150, zf));
       xc = Math.max(-70, Math.min(70, xc));
-      const f = footOf(xc, zf, it.S);
+      const f = footOf(xc, zf, it.S, rot);
       const bad = this.blocker(f, it.id, { pallets: false });
-      return { x: xc, z: zf, box: { ...f, y0: 0, y1: DIM.GON_H + 0.3 }, ok: !bad, why: bad ? this.why(bad) : null };
+      return { x: xc, z: zf, r: rot, box: { ...f, y0: 0, y1: DIM.GON_H + 0.3 }, ok: !bad, why: bad ? this.why(bad) : null };
     }
     const g = it.kind === 'island' ? 0.1 : 0.05;
-    const px = snap(x, g);
-    const pz = snap(z, g);
-    const r = rectAt(px, pz, it.w, it.d);
+    const px = snap(cx, g);
+    const pz = snap(cz, g);
+    const [w, d] = it.w0 ? turned(it.w0, it.d0, rot) : [it.w, it.d];
+    const r = rectAt(px, pz, w, d);
     let why = null;
     if (r.x0 < B.minX + 0.05 || r.x1 > B.maxX - 0.05 || r.z0 < B.minZ + 0.05 || r.z1 > -0.35) why = 'Buraya konamaz: mağazanın dışında kalıyor';
     else if (overlaps(r, ENTRY, 0)) why = 'Buraya konamaz: giriş yolunu kapatıyor';
     else { const bad = this.blocker(r, it.id); if (bad) why = this.why(bad); }
-    return { x: px, z: pz, box: { ...r, y0: 0, y1: it.box.y1 - it.box.y0 }, ok: !why, why };
+    return { x: px, z: pz, r: rot, box: { ...r, y0: 0, y1: it.box.y1 - it.box.y0 }, ok: !why, why };
+  }
+
+  /**
+   * Seçili ya da tutulan öğeyi çeyrek tur döndürür (R; Shift+R ters yöne); to verilirse o yöne (0 girişe, 1 sağa,
+   * 2 arkaya, 3 sola bakar). Tutarken: hayalet döner, bırakınca yeni yönüyle konur. Seçiliyken: ortası yerinde kalır;
+   * sığmazsa 2 m içindeki ilk boş yere kayar, yoksa nedeni söylenir.
+   */
+  rotate(dir = 1, to = null) {
+    const D = this.drag;
+    if (D?.moved) {
+      if (!ROTATABLE.has(D.it.kind)) return false;
+      D.rot = to ?? turn(D.rot ?? D.it.rot, dir);
+      const A = this.act;
+      const f = A ? this.floorAt(A.lx, A.ly) : null;
+      if (f) { D.prop = this.propose(D.it, f.x + D.ox, f.z + D.oz, D.rot); this.placeBox(this.ghost, D.prop.box, !D.prop.ok); }
+      return true;
+    }
+    const it = this.item(this.sel);
+    if (!it || !ROTATABLE.has(it.kind) || this.pending || this.place) return false;
+    const r = to ?? turn(it.rot, dir);
+    if (r === (it.rot || 0)) return false;
+    let first = null;
+    for (const [dx, dz] of RING) {
+      const p = this.propose(it, it.cx + dx, it.cz + dz, r);
+      if (p.ok) {
+        this.selectAfter = it.id;
+        this.commit(this.patchFor(it, p), dx || dz ? `${it.name} döndürüldü, sığması için biraz kaydırıldı` : `${it.name} döndürüldü`, p.box);
+        return true;
+      }
+      first = first || p;
+    }
+    this.cb.blocked?.((first?.why || 'Buraya konamaz').replace('Buraya konamaz', 'Döndürülemez'));
+    return false;
   }
 
   proposePoster(it, cx, cy) {
@@ -529,9 +620,10 @@ export default class StoreEditor {
   /** Bırakılan yer için config.duzen yaması */
   patchFor(it, p) {
     const { layout: L, plan: P } = this.e;
-    if (it.kind === 'aisle') { const r = snapshotDuzen(L, P, 'reyon'); r[it.key] = { x: p.x, z: p.z }; return { reyon: r }; }
+    if (it.kind === 'aisle') { const r = snapshotDuzen(L, P, 'reyon'); r[it.key] = withR(p); return { reyon: r }; }
     if (it.kind === 'island') return { ada: { x: p.x, z: p.z } };
-    if (it.kind === 'basket') return { sepet: { x: p.x, z: p.z } };
+    if (it.kind === 'basket') return { sepet: withR(p) };
+    if (it.kind === 'board') return { pano: withR(p) };
     if (it.kind === 'plant') { const s = snapshotDuzen(L, P, 'saksi'); s[it.i] = { ...s[it.i], x: p.x, z: p.z }; return { saksi: s }; }
     if (it.kind === 'poster') { const a = snapshotDuzen(L, P, 'afis'); a[it.i] = { ...a[it.i], d: p.d, u: p.u }; return { afis: a }; }
     return null;
@@ -632,6 +724,7 @@ export default class StoreEditor {
         return;
       }
       if ((ev.code === 'Delete' || ev.code === 'Backspace') && this.sel) { if (this.remove()) ev.preventDefault(); return; }
+      if (ev.code === 'KeyR') { if (!ev.repeat && this.rotate(ev.shiftKey ? -1 : 1)) ev.preventDefault(); return; }
       if (!MOVE.has(ev.code)) return;
       // Stüdyo paneli açıkken ok tuşları listede gezinir; tuval odakta değilse yalnız WASD
       if (ev.code.startsWith('Arrow') && document.activeElement && document.activeElement !== document.body && document.activeElement !== c) return;
@@ -670,7 +763,7 @@ export default class StoreEditor {
         const f = it.kind === 'poster' ? null : this.floorAt(ev.clientX, ev.clientY);
         let du = 0;
         if (it.kind === 'poster') { const w = this.wallAt(ev.clientX, ev.clientY); if (w && w.d === it.d) du = it.u - w.u; }
-        this.drag = { it, ox: f ? it.x - f.x : 0, oz: f ? it.z - f.z : 0, du, prop: null, moved: false };
+        this.drag = { it, ox: f ? it.cx - f.x : 0, oz: f ? it.cz - f.z : 0, du, prop: null, moved: false, rot: it.rot || 0 };
       }
     };
     this.onMove = (ev) => {
@@ -701,7 +794,7 @@ export default class StoreEditor {
             if (!D.moved) { D.moved = true; this.hovFx.visible = false; c.style.cursor = 'grabbing'; if (this.sel !== D.it.id) this.select(D.it.id); }
             D.prop = D.it.kind === 'poster' ? this.proposePoster(D.it, ev.clientX, ev.clientY) : (() => {
               const f = this.floorAt(ev.clientX, ev.clientY);
-              return f ? this.propose(D.it, f.x + D.ox, f.z + D.oz) : null;
+              return f ? this.propose(D.it, f.x + D.ox, f.z + D.oz, D.rot) : null;
             })();
             if (D.prop) this.placeBox(this.ghost, D.prop.box, !D.prop.ok);
           } else if (this.view === 'orbit') {
@@ -753,9 +846,9 @@ export default class StoreEditor {
       if (D?.moved) {
         const p = D.prop;
         if (!p || !p.ok) { this.clearGhost(); this.cb.blocked?.(p?.why || 'Buraya konamaz'); return; }
-        const same = D.it.kind === 'poster' ? (p.d === D.it.d && Math.abs(p.u - D.it.u) < 0.01) : (Math.abs(p.x - D.it.x) < 0.01 && Math.abs(p.z - D.it.z) < 0.01);
+        const same = D.it.kind === 'poster' ? (p.d === D.it.d && Math.abs(p.u - D.it.u) < 0.01) : (Math.abs(p.x - D.it.x) < 0.01 && Math.abs(p.z - D.it.z) < 0.01 && (p.r || 0) === (D.it.rot || 0));
         if (same) { this.clearGhost(); return; }
-        const text = { aisle: `${D.it.name} taşındı`, island: 'Fırsat Köşesi taşındı', basket: 'Sepet yığını taşındı', plant: `${D.it.name} taşındı`, poster: 'Afiş taşındı' }[D.it.kind];
+        const text = { aisle: `${D.it.name} taşındı`, island: 'Fırsat Köşesi taşındı', basket: 'Sepet yığını taşındı', board: 'Reyon panosu taşındı', plant: `${D.it.name} taşındı`, poster: 'Afiş taşındı' }[D.it.kind];
         this.commit(this.patchFor(D.it, p), text, p.box);
         return;
       }

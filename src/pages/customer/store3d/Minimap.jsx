@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DIM } from './layout';
+import { DIM, rectW, toLocal, toWorld } from './layout';
 import { FONT } from './art';
 import { renkOf } from './canli';
 
@@ -44,7 +44,7 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
     const street = !!layout.street;
     const near = (q, x, z) => (street
       ? x > Math.min(q.box.x0, q.xc) - 0.3 && x < Math.max(q.box.x1, q.xc) + 0.3 && z < q.zf + 0.3 && z > q.zb - 0.3
-      : Math.abs(x - q.xc) < DIM.PITCH / 2 && z < q.zf + 0.8 && z > q.zb - 0.4);
+      : (([lx, lz]) => Math.abs(lx - q.xc) < DIM.PITCH / 2 && lz < q.zf + 0.8 && lz > q.zb - 0.4)(toLocal(q, x, z)));
     c.aisleAt = (px, py) => {
       const { x, z } = c.mapInv(px, py);
       const a = aisles.find(q => near(q, x, z));
@@ -90,28 +90,24 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
     g.closePath();
     g.fill();
     aisles.forEach(a => {
-      const [x0, z0] = map(street ? a.box.x0 : a.xc - DIM.AISLE_W / 2 - DIM.FACE_D, a.zb);
-      const [x1, z1] = map(street ? a.box.x1 : a.xc - DIM.AISLE_W / 2, a.zf);
-      const [x2] = map(a.xc + DIM.AISLE_W / 2, a.zf);
-      const [x3] = map(a.xc + DIM.AISLE_W / 2 + DIM.FACE_D, a.zf);
+      // çarşıda tezgah tek dikdörtgen; markette reyonun iki rafı (Stüdyo'da döndürülmüş olabilir: dünyadaki dikdörtgenler)
+      const rects = street ? [{ x0: a.box.x0, x1: a.box.x1, z0: a.zb, z1: a.zf }] : a.shelfRects;
       g.fillStyle = '#dfe4f2';
-      g.fillRect(x0, z0, x1 - x0, z1 - z0);
-      if (!street) g.fillRect(x2, z0, x3 - x2, z1 - z0);
-      const [cx] = street ? [(x0 + x1) / 2] : map(a.xc, 0);
-      const cz = (z0 + z1) / 2;
+      rects.forEach(rc => { const [x0, z0] = map(rc.x0, rc.z0); const [x1, z1] = map(rc.x1, rc.z1); g.fillRect(x0, z0, x1 - x0, z1 - z0); });
+      const [cx, cz] = street ? map((a.box.x0 + a.box.x1) / 2, (a.zb + a.zf) / 2) : map((a.foot.x0 + a.foot.x1) / 2, (a.foot.z0 + a.foot.z1) / 2);
       if (big) {
         // Büyük haritada koridorun ağzında numara rozeti; adlar yandaki listede
         const r = Math.max(8, Math.min(12, s * DIM.AISLE_W * 0.36));
         g.fillStyle = '#ffffff';
         g.strokeStyle = '#cdd5ee';
         g.lineWidth = 1.2;
-        const by = street ? cz : z1 - r - 3;
-        g.beginPath(); g.arc(cx, by, r, 0, Math.PI * 2); g.fill(); g.stroke();
+        const [bx, by] = street ? [cx, cz] : map(...toWorld(a, a.xc, a.zf - (r + 3) / s));
+        g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fill(); g.stroke();
         g.fillStyle = '#2f3fb8';
         g.font = `800 ${Math.round(r * 1.05)}px ${FONT}`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(String(a.num), cx, by + 0.5);
+        g.fillText(String(a.num), bx, by + 0.5);
       } else if (s * DIM.AISLE_W > 13) {
         g.fillStyle = '#5b6485';
         g.font = `800 ${Math.min(10, s * DIM.AISLE_W * 0.55)}px ${FONT}`;
@@ -147,8 +143,9 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
       for (const [i, col] of [[here, 'rgba(79, 99, 224, 0.10)'], [hi, 'rgba(79, 99, 224, 0.22)']]) {
         const a = i >= 0 ? aisles[i] : null;
         if (!a) continue;
-        const [x0, z0] = map(street ? Math.min(a.box.x0, a.xc) : a.xc - DIM.AISLE_W / 2, a.zb);
-        const [x1, z1] = map(street ? Math.max(a.box.x1, a.xc) : a.xc + DIM.AISLE_W / 2, a.zf);
+        const rc = street ? { x0: Math.min(a.box.x0, a.xc), x1: Math.max(a.box.x1, a.xc), z0: a.zb, z1: a.zf } : rectW(a, { x0: a.xc - DIM.AISLE_W / 2, x1: a.xc + DIM.AISLE_W / 2, z0: a.zb, z1: a.zf });
+        const [x0, z0] = map(rc.x0, rc.z0);
+        const [x1, z1] = map(rc.x1, rc.z1);
         ctx.fillStyle = col;
         ctx.beginPath(); ctx.roundRect(x0 + 1, z0, x1 - x0 - 2, z1 - z0, 4); ctx.fill();
       }

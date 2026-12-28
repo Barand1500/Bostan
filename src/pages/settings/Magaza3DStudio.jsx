@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Store3D from '../customer/store3d/Store3D';
 import { LABEL_SIZES, drawShelfLabel } from '../customer/store3d/art';
-import { snapshotDuzen } from '../customer/store3d/editor';
+import { ROTATABLE, snapshotDuzen } from '../customer/store3d/editor';
+import { presetDuzen } from '../customer/store3d/layout';
 import { fold } from '../customer/facts';
 import {
-  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, SAKSILAR, SHELVES, etiketOf,
+  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, MARKA_LOGO, SAKSILAR, SHELVES, etiketOf,
 } from '../../utils/magaza3d';
 import { I } from './icons';
 import { Switch } from './ui';
@@ -14,8 +15,9 @@ import './magaza3d-studio.css';
 /*
  * Mağaza Stüdyosu: yönetici 3D mağazayı içinde dolaşarak düzenler (yalnız market tipi).
  *   Sahne: Store3D (edit) + editor.js. Kuşbakışı ya da içeriden bakış; nesneler tutulup taşınır, saksı ve afiş eklenir.
- *   Sağ panel: hiçbir şey seçili değilse mağaza geneli (Görünüm, Etiketler, Reyonlar, Sahne); bir nesne seçilince
- *   yalnız onun ayarları (reyon: raf stili, soğutucu, reyona özel fiyat etiketi; afiş: ürün, boyut, çerçeve; saksı: tür).
+ *   Sağ panel: hiçbir şey seçili değilse mağaza geneli (Görünüm, Etiketler, Reyonlar: hazır dizilişler, Sahne: marka
+ *   logoları); bir nesne seçilince yalnız onun ayarları (reyon: yönü, raf stili, soğutucu, reyona özel fiyat etiketi;
+ *   pano: yönü; afiş: ürün, boyut, çerçeve; saksı: tür). Reyon, pano ve sepet R ile ya da üstündeki Döndür düğmesiyle döner.
  *   Bütün değişiklikler Ayarlar > 3D Mağaza'nın taslağına yazılır (patch); Kaydet'e basılana kadar müşteriler görmez.
  *   Geri al / yinele bölümün geçmişindedir (Ctrl+Z, Ctrl+Y).
  */
@@ -71,7 +73,42 @@ const Ix = {
   focus: ({ size = 17 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-3.6-3.6M11 8.5v5M8.5 11h5" /></svg>
   ),
+  turn: ({ size = 18 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4h-4" /><rect x="9.3" y="9.3" width="5.4" height="5.4" rx="1" /></svg>
+  ),
+  board: ({ size = 18 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="12" rx="1.8" /><path d="M8 7.5h8M8 11h5M8 15.5V21M16 15.5V21" /></svg>
+  ),
 };
+
+// Ön ucun (tabela, pano yüzü) baktığı yön: editor.js rotate(_, to)
+const YONLER = ['Girişe', 'Sağa', 'Arkaya', 'Sola'];
+
+// Hazır dizilişler (layout.js: presetDuzen)
+const PRESETS = [
+  { k: 'klasik', l: 'Klasik Sıralar', d: 'Sıra sıra, girişe göre ortalı' },
+  { k: 'cadde', l: 'Fırsat Caddesi', d: 'Ortada geniş cadde, Fırsat Köşesi tam ortada' },
+  { k: 'enine', l: 'Enine Reyonlar', d: 'Reyonlar ortadaki koridora bakar' },
+  { k: 'depo', l: 'Depo Düzeni', d: 'Reyonlar arasında palet yığınları' },
+];
+
+/* Hazır dizilişlerin kuşbakışı çizimi: reyonlar, Fırsat Köşesi (turuncu), paletler, giriş */
+function PresetArt({ k }) {
+  const bar = '#a9b5ef';
+  const v = (x, y, h = 14) => <rect key={`${x}-${y}`} x={x} y={y} width="8" height={h} rx="1.5" fill={bar} />;
+  const hz = (x, y, w = 24) => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="7" rx="1.5" fill={bar} />;
+  const deal = (x, y) => <rect x={x} y={y} width="8" height="8" rx="2" fill="#ea580c" />;
+  return (
+    <svg viewBox="0 0 80 54" aria-hidden="true">
+      <rect x="1" y="1" width="78" height="52" rx="6" fill="#f6f7fb" stroke="#dfe4f2" />
+      <rect x="33" y="50" width="14" height="4" fill="#f6f7fb" />
+      {k === 'klasik' && <>{[13, 25, 37, 49, 61].map(x => v(x, 8))}{[19, 31, 43, 55].map(x => v(x, 27))}{deal(9, 42)}</>}
+      {k === 'cadde' && <>{[6, 16, 56, 66].map(x => v(x, 7))}{[6, 16, 56, 66].map(x => v(x, 26))}{deal(36, 22)}</>}
+      {k === 'enine' && <>{[7, 17, 27].map(y => hz(6, y))}{[7, 17, 27].map(y => hz(50, y))}{deal(36, 10)}</>}
+      {k === 'depo' && <>{[10, 36, 62].map(x => v(x, 7))}{[10, 36, 62].map(x => v(x, 27))}{[[22, 10], [48, 10], [22, 30], [48, 30]].map(([x, y]) => <rect key={`p${x}${y}`} x={x} y={y} width="6" height="8" rx="1" fill="#d6b888" />)}</>}
+    </svg>
+  );
+}
 
 /* Saksı türlerinin küçük çizimleri (ekleme çubuğu ve tür seçimi) */
 function PlantArt({ t }) {
@@ -244,6 +281,7 @@ export default function Magaza3DStudio({
   const [toast, setToast] = useState(null);
   const [touch] = useState(isTouch);
   const labelsRef = useRef(null);
+  const rotRef = useRef(null);
   const ed = eng?.editor || null;
 
   const say = (text, tone = 'ok') => setToast({ text, tone, id: nextToast() });
@@ -262,6 +300,7 @@ export default function Magaza3DStudio({
     view: (x) => setView(x),
     placing: (k) => setPlacing(k),
     get labelsEl() { return labelsRef.current; },
+    get actionEl() { return rotRef.current; },
   }), []);
 
   useEffect(() => {
@@ -336,9 +375,25 @@ export default function Magaza3DStudio({
   };
   const add = (kind, t) => { if (!ed) return; if (view !== 'orbit' && kind === 'plant') ed.setView('orbit'); ed.startPlace(kind, t); };
 
+  /* ---------- Hazır dizilişler: şu anki reyon yerleri hangisiyle aynıysa o seçili görünür ---------- */
+  const presetOn = useMemo(() => {
+    if (!eng?.layout) return null;
+    const cur = JSON.stringify(v.duzen.reyon || {});
+    return PRESETS.find(p => JSON.stringify(presetDuzen(p.k, eng.layout.aisles).reyon) === cur)?.k || null;
+  }, [eng, v.duzen.reyon]);
+  const applyPreset = (p) => {
+    if (!eng?.layout) return;
+    ed?.select(null);
+    setDuzen(presetDuzen(p.k, eng.layout.aisles), `${p.l} dizilişi uygulandı · geri almak için Ctrl+Z`);
+    ed?.home();
+  };
+
+  const canTurn = !!sel && ROTATABLE.has(sel.kind);
   const hint = placing
     ? (placing === 'poster' ? 'Afişi duvara yerleştirmek için tıklayın · Esc: vazgeç' : 'Saksıyı yerleştirmek için tıklayın · Esc: vazgeç')
-    : view === 'walk'
+    : canTurn
+      ? (touch ? `${sel.name}: tutup taşıyın · Döndür düğmesiyle çevirin` : `${sel.name}: tutup taşıyın · R: döndür (tutarken de)`)
+      : view === 'walk'
       ? (touch ? 'Sürükle: bak · İki parmak: ileri, geri · Nesneyi tut: taşı' : 'WASD: yürü · Sürükle: etrafa bak · Nesneyi tut: taşı')
       : (touch ? 'Sürükle: kaydır · İki parmak: yakınlaştır, döndür · Nesneyi tut: taşı' : 'Sürükle: kaydır · Sağ tık sürükle: döndür · Tekerlek: yakınlaştır · Nesneyi tut: taşı');
 
@@ -350,6 +405,17 @@ export default function Magaza3DStudio({
   ];
   const r = reyon;
   const shelfSel = ozel.raf || null;
+  // Yön seçimi (reyon ve pano): ön ucu nereye baksın
+  const yonField = (what) => (
+    <div className="m3s-fld">
+      <span className="m3s-fld-l">Yönü <em>{what} nereye baksın{touch ? '' : ' · R ile de döner'}</em></span>
+      <div className="m3s-seg" role="radiogroup" aria-label={`${sel.name} yönü`}>
+        {YONLER.map((l, i) => (
+          <button key={l} type="button" role="radio" aria-checked={(sel.rot || 0) === i} className={(sel.rot || 0) === i ? 'is-on' : ''} onClick={() => ed?.rotate(1, i)}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
 
   const panel = (() => {
     if (sel?.kind === 'aisle') {
@@ -365,6 +431,7 @@ export default function Magaza3DStudio({
             <button type="button" className="st-btn is-ghost is-sm" onClick={() => ed?.focus(sel.id)}><Ix.focus />Yakınlaş</button>
             <button type="button" className="st-btn is-ghost is-sm" onClick={() => { ed?.setView('walk'); }}><Ix.walk size={16} />İçeriden Bak</button>
           </div>
+          {yonField('Ön ucu ve tabelası')}
           {catKey == null ? (
             <p className="m3s-note"><I.info size={15} />Kategorisiz ürünlerin reyonu. Yerini taşıyabilirsiniz; özel ayar için ürünlere kategori verin.</p>
           ) : <>
@@ -426,12 +493,25 @@ export default function Magaza3DStudio({
         </div>
       );
     }
+    if (sel?.kind === 'board') {
+      return (
+        <div className="m3s-sec">
+          <header className="m3s-obj"><span className="m3s-obj-ico"><Ix.board /></span><div><b>Reyon Panosu</b><small>Girişte reyonların numaralı listesi</small></div></header>
+          <p className="m3s-note"><I.info size={15} />Reyon adları ve numaraları kendiliğinden yazılır. Tutup istediğiniz yere taşıyabilirsiniz.</p>
+          {yonField('Pano yüzü')}
+          <button type="button" className="st-btn is-ghost is-block" onClick={() => setDuzen({ pano: null }, 'Reyon panosu ilk yerine döndü')} disabled={!v.duzen.pano}>
+            <I.refresh size={17} />İlk Yerine Al
+          </button>
+        </div>
+      );
+    }
     if (sel?.kind === 'island' || sel?.kind === 'basket') {
       const island = sel.kind === 'island';
       return (
         <div className="m3s-sec">
           <header className="m3s-obj"><span className="m3s-obj-ico">{island ? <I.tag size={18} /> : <I.cart size={18} />}</span><div><b>{sel.name}</b><small>{island ? 'İndirimli ürünlerin basamaklı standı' : 'Girişteki el sepetleri'}</small></div></header>
           <p className="m3s-note"><I.info size={15} />{island ? 'Ürünler kendiliğinden gelir: indirim varsa indirimliler, yoksa yeni ürünler. Tutup taşıyabilirsiniz.' : 'Tutup girişin yakınında istediğiniz yere taşıyabilirsiniz.'}</p>
+          {!island && <button type="button" className="st-btn is-ghost is-block" onClick={() => ed?.rotate(1)}><Ix.turn size={17} />Döndür</button>}
           <button type="button" className="st-btn is-ghost is-block" onClick={() => setDuzen(island ? { ada: null } : { sepet: null }, island ? 'Fırsat Köşesi ilk yerine döndü' : 'Sepet yığını ilk yerine döndü')} disabled={!(island ? v.duzen.ada : v.duzen.sepet)}>
             <I.refresh size={17} />İlk Yerine Al
           </button>
@@ -464,6 +544,16 @@ export default function Magaza3DStudio({
         )}
         {tab === 'reyon' && (
           <div className="m3s-sec">
+            <div className="m3s-h"><b>Hazır Dizilişler</b><small>Birini seçin, sonra istediğiniz reyonu tutup taşıyın ya da {touch ? 'Döndür düğmesiyle' : 'R ile'} çevirin</small></div>
+            <div className="m3s-presets" role="radiogroup" aria-label="Hazır dizilişler">
+              {PRESETS.map(p => (
+                <button key={p.k} type="button" role="radio" aria-checked={presetOn === p.k} className={presetOn === p.k ? 'is-on' : ''} onClick={() => applyPreset(p)} disabled={!eng}>
+                  <PresetArt k={p.k} />
+                  <b>{p.l}</b>
+                  <small>{p.d}</small>
+                </button>
+              ))}
+            </div>
             <div className="m3s-h"><b>Reyonlar</b><small>Sıra numarası tabelalarda ve müşterinin reyon şeridinde görünür. Yerini değiştirmek için 3D'de tutup taşıyın.</small></div>
             <ol className="m3s-rl">
               {r.rows.map((c, idx) => {
@@ -486,20 +576,26 @@ export default function Magaza3DStudio({
                 );
               })}
             </ol>
-            <button type="button" className="st-btn is-ghost is-block" onClick={() => setDuzen({ reyon: {} }, 'Reyonlar otomatik dizildi')} disabled={!Object.keys(v.duzen.reyon).length}>
-              <I.refresh size={17} />Reyonları Otomatik Diz
-            </button>
           </div>
         )}
         {tab === 'sahne' && (
           <div className="m3s-sec">
             <div className="m3s-h"><b>Sahne Öğeleri</b><small>Kapattıklarınız 3D'de görünmez</small></div>
             {sahne}
+            <div className="m3s-h"><b>Marka Logoları</b><small>Yalnız logosu yüklenmiş markalar görünür (Ayarlar &gt; Markalar)</small></div>
+            <ul className="m3s-checks">
+              {MARKA_LOGO.map(f => (
+                <li key={f.key}>
+                  <span><b>{f.label}</b><small>{f.desc}</small></span>
+                  <Switch checked={!!v.markaLogo?.[f.key]} onChange={(on) => patch(c => ({ ...c, markaLogo: { ...c.markaLogo, [f.key]: on } }))} label={`Marka logoları: ${f.label}`} />
+                </li>
+              ))}
+            </ul>
             <div className="m3s-h"><b>Yerleşimi Sıfırla</b><small>Elle eklediğiniz ve taşıdıklarınız ilk hallerine döner</small></div>
             <div className="m3s-row2 is-col">
               <button type="button" className="st-btn is-ghost is-sm" onClick={() => setDuzen({ saksi: null }, 'Saksılar ilk haline döndü')} disabled={!v.duzen.saksi}><I.refresh size={16} />Saksılar</button>
               <button type="button" className="st-btn is-ghost is-sm" onClick={() => setDuzen({ afis: null }, 'Afişler otomatiğe döndü')} disabled={!v.duzen.afis}><I.refresh size={16} />Duvar Afişleri</button>
-              <button type="button" className="st-btn is-ghost is-sm" onClick={() => setDuzen({ ada: null, sepet: null }, 'Fırsat Köşesi ve sepetler ilk yerine döndü')} disabled={!v.duzen.ada && !v.duzen.sepet}><I.refresh size={16} />Fırsat Köşesi ve Sepetler</button>
+              <button type="button" className="st-btn is-ghost is-sm" onClick={() => setDuzen({ ada: null, sepet: null, pano: null }, 'Fırsat Köşesi, sepetler ve reyon panosu ilk yerine döndü')} disabled={!v.duzen.ada && !v.duzen.sepet && !v.duzen.pano}><I.refresh size={16} />Fırsat Köşesi, Sepetler ve Pano</button>
             </div>
           </div>
         )}
@@ -537,6 +633,10 @@ export default function Magaza3DStudio({
             siteName={store.siteName} logo={store.logo} reduced={store.reduced}
           />
           <div className="m3s-labels" ref={labelsRef} aria-hidden="true" />
+          {/* seçili reyon, pano ya da sepetin üstünde durur; yerini editor.js her karede verir */}
+          <button type="button" ref={rotRef} className="m3s-rot" onClick={() => ed?.rotate(1)} title="Döndür (R)" tabIndex={canTurn ? 0 : -1} aria-hidden={!canTurn}>
+            <Ix.turn size={16} />Döndür{!touch && <kbd>R</kbd>}
+          </button>
 
           <div className="m3s-dock" role="toolbar" aria-label="Ekle">
             <span className="m3s-dock-l">Ekle</span>

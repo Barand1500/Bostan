@@ -280,8 +280,8 @@ export function signCanvas({ num, name, count }) {
   return c;
 }
 
-/** Raf ucu (koridora bakan yan): dikey reyon adı */
-export function endcapCanvas({ num, name }) {
+/** Raf ucu (koridora bakan yan): dikey reyon adı. short: alt yarıda marka logoları var (decor.js), ad üst yarıya sığar */
+export function endcapCanvas({ num, name, short = false }) {
   const W = 256;
   const H = 1024;
   const c = makeCanvas(W, H);
@@ -297,13 +297,18 @@ export function endcapCanvas({ num, name }) {
   x.textBaseline = 'middle';
   fitFont(x, String(num), 800, 96, 50, 130);
   x.fillText(String(num), W / 2, 136);
+  const len = short ? 290 : 700;
   x.save();
-  x.translate(W / 2 + 6, 610);
+  x.translate(W / 2 + 6, short ? 396 : 610);
   x.rotate(-Math.PI / 2);
   x.fillStyle = '#fff';
-  fitFont(x, name, 800, 96, 40, 700);
-  x.fillText(fitText(x, name, 700), 0, 0);
+  fitFont(x, name, 800, short ? 84 : 96, short ? 34 : 40, len);
+  x.fillText(fitText(x, name, len), 0, 0);
   x.restore();
+  if (short) {
+    x.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    x.fillRect(46, 566, W - 92, 3);
+  }
   return c;
 }
 
@@ -365,13 +370,19 @@ export function bandCanvas(text, { sub = '', w = 2048, h = 320, logo = null } = 
   return c;
 }
 
+/** Reyon panosunun tuval boyu (genişlik 1024): reyon sayısına göre */
+export function directoryHeight(n) {
+  const cols = n > 30 ? 3 : n > 12 ? 2 : 1;
+  return Math.max(520, 210 + Math.ceil(n / cols) * 52 + 40);
+}
+
 /** Girişteki reyon panosu: numara ve ad, sütun sütun */
 export function directoryCanvas(aisles, siteName) {
   const cols = aisles.length > 30 ? 3 : aisles.length > 12 ? 2 : 1;
   const perCol = Math.ceil(aisles.length / cols);
   const W = 1024;
   const rowH = 52;
-  const H = Math.max(520, 210 + perCol * rowH + 40);
+  const H = directoryHeight(aisles.length);
   const c = makeCanvas(W, H);
   const x = c.getContext('2d');
   x.fillStyle = '#fff';

@@ -48,6 +48,26 @@
 .m3s-lbl.is-min span { display: none; }
 .m3s-lbl.is-top { z-index: 1; }
 
+/* Seçili reyon, pano ya da sepetin üstündeki Döndür düğmesi (yerini editor.js her karede verir) */
+.m3s-rot { position: absolute; left: 0; top: 0; z-index: 2; visibility: hidden; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 7px 0 11px; border-radius: 99px; background: #fff; color: var(--bx-ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: var(--bx-sh-2), inset 0 0 0 1px rgb(18 26 62 / .06); will-change: transform; transition: background .2s, color .2s; }
+.m3s-rot svg { color: var(--bx-accent); transition: color .2s; }
+.m3s-rot kbd { min-width: 21px; height: 21px; padding: 0 5px; display: grid; place-items: center; border-radius: 7px; background: var(--bx-paper-2); color: var(--bx-ink-2); font-family: inherit; font-size: 11px; font-weight: 750; transition: background .2s, color .2s; }
+.m3s-rot:hover { background: var(--bx-accent); color: #fff; }
+.m3s-rot:hover svg { color: #fff; }
+.m3s-rot:hover kbd { background: rgb(255 255 255 / .2); color: #fff; }
+.m3s-rot:not(:has(kbd)) { padding-right: 13px; }
+.m3s.is-placing .m3s-rot { display: none; }
+
+/* Hazır dizilişler */
+.m3s-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m3s-presets > button { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 10px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--bx-line-2); text-align: left; transition: box-shadow .2s, background .2s, transform .25s var(--bx-spring); }
+.m3s-presets > button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--bx-mute-2), var(--bx-sh-1); }
+.m3s-presets > button.is-on { background: var(--bx-accent-tint); box-shadow: inset 0 0 0 2px var(--bx-accent); }
+.m3s-presets svg { width: 100%; height: auto; margin-bottom: 6px; border-radius: 8px; }
+.m3s-presets b { font-size: 13px; font-weight: 700; line-height: 1.25; }
+.m3s-presets > button.is-on b { color: var(--bx-accent-deep); }
+.m3s-presets small { font-size: 11.5px; line-height: 1.35; color: var(--bx-mute); }
+
 /* Ekle çubuğu */
 .m3s-dock { position: absolute; z-index: 2; left: 16px; top: 16px; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 18px; background: rgb(255 255 255 / .94); box-shadow: var(--bx-sh-2), inset 0 0 0 1px rgb(18 26 62 / .05); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .m3s-dock-l { padding: 0 8px 0 8px; font-size: 11.5px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--bx-mute-2); writing-mode: horizontal-tb; }

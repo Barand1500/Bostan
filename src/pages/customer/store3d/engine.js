@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DIM, aisleAt, standFor } from './layout';
+import { DIM, aisleAt, slotAt, slotYaw, standFor, toWorld, yawOf } from './layout';
+import { aisleMatrix, placeInAisle, toAisle } from './xf';
 import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
@@ -309,13 +310,17 @@ export default class StoreEngine {
 
   initAisles() {
     const sh = [];
-    this.layout.aisles.forEach(a => a.slots.forEach(s => {
-      if (this.street || a.products[s.pi].p.inStock === false) return;
-      const g = new THREE.PlaneGeometry(0.42, DIM.ITEM_W * 1.02);
-      g.rotateX(-Math.PI / 2);
-      g.translate(s.faceX - s.nx * 0.25, s.y + 0.003, s.z);
-      sh.push(g);
-    }));
+    this.layout.aisles.forEach(a => {
+      if (this.street) return;
+      const m = aisleMatrix(a); // Stüdyo'da döndürülmüş reyon
+      a.slots.forEach(s => {
+        if (a.products[s.pi].p.inStock === false) return;
+        const g = new THREE.PlaneGeometry(0.42, DIM.ITEM_W * 1.02);
+        g.rotateX(-Math.PI / 2);
+        g.translate(s.faceX - s.nx * 0.25, s.y + 0.003, s.z);
+        sh.push(toAisle(g, a, m));
+      });
+    });
     if (sh.length) {
       const m = new THREE.Mesh(mergeAll(sh), new THREE.MeshBasicMaterial({ map: canvasTex(art.shadowCanvas(), { mip: false }), transparent: true, depthWrite: false, toneMapped: false }));
       m.renderOrder = 1;
@@ -382,6 +387,7 @@ export default class StoreEngine {
     });
     ph.slotQuad = ph.rack.slotQuad;
     ph.quadSlot = ph.rack.quadSlot;
+    placeInAisle(ph.rack.group, a); // raf kanonik kurulur; reyon döndürülmüşse grup döner
     a.products.forEach((pr, pi) => {
       if (pr.p.image) { const { x, y } = cellRect(pi); this.drawPlaceholder(ctx, x, y); } else this.drawNoImage(ph, pi, pr.p);
     });
@@ -431,7 +437,7 @@ export default class StoreEngine {
     const tex = canvasTex(canvas, { aniso: this.mobile ? 4 : 8 });
     const lb = { canvas, ctx, cellRect, tex, quadPi, opt, todo: a.products.map((_, i) => i), alive: true, dirty: false };
     if (qs.length) {
-      lb.mesh = new THREE.Mesh(mergeAll(qs), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+      lb.mesh = new THREE.Mesh(toAisle(mergeAll(qs), a), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
       lb.mesh.userData = { kind: 'labels', rt };
       this.scene.add(lb.mesh);
     }
@@ -457,9 +463,8 @@ export default class StoreEngine {
     const L_IN = wide ? 16 : this.mobile ? 7 : 10;
     this.rt.forEach(rt => {
       const a = rt.a;
-      const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
-      const dz = Math.max(a.zb - pz, 0, pz - a.zf);
-      rt.d = this.layout.distTo ? this.layout.distTo(a, px, pz) : Math.hypot(dx, dz);
+      const f = a.foot;
+      rt.d = this.layout.distTo ? this.layout.distTo(a, px, pz) : Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
       // Uzak koridorda paketler tek sıra ve kaba gövdeyle çizilir
       if (rt.photos?.rack.setLod(rt.d > (this.mobile ? 3.5 : 5) ? 1 : 0)) rt.photos.dirty = true;
     });
@@ -582,8 +587,9 @@ export default class StoreEngine {
   placeFrame(rt, si, scale = 1) {
     const s = rt.a.slots[si];
     // manav kasası: çerçeve kasanın önünde (göz ölçüsü planda: fw, fh, fy)
-    this.frame.position.set(s.faceX - s.nx * (s.fw ? -0.012 : 0.038), s.fy ?? s.y + DIM.ITEM_H / 2 + 0.005, s.z);
-    this.frame.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    const [fx, fz] = slotAt(rt.a, s, s.fw ? -0.012 : 0.038);
+    this.frame.position.set(fx, s.fy ?? s.y + DIM.ITEM_H / 2 + 0.005, fz);
+    this.frame.rotation.set(0, slotYaw(rt.a, s), 0);
     this.frame.scale.set((s.fw ? s.fw : DIM.ITEM_W * 1.16) * scale, (s.fh ? s.fh : DIM.ITEM_H * 1.1) * scale, 1);
     this.frame.visible = true;
   }
@@ -716,7 +722,7 @@ export default class StoreEngine {
     const a = this.layout.aisles[idx];
     if (!a || this.mode !== 'walk') return;
     if (a.stand) this.walkToPoint(a.stand.x, a.stand.z, { faceYaw: a.stand.yaw });
-    else this.walkToPoint(a.xc, a.zf + 1.1, { faceYaw: 0 });
+    else { const [x, z] = toWorld(a, a.xc, a.zf + 1.1); this.walkToPoint(x, z, { faceYaw: yawOf(a) }); }
   }
 
   walkToCheckout() {
@@ -733,7 +739,8 @@ export default class StoreEngine {
     const a = this.layout.aisles[st.aisle];
     const s = a.slots[st.slot];
     this.pinY = this.street ? s.y + (s.fh || 0.3) + 0.36 : DIM.GON_H + 0.42 + (this.world.shelves?.topClear(a.idx, s.side) || 0); // rafın üstündeki kolilerin üstünde
-    this.pin.position.set(s.faceX - s.nx * 0.25, this.pinY, s.z);
+    const [pinX, pinZ] = slotAt(a, s, 0.25);
+    this.pin.position.set(pinX, this.pinY, pinZ);
     this.pin.visible = true;
     this.updateRoute();
     // Duruyorsan yüzünü yola çevir: yerdeki çizgi hemen görünsün
@@ -816,8 +823,9 @@ export default class StoreEngine {
     const back = new THREE.Mesh(quad(0, 0, -0.004, 0, -1, bh * (kc.width / kc.height), bh), new THREE.MeshBasicMaterial({ map: kt, toneMapped: false, alphaTest: 0.5 }));
     back.userData.kind = 'hand';
     g.add(back);
-    g.position.set(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z);
-    g.rotation.set(0, s.nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    const [hx, hz] = slotAt(a, s, 0.07);
+    g.position.set(hx, s.y + DIM.ITEM_H / 2, hz);
+    g.rotation.set(0, slotYaw(a, s), 0);
     this.scene.add(g);
     this.hideSlot(rt, si, true);
     this.world.shelves?.openDoor(a.idx, s); // soğuk reyonda önündeki cam kapı açılır
@@ -1345,8 +1353,9 @@ export default class StoreEngine {
       const k = Math.min(1, H.t / (this.reduced ? 0.15 : 0.42));
       const e = easeIO(k);
       const s = H.rt.a.slots[H.si];
-      const to = new THREE.Vector3(s.faceX - s.nx * 0.07, s.y + DIM.ITEM_H / 2, s.z);
-      const toQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.nx > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const [hx, hz] = slotAt(H.rt.a, s, 0.07);
+      const to = new THREE.Vector3(hx, s.y + DIM.ITEM_H / 2, hz);
+      const toQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), slotYaw(H.rt.a, s));
       H.g.position.lerpVectors(H.fromPos, to, e);
       H.g.quaternion.slerpQuaternions(H.fromQ, toQ, e);
       if (k >= 1) this.finishHand();

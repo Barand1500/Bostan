@@ -13,10 +13,13 @@
  *   etiket  : raf fiyat etiketi; stil (ETIKET_STILLERI), renk (ETIKET_RENKLERI'nden vurgu ya da null), boyut (ETIKET_BOYUTLARI),
  *             bilgi (ETIKET_BILGI: marka, birim, kod, barkod açık/kapalı). KDV oranı ve eski fiyat her stilde görünür.
  *   duzen   : Mağaza Stüdyosu'nda elle yerleştirilenler (yalnız market). Boş alan = otomatik yerleşim.
- *             reyon: { [reyon anahtarı]: { x, z } } (koridorun ortası, ön ucu; m) · ada / sepet: { x, z } ya da null
+ *             reyon: { [reyon anahtarı]: { x, z, r } } (koridorun ortası, ön ucu; m; r: çeyrek tur dönüş, yoksa 0)
+ *             ada: { x, z } · sepet / pano (giriş reyon panosu): { x, z, r } ya da null (varsayılan yer)
  *             saksi: null (varsayılanlar) ya da [{ x, z, t (SAKSILAR) }] · afis: null (otomatik) ya da [{ d, u, pid, boyut, cerceve }]
  *             (d: duvar L sol, R sağ, B arka; u: duvar boyunca konum; pid: ürün ya da null = öne çıkanlardan sırayla)
  *   reyonOzel: kök kategori id'sine göre tek reyonun ayarı: { raf (SHELVES), etiket (etiketle aynı biçim) }
+ *   markaLogo: logosu yüklenmiş markaların yerleri (yalnız market): uc (raf uçlarındaki mavi pano), tabela (reyon
+ *             tabelasının altındaki şerit), giris (kapının iç üstündeki marka şeridi); açık/kapalı
  */
 
 export const STORE_TYPES = {
@@ -72,7 +75,15 @@ export const SAKSILAR = { bush: 'Yuvarlak Çalı', blade: 'Paşa Kılıcı', aga
 export const AFIS_BOYUT = { o: 'Normal', b: 'Büyük' };
 export const AFIS_CERCEVE = { lacivert: 'Lacivert', ahsap: 'Ahşap', beyaz: 'Beyaz', siyah: 'Siyah' };
 export const DUVARLAR = ['L', 'R', 'B'];
-export const DEFAULT_DUZEN = { reyon: {}, ada: null, sepet: null, saksi: null, afis: null };
+export const DEFAULT_DUZEN = { reyon: {}, ada: null, sepet: null, pano: null, saksi: null, afis: null };
+
+// Marka logoları: nerelerde görünsün (Mağaza Stüdyosu > Sahne)
+export const MARKA_LOGO = [
+  { key: 'uc', label: 'Raf Uçlarında', desc: 'Reyonun başındaki mavi dikey panoda, o raftaki markalar' },
+  { key: 'tabela', label: 'Reyon Tabelalarının Altında', desc: 'Asılı tabelanın altında beyaz şerit; reyonun en çok ürünü olan dört markası' },
+  { key: 'giris', label: 'Girişin Üstünde', desc: 'Kapının iç üstündeki marka şeridi' },
+];
+export const DEFAULT_MARKA_LOGO = { uc: true, tabela: false, giris: true };
 
 export const DEFAULT_MAGAZA3D = {
   acik: true,
@@ -85,6 +96,7 @@ export const DEFAULT_MAGAZA3D = {
   etiket: DEFAULT_ETIKET,
   duzen: DEFAULT_DUZEN,
   reyonOzel: {},
+  markaLogo: DEFAULT_MARKA_LOGO,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -100,6 +112,13 @@ const pt = (v) => {
   return x == null || z == null ? null : { x, z };
 };
 const idOk = (v) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length > 0 && v.length < 64);
+// Döndürülebilen öğe: nokta ve çeyrek tur (1-3; 0 yazılmaz)
+const ptr = (v) => {
+  const p = pt(v);
+  if (!p) return null;
+  const r = v.r;
+  return Number.isInteger(r) && r >= 1 && r <= 3 ? { ...p, r } : p;
+};
 
 /** Etiket ayarı; partial: reyona özel ayarda yalnız verilen alanlar tutulur */
 export function parseEtiket(v, partial = false) {
@@ -128,9 +147,9 @@ export function etiketOf(cfg, catId) {
 
 function parseDuzen(v) {
   const o = obj(v) || {};
-  const out = { reyon: {}, ada: pt(o.ada), sepet: pt(o.sepet), saksi: null, afis: null };
+  const out = { reyon: {}, ada: pt(o.ada), sepet: ptr(o.sepet), pano: ptr(o.pano), saksi: null, afis: null };
   const r = obj(o.reyon);
-  if (r) Object.keys(r).slice(0, 500).forEach(k => { const p = pt(r[k]); if (p && k.length < 64) out.reyon[k] = p; });
+  if (r) Object.keys(r).slice(0, 500).forEach(k => { const p = ptr(r[k]); if (p && k.length < 64) out.reyon[k] = p; });
   if (Array.isArray(o.saksi)) {
     out.saksi = o.saksi.slice(0, 80).map(s => { const p = pt(s); return p ? { ...p, t: SAKSILAR[s.t] ? s.t : 'bush' } : null; }).filter(Boolean);
   }
@@ -175,6 +194,7 @@ export function parseMagaza3d(raw, legacyOn) {
     etiket: parseEtiket(null),
     duzen: parseDuzen(null),
     reyonOzel: {},
+    markaLogo: { ...DEFAULT_MARKA_LOGO },
   };
   let v;
   try { v = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { v = null; }
@@ -197,6 +217,8 @@ export function parseMagaza3d(raw, legacyOn) {
   out.etiket = parseEtiket(v.etiket);
   out.duzen = parseDuzen(v.duzen);
   out.reyonOzel = parseReyonOzel(v.reyonOzel);
+  const ml = obj(v.markaLogo) || {};
+  MARKA_LOGO.forEach(({ key }) => { if (typeof ml[key] === 'boolean') out.markaLogo[key] = ml[key]; });
   return out;
 }
 

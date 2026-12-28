@@ -35,5 +35,22 @@ export function buildHighlights(products, describe, { now = Date.now(), max = 60
   return out.slice(0, max);
 }
 
+/**
+ * Reyonun logolu markaları: o reyondaki ürün sayısına göre (raf uçlarında ve tabelanın altında gösterilir).
+ * side: 'L' ya da 'R' verilirse yalnız o yüzdeki ürünler. Dönen: [{ name, logo, n }]
+ */
+export function aisleBrands(a, side = null) {
+  const m = new Map();
+  a.products.forEach(pr => {
+    const p = pr.p;
+    if (!p?.markaAd || !p.markaGorsel) return;
+    if (side && !pr.slots.some(si => a.slots[si]?.side === side)) return;
+    const b = m.get(p.markaAd) || { name: p.markaAd, logo: p.markaGorsel, n: 0 };
+    b.n++;
+    m.set(p.markaAd, b);
+  });
+  return [...m.values()].sort((x, y) => (y.n - x.n) || x.name.localeCompare(y.name, 'tr'));
+}
+
 /** Para biçimi: 1.234,50 ₺ */
 export const money = (n, sym = '₺') => `${Number(n || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sym}`;

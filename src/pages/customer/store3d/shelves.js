@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DIM } from './layout';
+import { DIM, toWorld, yawOf } from './layout';
 import * as art from './art';
+import { aisleMatrix, toAisle } from './xf';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 
 /*
@@ -12,6 +13,7 @@ import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
  *     soğuk beyaz LED, üstte reyon adı. Ürün alınırken önündeki kapı açılır (openDoor / closeDoor).
  *   - Toptan havası (goster.koli): rafların üstünde bantlı kraft koliler, sıra uçlarında palet üstünde koli kümeleri.
  * Aynı malzemeli parçalar tek geometride birleşir; koridor sayısı arttıkça çizim sayısı artmaz.
+ * Reyon Stüdyo'da döndürülmüşse (a.rot) parçalar kanonik çerçevede kurulup birleşmeden önce döndürülür (xf.js).
  */
 
 const D = DIM;
@@ -164,7 +166,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     wrap: basic({ map: tex(art.wrapCanvas(), { repeat: true }), transparent: true, depthWrite: false, side: THREE.DoubleSide }),
   };
   const G = Object.fromEntries(Object.keys(M).map(k => [k, []]));
-  const add = (k, g) => G[k].push(g);
+  let curM = null; // kurulmakta olan reyonun dönüşü (dönmemişse null)
+  const add = (k, g) => G[k].push(curM ? g.applyMatrix4(curM) : g);
   const glowTex = tex(art.ledGlowCanvas());
   /** Stilin malzemeleri (ilk kullanımda kurulur); dönen k(ad) → "ad:stil" anahtarı */
   const styleOf = (a) => {
@@ -189,7 +192,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     const L = a.zf - a.zb;
     const zc = (a.zf + a.zb) / 2;
     const { th, k: K } = styleOf(a);
-    const add = (name, g) => (G[K(name)] || G[name]).push(g); // stilsiz parçalar (kenar çıtası) ortak
+    const add = (name, g) => (G[K(name)] || G[name]).push(curM ? g.applyMatrix4(curM) : g); // stilsiz parçalar (kenar çıtası) ortak
     add('back', box(0.02, D.GON_H - PL, L, fx - nx * 0.485, PL + (D.GON_H - PL) / 2, zc));
     add('plinth', box(0.46, PL, L, fx - nx * 0.25, PL / 2, zc));
     add('frame', box(0.5, 0.035, L, fx - nx * 0.25, D.GON_H + 0.0175, zc));
@@ -244,6 +247,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
       const hz = even ? z : z - DW;
       const useA = even === nx > 0;
       const d = { a: a.idx, side, k, nx, hx: fx + nx * 0.026, hz, useA, i: doorList.length };
+      [d.wx, d.wz] = toWorld(a, d.hx, hz); // açılan kapı dünyada
+      d.wy = yawOf(a);
       const m = new THREE.Matrix4().makeRotationY((nx * Math.PI) / 2).setPosition(d.hx, 0, hz);
       const t = useA ? tpl.a : tpl.b;
       add('dframe', t.frame.clone().applyMatrix4(m));
@@ -270,7 +275,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
   M.dhandle = M.chrome;
   M.dglass = M.glass;
 
-  aisles.forEach(a => ['L', 'R'].forEach(side => (a.cold ? fridge(a, side) : gondola(a, side))));
+  aisles.forEach(a => { curM = aisleMatrix(a); ['L', 'R'].forEach(side => (a.cold ? fridge(a, side) : gondola(a, side))); });
+  curM = null;
 
   // Soğutucu üst bandı: reyon adı (soğuk reyon başına bir doku, iki yüzde aynı)
   const canTex = new Map();
@@ -280,7 +286,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
       t = new THREE.MeshBasicMaterial({ map: tex(art.canopyCanvas(c.a.label, c.L), { aniso }), toneMapped: false });
       canTex.set(c.a.idx, t);
     }
-    root.add(new THREE.Mesh(xQuad(c.fx - c.nx * 0.049, D.GON_H + CAN_H / 2, c.zc, c.nx, c.L, CAN_H - 0.02), t));
+    root.add(new THREE.Mesh(toAisle(xQuad(c.fx - c.nx * 0.049, D.GON_H + CAN_H / 2, c.zc, c.nx, c.L, CAN_H - 0.02), c.a), t));
   });
 
   /* ---------- Koliler ---------- */
@@ -294,6 +300,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     // Raf üstü: her bölümde 1-3 koli, bazen üstüne küçük bir tane daha; sırtları arka panele dayalı
     aisles.forEach(a => {
       if (a.cold) return;
+      const m = aisleMatrix(a);
       const mine = a.catId != null ? cellOf(a.name) : 2;
       ['L', 'R'].forEach(side => {
         const { nx, fx } = faceOf(a, side);
@@ -312,11 +319,11 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
             const yaw = (nx > 0 ? 0 : Math.PI) + (rand() - 0.5) * 0.07;
             const r = rand();
             const front = r < 0.55 ? mine : r < 0.75 ? 2 : 0;
-            cartons.push(place(cartonGeo(w, h, d, front, atlas.uv), x, D.GON_H + 0.035, zc, yaw));
+            cartons.push(toAisle(place(cartonGeo(w, h, d, front, atlas.uv), x, D.GON_H + 0.035, zc, yaw), a, m));
             let top = D.GON_H + 0.035 + h;
             if (rand() < 0.28) {
               const h2 = 0.18 + rand() * 0.1;
-              cartons.push(place(cartonGeo(w * (0.7 + rand() * 0.2), h2, d * 0.88, rand() < 0.5 ? mine : 0, atlas.uv), x - nx * 0.01, top, zc + (rand() - 0.5) * 0.06, yaw + (rand() - 0.5) * 0.14));
+              cartons.push(toAisle(place(cartonGeo(w * (0.7 + rand() * 0.2), h2, d * 0.88, rand() < 0.5 ? mine : 0, atlas.uv), x - nx * 0.01, top, zc + (rand() - 0.5) * 0.06, yaw + (rand() - 0.5) * 0.14), a, m));
               top += h2;
             }
             lift(a.idx, side, top);
@@ -330,7 +337,11 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     const pal = [];
     const slab = (w, h, d, x, y, z) => pal.push(box(w, h, d, x, y, z));
     (layout.pallets || []).forEach(p => {
-      const { x, z } = p;
+      // dönmüş reyonun paleti: yerelde (0, 0) kurulur, sonra döndürülüp yerine taşınır
+      const pm = p.yaw ? new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, 0, p.z) : null;
+      const x = pm ? 0 : p.x;
+      const z = pm ? 0 : p.z;
+      const n0 = [pal.length, cartons.length, G.wrap.length];
       for (let i = 0; i < 5; i++) slab(0.12, 0.022, 1.2, x - 0.34 + i * 0.17, 0.133, z);
       [-0.525, 0, 0.525].forEach(dz => slab(0.8, 0.022, 0.145, x, 0.111, z + dz));
       [-0.35, 0, 0.35].forEach(dx => [-0.525, 0, 0.525].forEach(dz => slab(0.1, 0.078, 0.145, x + dx, 0.061, z + dz)));
@@ -365,6 +376,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
         film.push(fz.clone().translate(x, y, z + wz / 2), fz.clone().rotateY(Math.PI).translate(x, y, z - wz / 2));
         film.forEach(g => add('wrap', g));
       }
+      if (pm) [[pal, n0[0]], [cartons, n0[1]], [G.wrap, n0[2]]].forEach(([list, from]) => { for (let i = from; i < list.length; i++) list[i].applyMatrix4(pm); });
     });
     if (pal.length) {
       const g = merge(pal);
@@ -433,8 +445,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     const d = cur;
     const g = anim[d.useA ? 'a' : 'b'];
     const e = 1 - (1 - open) ** 3;
-    g.position.set(d.hx, 0, d.hz);
-    g.rotation.y = (d.nx * Math.PI) / 2 + (d.useA ? -1 : 1) * e * OPEN;
+    g.position.set(d.wx, 0, d.wz);
+    g.rotation.y = d.wy + (d.nx * Math.PI) / 2 + (d.useA ? -1 : 1) * e * OPEN;
   };
   const finish = () => {
     if (!cur) return;

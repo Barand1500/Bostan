@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { DIM } from './layout';
+import { DIM, toWorld, yawOf } from './layout';
 import { rayFree } from './nav';
 import * as art from './art';
 import { canvasTex, quad, mergeAll, buildAtlas } from './world';
-import { money } from './highlights';
+import { aisleBrands, money } from './highlights';
+import { toAisle } from './xf';
 
 /*
  * Mağazanın canlı süsü: içeride ışıklı mağaza adı, duvar afişleri, tavandan asılı kampanya afişleri, LED kayan yazı,
- * girişte fırsat adası, sepet yığını, saksılar, yerde karşılama yazısı, kasada yürüyen bant, duvarda marka şeridi.
+ * girişte fırsat adası, sepet yığını, reyon panosu, saksılar, yerde karşılama yazısı, kasada yürüyen bant, duvarda
+ * marka şeridi, raf uçlarında ve tabelaların altında marka logoları (config.markaLogo).
  * Hepsi gerçek veriden (highlights.js): uydurma ürün ya da fiyat yok. Reyon tabelaları (world.js), afişler ve
  * adadaki ürünler tıklanır: tabela → o reyona yürü, ürün → yol tarifi.
  * Durağan parçalar malzemeye göre birleştirilir; her karede yalnız LED kaydırma, bant ve ada tabelası döner.
@@ -41,6 +43,10 @@ function islandItems(highlights, where, max) {
 export const PLANT = { bush: { r: 0.27, h: 1.25 }, blade: { r: 0.22, h: 1.05 }, agac: { r: 0.3, h: 2.15 } };
 export const ISLAND_S = 1.8;
 export const BASKET = { w: 0.52, d: 0.4, h: 0.55 };
+/** Reyon panosu: çerçeveli pano ve iki ayak; boyu reyon sayısına göre (pano 1,9 m genişlikte) */
+export const panoSize = (n) => { const dh = 1.9 * (art.directoryHeight(n) / 1024); return { w: 1.96, d: 0.14, dh, h: 0.5 + dh + 0.03 }; };
+/** Döndürülebilen öğenin zemindeki eni ve boyu: tek çeyrek turda yer değiştirir */
+export const turned = (w, d, r) => ((r || 0) % 2 ? [d, w] : [w, d]);
 const POSTER_Y = { o: 1.72, b: 1.52 };
 
 /** Afişin duvardaki yeri: d (L sol, R sağ, B arka), u (duvar boyunca); duvarın içinde kalır */
@@ -66,9 +72,9 @@ const rectFree = (layout, r, extra = []) => {
 
 /**
  * Dekorun planı: yerleri ve katı engelleri (motor çarpışmaya ve yol bulmaya ekler). Saf hesap, sahne kurmaz.
- * highlights değişmedikçe aynı sonucu verir. duzen (config.duzen): Mağaza Stüdyosu'nda taşınan ada, sepet, saksılar,
- * afişler; boş alanlar varsayılan yerlerinde. Bir şeyin üstüne düşen öğe (reyon sonradan büyüdüyse) yerine konamazsa
- * ada ve sepet varsayılan yere döner, saksı konmaz.
+ * highlights değişmedikçe aynı sonucu verir. duzen (config.duzen): Mağaza Stüdyosu'nda taşınan ada, sepet, reyon panosu,
+ * saksılar, afişler; boş alanlar varsayılan yerlerinde. Sepet ve pano döndürülebilir (r: çeyrek tur). Bir şeyin üstüne
+ * düşen öğe (reyon sonradan büyüdüyse) yerine konamazsa ada, sepet ve pano varsayılan yere döner, saksı konmaz.
  */
 export function decorPlan(layout, highlights = [], { mobile = false, duzen = null, afis = true } = {}) {
   const { bounds } = layout;
@@ -90,9 +96,16 @@ export function decorPlan(layout, highlights = [], { mobile = false, duzen = nul
     }
   }
   const bDef = { x: hw + 1.0, z: -0.62 };
-  const bPick = [D.sepet, bDef].filter(Boolean).find(t => rectFree(layout, rectOf(t.x, t.z, BASKET.w, BASKET.d), solids)) || bDef;
-  const baskets = { x: bPick.x, z: bPick.z };
-  solids.push({ ...rectOf(baskets.x, baskets.z, BASKET.w, BASKET.d), kind: 'decor', id: 'sepet' });
+  const bPick = [D.sepet, bDef].filter(Boolean).find(t => rectFree(layout, rectOf(t.x, t.z, ...turned(BASKET.w, BASKET.d, t.r)), solids)) || bDef;
+  const baskets = { x: bPick.x, z: bPick.z, r: bPick.r || 0 };
+  solids.push({ ...rectOf(baskets.x, baskets.z, ...turned(BASKET.w, BASKET.d, baskets.r)), kind: 'decor', id: 'sepet' });
+
+  // Reyon panosu: varsayılanı kapının solunda, girişe bakar
+  const PS = panoSize(layout.aisles.length);
+  const pDef = { x: -(hw + 2.5), z: -2.4 };
+  const pPick = [D.pano, pDef].filter(Boolean).find(t => rectFree(layout, rectOf(t.x, t.z, ...turned(PS.w, PS.d, t.r)), solids)) || pDef;
+  const pano = { x: pPick.x, z: pPick.z, r: pPick.r || 0, ...PS };
+  solids.push({ ...rectOf(pano.x, pano.z, ...turned(PS.w, PS.d, pano.r)), kind: 'decor', id: 'pano' });
 
   let plants;
   if (Array.isArray(D.saksi)) {
@@ -138,7 +151,7 @@ export function decorPlan(layout, highlights = [], { mobile = false, duzen = nul
       }
     }
   }
-  return { island, isl, baskets, plants, posters, solids };
+  return { island, isl, baskets, pano, plants, posters, solids };
 }
 
 /**
@@ -549,35 +562,53 @@ export function buildDecor(layout, o = {}) {
     });
   }
 
-  /* ---------- 5) Sepet yığını, saksılar, temas gölgeleri ---------- */
+  /* ---------- 5) Sepet yığını, reyon panosu, saksılar, temas gölgeleri ---------- */
   {
     const B = plan.baskets;
     const bt = canvasTex(art.basketCanvas(), { repeat: true });
     bt.repeat.set(4, 1);
     const parts = [];
     const handles = [];
+    // yerelde (0, 0) kurulur, döndürülüp yerine taşınır
+    const bmx = new THREE.Matrix4().makeRotationY((B.r || 0) * Math.PI / 2).setPosition(B.x, 0, B.z);
     for (let i = 0; i < 6; i++) {
       const y0 = i * 0.055;
       const g = new THREE.CylinderGeometry(0.31, 0.23, 0.22, 4, 1, true);
       g.rotateY(Math.PI / 4);
       g.scale(1, 1, 0.72);
-      g.translate(B.x, y0 + 0.11, B.z);
-      parts.push(g);
+      g.translate(0, y0 + 0.11, 0);
+      parts.push(g.applyMatrix4(bmx));
       if (i === 5) {
         const bot = new THREE.PlaneGeometry(0.33, 0.24);
         bot.rotateX(-Math.PI / 2);
-        bot.translate(B.x, y0 + 0.005, B.z);
-        parts.push(bot);
+        bot.translate(0, y0 + 0.005, 0);
+        parts.push(bot.applyMatrix4(bmx));
       }
       [-1, 1].forEach(sg => {
         const hnd = new THREE.TorusGeometry(0.11, 0.008, 5, 12, Math.PI);
         hnd.rotateX(sg * 1.25);
-        hnd.translate(B.x, y0 + 0.222, B.z + sg * 0.15);
-        handles.push(hnd);
+        hnd.translate(0, y0 + 0.222, sg * 0.15);
+        handles.push(hnd.applyMatrix4(bmx));
       });
     }
     group.add(new THREE.Mesh(mergeAll(parts), new THREE.MeshStandardMaterial({ color: 0x6b7cf0, map: bt, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5 })));
     group.add(new THREE.Mesh(mergeAll(handles), M.dark));
+
+    // Reyon panosu: numaralı reyon listesi, beyaz çerçeve, iki ayak; yerelde ön yüzü +z'ye bakar
+    {
+      const P = plan.pano;
+      const dir = art.directoryCanvas(aisles, siteName);
+      const dw = 1.9;
+      const dh = P.dh;
+      const dY = 0.5 + dh / 2;
+      const pm = new THREE.Matrix4().makeRotationY(P.r * Math.PI / 2).setPosition(P.x, 0, P.z);
+      const pt = canvasTex(dir, { aniso, once: true });
+      extraTex.push(pt);
+      group.add(new THREE.Mesh(quad(0, dY, 0.032, 0, 1, dw, dh).applyMatrix4(pm), basic(pt)));
+      add('white', box(dw + 0.06, dh + 0.06, 0.05, 0, dY, 0).applyMatrix4(pm));
+      add('metal', box(0.06, dY, 0.06, -dw / 2 + 0.2, dY / 2, -0.04).applyMatrix4(pm));
+      add('metal', box(0.06, dY, 0.06, dw / 2 - 0.2, dY / 2, -0.04).applyMatrix4(pm));
+    }
 
     plan.plants.forEach((p) => {
       const n = p.i;
@@ -623,7 +654,7 @@ export function buildDecor(layout, o = {}) {
 
     const sh = [];
     if (plan.island) sh.push(flat(plan.island.x, 0.003, plan.island.z, 2.7, 2.7));
-    sh.push(flat(B.x, 0.003, B.z, 0.8, 0.65));
+    sh.push(flat(B.x, 0.003, B.z, ...turned(0.8, 0.65, B.r)));
     plan.plants.forEach(p => sh.push(flat(p.x, 0.003, p.z, 0.85, 0.85)));
     const bm = new THREE.Mesh(mergeAll(sh), basic(canvasTex(art.blobCanvas(), { mip: false }), { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
     bm.renderOrder = 1;
@@ -648,7 +679,8 @@ export function buildDecor(layout, o = {}) {
     group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 })));
     belt = t;
   }
-  {
+  const ML = o.config?.markaLogo || {};
+  if (ML.giris !== false) {
     const seen = new Map();
     aisles.forEach(a => a.products.forEach(({ p }) => { if (p.markaGorsel && !seen.has(p.markaGorsel)) seen.set(p.markaGorsel, p.markaAd || ''); }));
     const logos = [...seen.entries()].slice(0, mobile ? 4 : 8);
@@ -681,6 +713,69 @@ export function buildDecor(layout, o = {}) {
     }
   }
 
+  /* ---------- 7) Marka logoları: raf uçlarındaki mavi panoda ve reyon tabelasının altındaki şeritte ---------- */
+  // Reyonun en çok ürünü olan logolu markaları; raf ucunda o yüzün markaları (yoksa reyonunkiler). Tek atlas, tek çizim.
+  if (ML.uc !== false || ML.tabela === true) {
+    const TW = 256;
+    const TH = 144;
+    const cells = new Map(); // logo adresi → { i, name }
+    const MAXC = mobile ? 48 : 96;
+    const cellOf = (b) => {
+      if (!cells.has(b.logo)) { if (cells.size >= MAXC) return -1; cells.set(b.logo, { i: cells.size, name: b.name }); }
+      return cells.get(b.logo).i;
+    };
+    const cards = [];
+    aisles.forEach(a => {
+      const all = aisleBrands(a);
+      if (!all.length) return;
+      if (ML.uc !== false) {
+        ['L', 'R'].forEach(side => {
+          const own = aisleBrands(a, side);
+          const pick = (own.length ? own : all).slice(0, 2);
+          const nx = side === 'L' ? 1 : -1;
+          const cx = (side === 'L' ? a.xc - DIM.AISLE_W / 2 : a.xc + DIM.AISLE_W / 2) - nx * 0.25;
+          const ys = pick.length === 1 ? [0.6] : [0.75, 0.46]; // panelin alt yarısı (ad üst yarıda)
+          pick.forEach((b, k) => {
+            const i = cellOf(b);
+            if (i < 0) return;
+            cards.push({ a, i, x: cx, y: ys[k], z: a.zf + 0.038, nz: 1, w: 0.38 });
+            cards.push({ a, i, x: cx, y: ys[k], z: a.zb - 0.038, nz: -1, w: 0.38 });
+          });
+        });
+      }
+      if (ML.tabela === true) {
+        const pick = all.slice(0, 4).map(b => ({ b, i: cellOf(b) })).filter(x => x.i >= 0);
+        if (!pick.length) return;
+        const cw = 0.4;
+        const gap = 0.05;
+        const SH = 0.3;
+        const W = Math.max(0.9, pick.length * cw + (pick.length + 1) * gap);
+        const sz = a.zf - 0.45;
+        const yc = 3.2 - 0.278 - 0.06 - SH / 2; // tabelanın altında, arada iki kısa askı
+        add('white', toAisle(box(W, SH, 0.026, a.xc, yc, sz), a));
+        [-1, 1].forEach(sg => add('metal', toAisle(cyl(0.006, 0.006, 0.07, a.xc + sg * (W / 2 - 0.12), yc + SH / 2 + 0.035, sz, 5), a)));
+        pick.forEach(({ i }, k) => {
+          const x = a.xc + (k - (pick.length - 1) / 2) * (cw + gap);
+          cards.push({ a, i, x, y: yc, z: sz + 0.015, nz: 1, w: cw });
+          cards.push({ a, i, x, y: yc, z: sz - 0.015, nz: -1, w: cw });
+        });
+      }
+    });
+    if (cards.length) {
+      const at = buildAtlas(cells.size, TW, TH, 2048);
+      const tex = canvasTex(at.canvas, { aniso });
+      const atl = { tex, dirty: true, last: -1 };
+      atlases.push(atl);
+      const qs = cards.map(c => toAisle(quad(c.x, c.y, c.z, 0, c.nz, c.w, c.w * (TH / TW), at.uv(c.i)), c.a));
+      cells.forEach(({ i, name }, url) => {
+        const r = at.rect(i);
+        art.drawBrandTile(at.ctx, r.x, r.y, TW, TH, null, name);
+        load(url, 256).then(c => { if (live.alive && c) { art.drawBrandTile(at.ctx, r.x, r.y, TW, TH, c, name); atl.dirty = true; } });
+      });
+      group.add(new THREE.Mesh(mergeAll(qs), basic(tex, { transparent: true })));
+    }
+  }
+
   /* ---------- Birleştir ---------- */
   Object.entries(G).forEach(([key, list]) => { if (list.length) group.add(new THREE.Mesh(mergeAll(list), M[key])); });
 
@@ -704,8 +799,8 @@ export function buildDecor(layout, o = {}) {
     const gf = glowFor(gl.aspect, ratio);
     if (glowMesh.material.map !== gf.t) { glowMesh.material.map = gf.t; glowMesh.material.needsUpdate = true; }
     let { nx, nz } = gl;
-    // Çift yüzlü tabela: bakan tarafa
-    if (gl.both && engine) { const s = Math.sign(engine.pos.y - gl.z) || 1; nz = s; nx = 0; }
+    // Çift yüzlü tabela: bakan tarafa (reyon döndürülmüşse tabela x'e bakar)
+    if (gl.both && engine && (engine.pos.x - gl.x) * nx + (engine.pos.y - gl.z) * nz < 0) { nx = -nx; nz = -nz; }
     glowMesh.position.set(gl.x + nx * 0.03, gl.y, gl.z + nz * 0.03);
     glowMesh.rotation.set(0, Math.atan2(nx, nz), 0);
     glowMesh.scale.set(gl.w + 2 * gf.margin * gl.h, gl.h * (1 + 2 * gf.margin), 1);
@@ -763,8 +858,11 @@ export function buildDecor(layout, o = {}) {
     if (kind === 'sign') {
       const a = aisles[h.object.userData.aisleOf?.(h.faceIndex)];
       if (!a || h.distance > 45) return null;
-      const sz = a.zf - 0.45;
-      return { kind: 'decor', act: { type: 'aisle', i: a.idx }, tip: tipOfAisle(a), glow: { x: a.xc, y: 3.2, z: sz + 0.03, nx: 0, nz: 1, w: 1.94, h: 0.6, aspect: 'sign', both: true, high: true } };
+      const [gx, gz] = toWorld(a, a.xc, a.zf - 0.45 + 0.03);
+      const th = yawOf(a);
+      const nx = Math.round(Math.sin(th));
+      const nz = Math.round(Math.cos(th));
+      return { kind: 'decor', act: { type: 'aisle', i: a.idx }, tip: tipOfAisle(a), glow: { x: gx, y: 3.2, z: gz, nx, nz, w: 1.94, h: 0.6, aspect: 'sign', both: true, high: true } };
     }
     const ud = h.object.userData;
     const it = ud.items?.[Math.floor(h.faceIndex / 2)];

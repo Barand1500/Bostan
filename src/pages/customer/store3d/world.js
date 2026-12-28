@@ -6,11 +6,14 @@ import { buildCashier } from './person';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
 import { FLOOR_LOOK, MOODS, themeTextures } from './theme';
 import { buildShelves } from './shelves';
+import { aisleMatrix, toAisle } from './xf';
+import { aisleBrands } from './highlights';
 
 /*
  * Mağazanın durağan kısmı: zemin, tavan, duvarlar, cephe (camlar, kapılar, tabela), meydan, raflar,
- * reyon tabelaları, raf uçları, raf başlıkları, giriş panosu, kasa ve alışveriş arabası.
- * Aynı malzemeli parçalar tek geometride birleştirilir (yüzlerce raf birkaç çizimde çizilir).
+ * reyon tabelaları, raf uçları, raf başlıkları, kasa ve alışveriş arabası (giriş panosu Stüdyo'da taşındığı için decor.js'te).
+ * Aynı malzemeli parçalar tek geometride birleştirilir (yüzlerce raf birkaç çizimde çizilir). Reyona ait parçalar
+ * reyonun kanonik çerçevesinde kurulup döndürülür (Stüdyo'da döndürülmüş reyon, xf.js).
  */
 
 export function canvasTex(c, { repeat = false, srgb = true, aniso = 4, mip = true, once = false } = {}) {
@@ -150,24 +153,27 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const signQ = [];
   const capQ = [];
   const topQ = [];
+  // Raf ucunda marka logosu varsa (decor.js çizer) reyon adı panelin üst yarısına sığar
+  const capLogos = config.markaLogo?.uc !== false;
   aisles.forEach((a, i) => {
+    const T = ((m) => (g) => toAisle(g, a, m))(aisleMatrix(a));
     let r = signAt.rect(i);
     signAt.ctx.drawImage(art.signCanvas({ num: a.num, name: a.label, count: a.products.length }), r.x, r.y, 512, 150);
     r = capAt.rect(i);
-    capAt.ctx.drawImage(art.endcapCanvas({ num: a.num, name: a.label }), r.x, r.y, 128, 512);
+    capAt.ctx.drawImage(art.endcapCanvas({ num: a.num, name: a.label, short: capLogos && aisleBrands(a).length > 0 }), r.x, r.y, 128, 512);
     const sw = 1.9;
     const sh = sw * (150 / 512);
     const sz = a.zf - 0.45;
-    signQ.push(quad(a.xc, 3.2, sz + 0.023, 0, 1, sw, sh, signAt.uv(i)));
-    signQ.push(quad(a.xc, 3.2, sz - 0.023, 0, -1, sw, sh, signAt.uv(i)));
-    add('accentDeep', box(sw + 0.04, sh + 0.04, 0.04, a.xc, 3.2, sz));
-    add('metal', cyl(0.006, D.CEIL - 3.2 - sh / 2, a.xc - 0.72, (D.CEIL + 3.2 + sh / 2) / 2, sz, 6));
-    add('metal', cyl(0.006, D.CEIL - 3.2 - sh / 2, a.xc + 0.72, (D.CEIL + 3.2 + sh / 2) / 2, sz, 6));
+    signQ.push(T(quad(a.xc, 3.2, sz + 0.023, 0, 1, sw, sh, signAt.uv(i))));
+    signQ.push(T(quad(a.xc, 3.2, sz - 0.023, 0, -1, sw, sh, signAt.uv(i))));
+    add('accentDeep', T(box(sw + 0.04, sh + 0.04, 0.04, a.xc, 3.2, sz)));
+    add('metal', T(cyl(0.006, D.CEIL - 3.2 - sh / 2, a.xc - 0.72, (D.CEIL + 3.2 + sh / 2) / 2, sz, 6)));
+    add('metal', T(cyl(0.006, D.CEIL - 3.2 - sh / 2, a.xc + 0.72, (D.CEIL + 3.2 + sh / 2) / 2, sz, 6)));
     for (const side of ['L', 'R']) {
       const nx = side === 'L' ? 1 : -1;
       const fx = side === 'L' ? a.xc - D.AISLE_W / 2 : a.xc + D.AISLE_W / 2;
-      capQ.push(quad(fx - nx * 0.25, 1.06, a.zf + 0.033, 0, 1, 0.44, 1.76, capAt.uv(i)));
-      capQ.push(quad(fx - nx * 0.25, 1.06, a.zb - 0.033, 0, -1, 0.44, 1.76, capAt.uv(i)));
+      capQ.push(T(quad(fx - nx * 0.25, 1.06, a.zf + 0.033, 0, 1, 0.44, 1.76, capAt.uv(i))));
+      capQ.push(T(quad(fx - nx * 0.25, 1.06, a.zb - 0.033, 0, -1, 0.44, 1.76, capAt.uv(i))));
     }
   });
   marks.forEach(({ a, m }, i) => {
@@ -176,8 +182,8 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     const nx = m.side === 'L' ? 1 : -1;
     const fx = m.side === 'L' ? a.xc - D.AISLE_W / 2 : a.xc + D.AISLE_W / 2;
     const zc = m.side === 'L' ? a.zf - (m.s + 0.5) * D.SEC_W : a.zb + (m.s + 0.5) * D.SEC_W;
-    topQ.push(quad(fx - nx * 0.02, D.GON_H + 0.14, zc, nx, 0, 1.12, 0.123, topAt.uv(i)));
-    add('white', box(0.025, 0.15, 1.15, fx - nx * 0.036, D.GON_H + 0.14, zc));
+    topQ.push(toAisle(quad(fx - nx * 0.02, D.GON_H + 0.14, zc, nx, 0, 1.12, 0.123, topAt.uv(i)), a));
+    add('white', toAisle(box(0.025, 0.15, 1.15, fx - nx * 0.036, D.GON_H + 0.14, zc), a));
   });
   const atlasMesh = (list, at) => {
     if (!list.length) return;
@@ -213,7 +219,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     const g = new THREE.PlaneGeometry(0.34, a.zf - a.zb + 1.2);
     g.rotateX(Math.PI / 2);
     g.translate(a.xc, D.CEIL - 0.02, (a.zf + a.zb) / 2);
-    add('light', g);
+    add('light', toAisle(g, a));
   });
   [-2.4, -5.4].forEach(z => {
     const g = new THREE.PlaneGeometry(W - 3, 0.34);
@@ -302,18 +308,6 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   });
   // Kapı önünde paspas
   add('dark', box(2.6, 0.012, 1.4, 0, 0.006, 1.2));
-
-  /* ---------- Giriş panosu ---------- */
-  const dir = art.directoryCanvas(aisles, siteName);
-  const dw = 1.9;
-  const dh = dw * (dir.height / dir.width);
-  const dX = -(hw + 2.5);
-  const dZ = -2.4;
-  const dY = 0.5 + dh / 2;
-  root.add(new THREE.Mesh(quad(dX, dY, dZ + 0.032, 0, 1, dw, dh), new THREE.MeshBasicMaterial({ map: canvasTex(dir, { aniso, once: true }), toneMapped: false })));
-  add('white', box(dw + 0.06, dh + 0.06, 0.05, dX, dY, dZ));
-  add('metal', box(0.06, dY, 0.06, dX - dw / 2 + 0.2, dY / 2, dZ - 0.04));
-  add('metal', box(0.06, dY, 0.06, dX + dw / 2 - 0.2, dY / 2, dZ - 0.04));
 
   /* ---------- Kasa ---------- */
   const k = new THREE.Group();

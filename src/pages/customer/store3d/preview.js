@@ -1,4 +1,4 @@
-import { DIM } from './layout';
+import { DIM, toWorld, yawOf } from './layout';
 
 /*
  * Ayarlar > 3D Mağaza canlı önizlemesi: kamera mağazada kendiliğinden, yavaşça gezer.
@@ -27,10 +27,12 @@ export function tourStops(layout) {
   const gx = bounds.minX + 2.1;
   stops.push({ id: 'genel', label: 'Genel Bakış', x: gx, z: -1.7, yaw: face(gx, -1.7, gx + 9, -11), pitch: 0.02, hold: 5, pan: 0.32 });
   // Reyonlar: ilk sıradan ortaya en yakın iki koridor; koridorun içinde iki yandaki raflara bakılır
-  const row0 = aisles.filter(a => a.row === 0).sort((p, q) => Math.abs(p.xc + DIM.PITCH * 0.6) - Math.abs(q.xc + DIM.PITCH * 0.6));
-  row0.slice(0, 2).sort((p, q) => p.xc - q.xc).forEach((a, k) => {
-    const z = a.zf - Math.min(2.6, (a.zf - a.zb) / 2);
-    stops.push({ id: k ? 'reyon2' : 'reyon', label: 'Reyon', x: a.xc, z, yaw: 0, pitch: -0.1, hold: 6, pan: 0.95 });
+  // (Stüdyo'da döndürülmüş reyonda durak ve bakış da döner)
+  const cx = (a) => (a.foot.x0 + a.foot.x1) / 2;
+  const row0 = aisles.filter(a => a.row === 0).sort((p, q) => Math.abs(cx(p) + DIM.PITCH * 0.6) - Math.abs(cx(q) + DIM.PITCH * 0.6));
+  row0.slice(0, 2).sort((p, q) => cx(p) - cx(q)).forEach((a, k) => {
+    const [x, z] = toWorld(a, a.xc, a.zf - Math.min(2.6, (a.zf - a.zb) / 2));
+    stops.push({ id: k ? 'reyon2' : 'reyon', label: 'Reyon', x, z, yaw: yawOf(a), pitch: -0.1, hold: 6, pan: 0.95 });
   });
   // Kasa: müşterinin durduğu yerin biraz gerisinden
   const kx = checkout.x - 0.7;
