@@ -10,6 +10,13 @@
  *   reyon   : kök kategori id'leri; sira (reyon sırası), soguk (camlı soğutucu dolap), gizli (3D'de gösterilmez)
  *   goster  : sahne öğeleri açık/kapalı
  *   manav   : yalnız manav tipinde; tente (TENTES: tezgah tentelerinin rengi), saat (SAATLER: gündüz, gün batımı, akşam)
+ *   etiket  : raf fiyat etiketi; stil (ETIKET_STILLERI), renk (ETIKET_RENKLERI'nden vurgu ya da null), boyut (ETIKET_BOYUTLARI),
+ *             bilgi (ETIKET_BILGI: marka, birim, kod, barkod açık/kapalı). KDV oranı ve eski fiyat her stilde görünür.
+ *   duzen   : Mağaza Stüdyosu'nda elle yerleştirilenler (yalnız market). Boş alan = otomatik yerleşim.
+ *             reyon: { [reyon anahtarı]: { x, z } } (koridorun ortası, ön ucu; m) · ada / sepet: { x, z } ya da null
+ *             saksi: null (varsayılanlar) ya da [{ x, z, t (SAKSILAR) }] · afis: null (otomatik) ya da [{ d, u, pid, boyut, cerceve }]
+ *             (d: duvar L sol, R sağ, B arka; u: duvar boyunca konum; pid: ürün ya da null = öne çıkanlardan sırayla)
+ *   reyonOzel: kök kategori id'sine göre tek reyonun ayarı: { raf (SHELVES), etiket (etiketle aynı biçim) }
  */
 
 export const STORE_TYPES = {
@@ -42,6 +49,30 @@ export const SHOW_FIELDS = [
   { key: 'musteriler', label: 'Gezen Müşteriler', desc: 'Reyonlarda dolaşıp indirimli ve yeni ürünleri konuşan müşteriler; tıklayınca ürüne götürür' },
 ];
 
+// Raf fiyat etiketi: biçim, vurgu rengi (indirim turuncusu ve stok kırmızısı ayrılmıştır, burada yoktur), boyut, bilgiler
+export const ETIKET_STILLERI = {
+  beyaz: { label: 'Beyaz', desc: 'Sade beyaz etiket, ince çerçeve' },
+  sari: { label: 'Sarı Market', desc: 'Göze çarpan sarı zemin, koyu yazı' },
+  koyu: { label: 'Gece Mavisi', desc: 'Koyu zemin, beyaz yazı' },
+  karton: { label: 'Kraft Karton', desc: 'Doğal karton, el yazısı havası' },
+};
+export const ETIKET_RENKLERI = ['#4f63e0', '#1f2a5c', '#0f766e', '#15803d', '#334155', '#7c5a3a'];
+export const ETIKET_BOYUTLARI = { k: 'Küçük', o: 'Orta', b: 'Büyük' };
+export const ETIKET_BILGI = [
+  { key: 'marka', label: 'Marka', desc: 'Ürünün markası adın üstünde' },
+  { key: 'birim', label: 'Birim ve Koli', desc: 'Satış birimi ve koli içi adet' },
+  { key: 'kod', label: 'Ürün Kodu', desc: 'Stok kodu' },
+  { key: 'barkod', label: 'Barkod', desc: 'Çizgili barkod' },
+];
+export const DEFAULT_ETIKET = { stil: 'beyaz', renk: null, boyut: 'o', bilgi: { marka: false, birim: true, kod: false, barkod: false } };
+
+// Mağaza Stüdyosu: eklenebilen saksılar ve afiş seçenekleri
+export const SAKSILAR = { bush: 'Yuvarlak Çalı', blade: 'Paşa Kılıcı', agac: 'Küçük Ağaç' };
+export const AFIS_BOYUT = { o: 'Normal', b: 'Büyük' };
+export const AFIS_CERCEVE = { lacivert: 'Lacivert', ahsap: 'Ahşap', beyaz: 'Beyaz', siyah: 'Siyah' };
+export const DUVARLAR = ['L', 'R', 'B'];
+export const DEFAULT_DUZEN = { reyon: {}, ada: null, sepet: null, saksi: null, afis: null };
+
 export const DEFAULT_MAGAZA3D = {
   acik: true,
   tip: 'market',
@@ -50,10 +81,86 @@ export const DEFAULT_MAGAZA3D = {
   reyon: { sira: [], soguk: [], gizli: [] },
   goster: { kasiyer: true, ledYazi: true, anons: true, koli: true, afis: true, musteriler: true },
   manav: { tente: 'klasik', saat: 'gunduz' },
+  etiket: DEFAULT_ETIKET,
+  duzen: DEFAULT_DUZEN,
+  reyonOzel: {},
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const ids = (a) => (Array.isArray(a) ? a.filter(x => typeof x === 'number' || (typeof x === 'string' && x)).slice(0, 500) : []);
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+// Koordinat: sonlu sayı, mağaza sınırının çok dışına taşmaz; 1 cm'ye yuvarlanır
+const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100 : null);
+const pt = (v) => {
+  const o = obj(v);
+  if (!o) return null;
+  const x = num(o.x, -80, 80);
+  const z = num(o.z, -160, 20);
+  return x == null || z == null ? null : { x, z };
+};
+const idOk = (v) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length > 0 && v.length < 64);
+
+/** Etiket ayarı; partial: reyona özel ayarda yalnız verilen alanlar tutulur */
+export function parseEtiket(v, partial = false) {
+  const o = obj(v) || {};
+  const out = partial ? {} : { ...DEFAULT_ETIKET, bilgi: { ...DEFAULT_ETIKET.bilgi } };
+  if (ETIKET_STILLERI[o.stil]) out.stil = o.stil;
+  if (o.renk === null && !partial) out.renk = null;
+  else if (ETIKET_RENKLERI.includes(String(o.renk || '').toLowerCase())) out.renk = String(o.renk).toLowerCase();
+  if (ETIKET_BOYUTLARI[o.boyut]) out.boyut = o.boyut;
+  const b = obj(o.bilgi);
+  if (b) {
+    const bilgi = partial ? {} : out.bilgi;
+    ETIKET_BILGI.forEach(({ key }) => { if (typeof b[key] === 'boolean') bilgi[key] = b[key]; });
+    if (!partial || Object.keys(bilgi).length) out.bilgi = bilgi;
+  }
+  return out;
+}
+
+/** Bir reyonun etiketi: mağaza geneli + reyona özel ayar */
+export function etiketOf(cfg, catId) {
+  const base = cfg?.etiket || DEFAULT_ETIKET;
+  const own = catId != null ? cfg?.reyonOzel?.[String(catId)]?.etiket : null;
+  if (!own) return base;
+  return { ...base, ...own, bilgi: { ...base.bilgi, ...(own.bilgi || {}) } };
+}
+
+function parseDuzen(v) {
+  const o = obj(v) || {};
+  const out = { reyon: {}, ada: pt(o.ada), sepet: pt(o.sepet), saksi: null, afis: null };
+  const r = obj(o.reyon);
+  if (r) Object.keys(r).slice(0, 500).forEach(k => { const p = pt(r[k]); if (p && k.length < 64) out.reyon[k] = p; });
+  if (Array.isArray(o.saksi)) {
+    out.saksi = o.saksi.slice(0, 80).map(s => { const p = pt(s); return p ? { ...p, t: SAKSILAR[s.t] ? s.t : 'bush' } : null; }).filter(Boolean);
+  }
+  if (Array.isArray(o.afis)) {
+    out.afis = o.afis.slice(0, 60).map(a => {
+      const x = obj(a);
+      if (!x || !DUVARLAR.includes(x.d)) return null;
+      const u = num(x.u, -160, 80);
+      if (u == null) return null;
+      return { d: x.d, u, pid: idOk(x.pid) ? x.pid : null, boyut: AFIS_BOYUT[x.boyut] ? x.boyut : 'o', cerceve: AFIS_CERCEVE[x.cerceve] ? x.cerceve : 'lacivert' };
+    }).filter(Boolean);
+  }
+  return out;
+}
+
+function parseReyonOzel(v) {
+  const o = obj(v) || {};
+  const out = {};
+  Object.keys(o).slice(0, 500).forEach(k => {
+    const x = obj(o[k]);
+    if (!x || k.length > 63) return;
+    const r = {};
+    if (SHELVES[x.raf]) r.raf = x.raf;
+    if (obj(x.etiket)) {
+      const e = parseEtiket(x.etiket, true);
+      if (Object.keys(e).length) r.etiket = e;
+    }
+    if (Object.keys(r).length) out[k] = r;
+  });
+  return out;
+}
 
 /** Kaydedilmiş değeri doğrular; eksik/bozuk alanlar varsayılana döner. legacyOn: eski Müşteri Ekranı anahtarı */
 export function parseMagaza3d(raw, legacyOn) {
@@ -64,6 +171,9 @@ export function parseMagaza3d(raw, legacyOn) {
     reyon: { sira: [], soguk: [], gizli: [] },
     goster: { ...DEFAULT_MAGAZA3D.goster },
     manav: { ...DEFAULT_MAGAZA3D.manav },
+    etiket: parseEtiket(null),
+    duzen: parseDuzen(null),
+    reyonOzel: {},
   };
   let v;
   try { v = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { v = null; }
@@ -83,6 +193,9 @@ export function parseMagaza3d(raw, legacyOn) {
   const mv = v.manav && typeof v.manav === 'object' ? v.manav : {};
   if (TENTES[mv.tente]) out.manav.tente = mv.tente;
   if (SAATLER[mv.saat]) out.manav.saat = mv.saat;
+  out.etiket = parseEtiket(v.etiket);
+  out.duzen = parseDuzen(v.duzen);
+  out.reyonOzel = parseReyonOzel(v.reyonOzel);
   return out;
 }
 

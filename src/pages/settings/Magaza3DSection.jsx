@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { FLOORS, LIGHTS, SAATLER, SHELVES, SHOW_FIELDS, STORE_TYPES, TENTES, THEMES, parseMagaza3d, resolveTheme } from '../../utils/magaza3d';
+import { ETIKET_BOYUTLARI, ETIKET_STILLERI, FLOORS, LIGHTS, SAATLER, SHELVES, SHOW_FIELDS, STORE_TYPES, TENTES, THEMES, parseMagaza3d, resolveTheme } from '../../utils/magaza3d';
 import { parseMusteriGorunum } from '../../utils/musteriGorunum';
 import { defaultVisual } from '../customer/facts';
 import { resolveIskontoOrder } from '../customer/pricing';
@@ -10,6 +10,8 @@ import { Card, SectionHead, Switch } from './ui';
 
 // three.js yalnızca önizleme açılınca, ayrı parçada yüklenir
 const Store3D = lazy(() => import('../customer/store3d/Store3D'));
+// Mağaza Stüdyosu: 3D içinde Sims gibi düzenleme (yalnız market); three.js ile birlikte ayrı parçada yüklenir
+const Studio = lazy(() => import('./Magaza3DStudio'));
 
 /*
  * Ayarlar > 3D Mağaza: müşterilere açık/kapalı, mağaza tipi (market ya da manav çarşısı),
@@ -399,7 +401,27 @@ export default function Magaza3DSection() {
   const theme = THEMES[v.tema] || THEMES.ferah;
   const custom = Object.keys(v.renk).length > 0;
   const dirty = !!edit && JSON.stringify(parseMagaza3d(edit)) !== JSON.stringify(base);
-  const patch = (fn) => setEdit(prev => fn(prev || base));
+  // Geri al / yinele (Stüdyo'daki taşımalar dahil her değişiklik): değişiklikten önceki hali saklanır
+  const [hist, setHist] = useState({ undo: [], redo: [] });
+  const patch = (fn) => {
+    const cur = edit || base;
+    setHist(h => ({ undo: [...h.undo.slice(-59), cur], redo: [] }));
+    setEdit(prev => fn(prev || base));
+  };
+  const undo = () => {
+    const prev = hist.undo[hist.undo.length - 1];
+    if (!prev) return;
+    setHist(h => ({ undo: h.undo.slice(0, -1), redo: [...h.redo, v] }));
+    setEdit(prev);
+  };
+  const redo = () => {
+    const next = hist.redo[hist.redo.length - 1];
+    if (!next) return;
+    setHist(h => ({ undo: [...h.undo, v], redo: h.redo.slice(0, -1) }));
+    setEdit(next);
+  };
+  const forget = () => setHist({ undo: [], redo: [] });
+  const [studio, setStudio] = useState(false);
   // Manav çarşısı: tema ve ince ayar yerine tente ve saat; reyon yerine tezgah
   const manav = v.tip === 'manav';
   const setManav = (key, val) => patch(c => ({ ...c, manav: { ...c.manav, [key]: val } }));
@@ -513,14 +535,16 @@ export default function Magaza3DSection() {
     setSaving(true);
     const result = await updateSiteSettings({ magaza3d_ayarlari: JSON.stringify(parseMagaza3d(v)) });
     setSaving(false);
-    if (result.success) { setEdit(null); notify({ ok: true, text: '3D Mağaza ayarları kaydedildi.' }); }
+    if (result.success) { setEdit(null); forget(); notify({ ok: true, text: '3D Mağaza ayarları kaydedildi.' }); }
     else notify({ ok: false, text: result.error || 'Ayarlar kaydedilemedi.' });
+    return !!result.success;
   };
+  const discard = () => { setEdit(null); forget(); };
 
   useSection('magaza3d', {
     dirty, saving,
     summary: `${base.acik ? 'Açık' : 'Kapalı'} · ${base.tip === 'manav' ? STORE_TYPES.manav.label : (THEMES[base.tema] || THEMES.ferah).label}`,
-    onSave: save, onDiscard: () => setEdit(null),
+    onSave: save, onDiscard: discard,
   });
 
   /* ---------- Canlı önizleme ---------- */
@@ -570,6 +594,83 @@ export default function Magaza3DSection() {
     return { value: k, label, bg: SAAT_BG[k], art: <Ic size={20} />, tone: k === 'gunduz' ? '' : 'is-night' };
   });
   const stopLabel = (s) => (!manav ? s.label : s.id === 'cephe' ? 'Giriş Kemeri' : s.id === 'reyon' ? 'Tezgah' : s.label);
+
+  /* ---------- Paylaşılan parçalar: sayfada (manav) ve Mağaza Stüdyosu'nda (market) aynı denetimler ---------- */
+  const themeGrid = (
+    <div className="st-m3-themes" role="radiogroup" aria-label="Tema" id="st-f-m3-tema">
+      {Object.entries(THEMES).map(([key, t]) => {
+        const on = v.tema === key;
+        const look = on ? th : resolveTheme({ tema: key, renk: {} });
+        return (
+          <button key={key} type="button" role="radio" aria-checked={on} className={`st-m3-theme${on ? ' is-on' : ''}`} onClick={() => pickTheme(key)}>
+            <span className="st-m3-theme-art"><RoomArt th={look} /></span>
+            <span className="st-m3-theme-txt">
+              <b>{t.label}</b>
+              <small>{FLOORS[look.floor]} · {LIGHTS[look.light]}</small>
+            </span>
+            {on && custom && <em className="st-m3-tag">İnce Ayarlı</em>}
+            {on && <i className="st-opt-check"><I.check size={14} /></i>}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const tuneBlock = (
+    <div className="st-m3-tune">
+      <TuneRow id="st-f-m3-wall" icon={Ix.wall} title="Duvar Rengi" hint="Yan ve arka duvarlar" changed={!!v.renk.wall}>
+        <Swatches value={th.wall} options={WALLS} onChange={c => setRenk('wall', c)} label="Duvar Rengi" />
+      </TuneRow>
+      <TuneRow id="st-f-m3-ceiling" icon={Ix.ceiling} title="Tavan Rengi" hint="Işık şeritleri tavanda kalır" changed={!!v.renk.ceiling}>
+        <Swatches value={th.ceiling} options={CEILS} onChange={c => setRenk('ceiling', c)} label="Tavan Rengi" />
+      </TuneRow>
+      <TuneRow id="st-f-m3-floor" icon={Ix.floor} title="Zemin" hint="Türü ve rengi" changed={!!(v.renk.floor || v.renk.floorColor)}>
+        <Tiles value={th.floor} options={floorOpts} onChange={setFloor} label="Zemin Türü" className="is-4" />
+        <Swatches value={th.floorColor} options={FLOOR_SW[th.floor] || FLOOR_SW.karo} onChange={c => setRenk('floorColor', c)} label="Zemin Rengi" />
+      </TuneRow>
+      <TuneRow id="st-f-m3-shelf" icon={Ix.shelf} title="Raf Stili" hint="Raf gövdesi ve tahtaları" changed={!!v.renk.shelf}>
+        <Tiles value={th.shelf} options={shelfOpts} onChange={k => setRenk('shelf', k)} label="Raf Stili" />
+      </TuneRow>
+      <TuneRow id="st-f-m3-light" icon={I.bulb} title="Işık" hint="Işığın rengi ve mağazanın havası" changed={!!v.renk.light}>
+        <Tiles value={th.light} options={lightOpts} onChange={k => setRenk('light', k)} label="Işık" className="is-light" />
+      </TuneRow>
+    </div>
+  );
+  const sahneList = (
+    <ul className="st-toggles">
+      {SHOW_FIELDS.map(f => {
+        const Ic = I[SHOW_ICO[f.key]] || I.info;
+        const on = v.goster[f.key] !== false;
+        const label = (manav && f.manav?.label) || f.label;
+        const desc = (manav && f.manav?.desc) || f.desc;
+        const set = (val) => patch(c => ({ ...c, goster: { ...c.goster, [f.key]: val } }));
+        return (
+          <li key={f.key} id={`st-f-m3-g-${f.key}`} className={on ? 'is-on' : ''}>
+            <button type="button" className="st-toggle-hit" onClick={() => set(!on)} aria-label={label} tabIndex={-1} />
+            <span className="st-toggle-ico"><Ic size={19} /></span>
+            <div><b>{label}</b><p>{desc}</p></div>
+            <Switch checked={on} onChange={set} label={label} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const studioCard = (
+    <Card title="Mağaza Stüdyosu" className="st-m3-studio" sub="Mağazanın içinde dolaşarak düzenleyin: reyonları tutup taşıyın, afiş ve saksı ekleyin, fiyat etiketlerini tasarlayın.">
+      <div className="st-m3-sh">
+        <button type="button" className="st-m3-sh-art" onClick={() => setStudio(true)} aria-label="Mağaza Stüdyosu'nu aç">
+          <RoomArt th={th} />
+          <span className="st-m3-sh-play"><I.cube size={22} />Stüdyoyu Aç</span>
+        </button>
+        <ul className="st-m3-sh-list">
+          <li><b>{num}</b> reyon{Object.keys(v.duzen.reyon).length ? ' · elle yerleştirildi' : ' · otomatik dizili'}</li>
+          <li><b>{v.duzen.afis ? v.duzen.afis.length : 'Otomatik'}</b>{v.duzen.afis ? ' duvar afişi' : ' duvar afişleri'}</li>
+          <li><b>{v.duzen.saksi ? v.duzen.saksi.length : 'Varsayılan'}</b>{v.duzen.saksi ? ' saksı' : ' saksılar'}</li>
+          <li><b>{ETIKET_STILLERI[v.etiket.stil]?.label || 'Beyaz'}</b> fiyat etiketi · {ETIKET_BOYUTLARI[v.etiket.boyut]}</li>
+        </ul>
+      </div>
+      <button type="button" className="st-btn is-block" onClick={() => setStudio(true)}><I.cube size={18} />Mağaza Stüdyosu'nu Aç</button>
+    </Card>
+  );
 
   return (
     <>
@@ -621,50 +722,9 @@ export default function Magaza3DSection() {
             </Card>
           )}
 
-          {!manav && <>
-          <Card title="Tema" sub="Hazır bir görünümle başlayın; aşağıdaki ince ayarlarla kendinize göre değiştirin.">
-            <div className="st-m3-themes" role="radiogroup" aria-label="Tema" id="st-f-m3-tema">
-              {Object.entries(THEMES).map(([key, t]) => {
-                const on = v.tema === key;
-                const look = on ? th : resolveTheme({ tema: key, renk: {} });
-                return (
-                  <button key={key} type="button" role="radio" aria-checked={on} className={`st-m3-theme${on ? ' is-on' : ''}`} onClick={() => pickTheme(key)}>
-                    <span className="st-m3-theme-art"><RoomArt th={look} /></span>
-                    <span className="st-m3-theme-txt">
-                      <b>{t.label}</b>
-                      <small>{FLOORS[look.floor]} · {LIGHTS[look.light]}</small>
-                    </span>
-                    {on && custom && <em className="st-m3-tag">İnce Ayarlı</em>}
-                    {on && <i className="st-opt-check"><I.check size={14} /></i>}
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
+          {!manav && studioCard}
 
-          <Card title="İnce Ayar" sub={`${theme.label} temasının üstüne kendi dokunuşlarınız. Değiştirmedikleriniz temadan gelir.`}
-            right={<button type="button" className="st-btn is-ghost is-sm" onClick={resetRenk} disabled={!custom}><I.refresh size={16} />Temaya Dön</button>}>
-            <div className="st-m3-tune">
-              <TuneRow id="st-f-m3-wall" icon={Ix.wall} title="Duvar Rengi" hint="Yan ve arka duvarlar" changed={!!v.renk.wall}>
-                <Swatches value={th.wall} options={WALLS} onChange={c => setRenk('wall', c)} label="Duvar Rengi" />
-              </TuneRow>
-              <TuneRow id="st-f-m3-ceiling" icon={Ix.ceiling} title="Tavan Rengi" hint="Işık şeritleri tavanda kalır" changed={!!v.renk.ceiling}>
-                <Swatches value={th.ceiling} options={CEILS} onChange={c => setRenk('ceiling', c)} label="Tavan Rengi" />
-              </TuneRow>
-              <TuneRow id="st-f-m3-floor" icon={Ix.floor} title="Zemin" hint="Türü ve rengi" changed={!!(v.renk.floor || v.renk.floorColor)}>
-                <Tiles value={th.floor} options={floorOpts} onChange={setFloor} label="Zemin Türü" className="is-4" />
-                <Swatches value={th.floorColor} options={FLOOR_SW[th.floor] || FLOOR_SW.karo} onChange={c => setRenk('floorColor', c)} label="Zemin Rengi" />
-              </TuneRow>
-              <TuneRow id="st-f-m3-shelf" icon={Ix.shelf} title="Raf Stili" hint="Raf gövdesi ve tahtaları" changed={!!v.renk.shelf}>
-                <Tiles value={th.shelf} options={shelfOpts} onChange={k => setRenk('shelf', k)} label="Raf Stili" />
-              </TuneRow>
-              <TuneRow id="st-f-m3-light" icon={I.bulb} title="Işık" hint="Işığın rengi ve mağazanın havası" changed={!!v.renk.light}>
-                <Tiles value={th.light} options={lightOpts} onChange={k => setRenk('light', k)} label="Işık" className="is-light" />
-              </TuneRow>
-            </div>
-          </Card>
-          </>}
-
+          {manav && <>
           <Card title={manav ? 'Tezgah Düzeni' : 'Reyon Düzeni'} sub={manav
             ? 'Her ana kategori çarşıda bir tezgahtır. Sürükleyerek ya da oklarla sıralayın; girişe en yakın tezgah en üstteki.'
             : 'Her ana kategori mağazada bir reyondur. Sürükleyerek ya da oklarla sıralayın; girişe en yakın reyon en üstteki.'}
@@ -720,33 +780,18 @@ export default function Magaza3DSection() {
           </Card>
 
           <Card title="Sahne Öğeleri" sub={manav ? 'Çarşıyı canlandıran ayrıntılar. Kapattıklarınız 3D\'de görünmez.' : 'Mağazayı canlandıran ayrıntılar. Kapattıklarınız 3D\'de görünmez.'}>
-            <ul className="st-toggles">
-              {SHOW_FIELDS.map(f => {
-                const Ic = I[SHOW_ICO[f.key]] || I.info;
-                const on = v.goster[f.key] !== false;
-                const label = (manav && f.manav?.label) || f.label;
-                const desc = (manav && f.manav?.desc) || f.desc;
-                const set = (val) => patch(c => ({ ...c, goster: { ...c.goster, [f.key]: val } }));
-                return (
-                  <li key={f.key} id={`st-f-m3-g-${f.key}`} className={on ? 'is-on' : ''}>
-                    <button type="button" className="st-toggle-hit" onClick={() => set(!on)} aria-label={label} tabIndex={-1} />
-                    <span className="st-toggle-ico"><Ic size={19} /></span>
-                    <div><b>{label}</b><p>{desc}</p></div>
-                    <Switch checked={on} onChange={set} label={label} />
-                  </li>
-                );
-              })}
-            </ul>
+            {sahneList}
           </Card>
+          </>}
         </div>
 
         <aside className="st-m3-pv" aria-label="Canlı Önizleme">
           <div className="st-m3-pv-cap">
             <span className="st-bp-cap">Canlı Önizleme</span>
-            <span className={`st-m3-live${live ? ' is-on' : ''}`}><i />{live ? (manav ? STORE_TYPES.manav.label : theme.label) : 'Hazır'}</span>
+            <span className={`st-m3-live${live && !studio ? ' is-on' : ''}`}><i />{live && !studio ? (manav ? STORE_TYPES.manav.label : theme.label) : 'Hazır'}</span>
           </div>
           <div className="st-m3-stage" ref={stageRef}>
-            {live ? (
+            {live && !studio ? (
               <Suspense fallback={<Poster th={th} street={manav ? v.manav : null} busy />}>
                 <Store3D
                   preview previewStop={stop} config={pvCfg}
@@ -769,6 +814,17 @@ export default function Magaza3DSection() {
             : 'Renk, zemin ve ışık anında değişir; reyon düzeni ve sahne öğeleri bir an sonra yeniden kurulur. Kaydet\'e basana kadar müşteriler değişikliği görmez.'}</small>
         </aside>
       </div>
+      {studio && !manav && (
+        <Suspense fallback={<div className="m3s-boot" role="status"><span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>Stüdyo açılıyor</div>}>
+          <Studio
+            value={v} base={base} dirty={dirty} saving={saving} patch={patch} onSave={save} onDiscard={discard} onClose={() => setStudio(false)}
+            undo={undo} redo={redo} canUndo={hist.undo.length > 0} canRedo={hist.redo.length > 0}
+            gorunum={<>{themeGrid}{tuneBlock}</>} sahne={sahneList} shelfOpts={shelfOpts} custom={custom} onResetRenk={resetRenk} themeLabel={theme.label}
+            reyon={{ rows, numbers, counts, cold, isOn, toggleIn, moveTo }}
+            store={{ products: shown, kids, catById, pricing, siteName: siteSettings?.site_adi || '', logo: siteSettings?.logo || '', reduced }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

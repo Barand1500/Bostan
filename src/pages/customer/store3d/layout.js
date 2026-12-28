@@ -36,6 +36,21 @@ const PER_SEC = DIM.SLOTS * DIM.LEVELS.length;      // bir yüzde bir bölümün
 const MAX_ITEMS = 2 * DIM.MAX_SEC * PER_SEC;          // bir koridora sığan ürün (240)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/*
+ * Mağaza Stüdyosu (config.duzen.reyon): reyonlar elle de yerleştirilebilir. Bir reyonun kapladığı yer koridor ve iki
+ * yanındaki raflardır (PITCH genişliğinde); iki reyon yan yana konunca rafları sırt sırta değer. Reyonun ön ucu
+ * FRONT_MAX'tan ileri gelemez (giriş, kasa ve giriş panosu önde kalır); reyonlar birbirinin içine giremez.
+ */
+export const HALF = DIM.PITCH / 2;
+export const FRONT_MAX = -3.0;
+export const GRID = 0.25;
+/** Reyonun bölüm sayısı (derinliği): ürün sayısına göre */
+export const secsOf = (count) => clamp(Math.ceil(count / (2 * PER_SEC)), DIM.MIN_SEC, DIM.MAX_SEC);
+/** Reyonun zemindeki dikdörtgeni */
+export const footOf = (xc, zf, S) => ({ x0: xc - HALF, x1: xc + HALF, z0: zf - S * DIM.SEC_W, z1: zf });
+/** İki dikdörtgen iç içe mi (değmek serbest) */
+export const overlaps = (a, b, m = 0.01) => a.x0 < b.x1 - m && a.x1 > b.x0 + m && a.z0 < b.z1 - m && a.z1 > b.z0 + m;
+
 /**
  * Ürünleri ana reyonlara ayırır; reyon sırası katalogdakiyle aynı. Reyonsuz ürünler en sonda "Diğer ürünler".
  * opts (Ayarlar > 3D Mağaza, config.reyon): sira'daki kök kategoriler önce o sırayla, kalanlar katalog sırasıyla;
@@ -85,36 +100,89 @@ function slotPos(a, side, s, lv, j) {
   return { side, s, lv, j, faceX, nx: side === 'L' ? 1 : -1, z, y: LEVELS[lv] };
 }
 
+/** Otomatik yerleşim: reyonlar sıra sıra, her sıra girişe göre ortalı (Stüdyo kullanılmadıysa mağaza böyle kurulur) */
+function autoRows(list, zStart) {
+  const { SEC_W, PITCH, CROSS } = DIM;
+  const n = list.length;
+  const perRow = Math.max(1, Math.min(n, 12, Math.max(3, Math.ceil(Math.sqrt(n * 1.6)))));
+  const out = [];
+  let zFront = zStart;
+  for (let i = 0; i < n; i += perRow) {
+    const row = list.slice(i, i + perRow);
+    const depth = Math.max(...row.map(g => g.S)) * SEC_W;
+    const x0 = -((row.length - 1) * PITCH) / 2;
+    row.forEach((g, j) => out.push({ g, xc: x0 + j * PITCH, zf: zFront }));
+    zFront -= depth + CROSS;
+  }
+  return { out, perRow };
+}
+
+/**
+ * Reyonların yeri. place (config.duzen.reyon) boşsa otomatik sıralar. Doluysa elle yerleştirilenler kaydedilen yerde;
+ * yeri kaydedilmemiş (sonradan eklenen) reyonlar hepsinin arkasına yeni sıralar halinde dizilir. Ürün sayısı artıp
+ * derinleşen bir reyon başkasının üstüne binerse arkaya kayar (mağaza hiçbir veriyle bozulmaz).
+ */
+export function placeAisles(groups, place) {
+  const { SEC_W, PROM, CROSS } = DIM;
+  const list = groups.map(g => ({ key: g.key, S: secsOf(g.items.length) }));
+  const fixed = place && typeof place === 'object' ? place : {};
+  const manual = list.filter(g => fixed[g.key]);
+  if (!manual.length) {
+    const { out, perRow } = autoRows(list, -PROM);
+    return { pos: out.map(o => ({ xc: o.xc, zf: o.zf, S: o.g.S })), perRow, manual: false };
+  }
+  const pos = new Array(list.length);
+  const taken = [];
+  const fit = (xc, zf, S) => {
+    let z = Math.min(FRONT_MAX, Math.round(zf / GRID) * GRID);
+    for (let guard = 0; guard < 800; guard++, z -= GRID) {
+      const f = footOf(xc, z, S);
+      if (!taken.some(t => overlaps(f, t))) { taken.push(f); return z; }
+    }
+    taken.push(footOf(xc, z, S));
+    return z;
+  };
+  list.forEach((g, i) => {
+    const p = fixed[g.key];
+    if (!p) return;
+    const xc = Math.round(p.x / GRID) * GRID;
+    pos[i] = { xc, zf: fit(xc, p.z, g.S), S: g.S };
+  });
+  const rest = list.map((g, i) => ({ ...g, i })).filter(g => !pos[g.i]);
+  if (rest.length) {
+    const back = Math.min(...pos.filter(Boolean).map(p => p.zf - p.S * SEC_W)) - CROSS;
+    autoRows(rest, Math.min(FRONT_MAX, back)).out.forEach(o => { pos[o.g.i] = { xc: o.xc, zf: fit(o.xc, o.zf, o.g.S), S: o.g.S }; });
+  }
+  return { pos, perRow: 0, manual: true };
+}
+
 /**
  * Plan: koridorlar, raf gözleri, katı engeller (raflar, duvarlar, kasa), sınırlar.
  * groups: groupAisles() çıktısı.
  * opts.cold: soğutucu dolap olacak kök kategori id'leri (Ayarlar > 3D Mağaza: reyon.soguk); reyona `cold` bayrağı
- * opts.pallets: sıra uçlarında, dış rafların arkasında palet üstünde koliler (goster.koli)
+ * opts.pallets: dışta kalan rafların arkasında (yanında başka reyon yoksa) palet üstünde koliler (goster.koli)
+ * opts.place: Mağaza Stüdyosu'nda elle verilen yerler (config.duzen.reyon); opts.shelf: kök kategori id → raf stili
  */
-export function buildLayout(groups, { cold = [], pallets = true } = {}) {
-  const { SLOTS, SEC_W, LEVELS, FACE_D, AISLE_W, PITCH, MIN_SEC, MAX_SEC, PROM, CROSS, SIDE, BACK, DOOR_W } = DIM;
-  const n = groups.length;
-  const perRow = Math.max(1, Math.min(n, 12, Math.max(3, Math.ceil(Math.sqrt(n * 1.6)))));
-  const rows = [];
-  for (let i = 0; i < n; i += perRow) rows.push(groups.slice(i, i + perRow));
+export function buildLayout(groups, { cold = [], pallets = true, place = null, shelf = null } = {}) {
+  const { SLOTS, SEC_W, LEVELS, FACE_D, AISLE_W, SIDE, BACK, DOOR_W } = DIM;
+  const placed = placeAisles(groups, place);
+  // Sıra numarası: aynı ön çizgideki reyonlar bir sıra sayılır (ilk yüklenecek raflar ve önizleme turu için)
+  const fronts = [...new Set(placed.pos.map(p => Math.round(p.zf * 2) / 2))].sort((p, q) => q - p);
 
   const aisles = [];
   const solids = [];
   const where = new Map();   // ürün id → { a: koridor, slot: ilk göz }
   const coldIds = new Set((Array.isArray(cold) ? cold : []).map(String));
   const palletList = [];
-  let zFront = -PROM;
 
-  rows.forEach((row, r) => {
-    const secs = row.map(g => clamp(Math.ceil(g.items.length / (2 * PER_SEC)), MIN_SEC, MAX_SEC));
-    const depth = Math.max(...secs) * SEC_W;
-    const x0 = -((row.length - 1) * PITCH) / 2;
-    row.forEach((g, i) => {
-      const S = secs[i];
+  {
+    groups.forEach((g, gi) => {
+      const { xc, zf, S } = placed.pos[gi];
       const a = {
-        idx: aisles.length, num: aisles.length + 1, row: r, key: g.key, catId: g.catId, name: g.name, part: g.part, parts: g.parts,
-        xc: x0 + i * PITCH, zf: zFront, zb: zFront - S * SEC_W, S, products: [], slots: [], subMarks: [],
+        idx: aisles.length, num: aisles.length + 1, row: fronts.indexOf(Math.round(zf * 2) / 2), key: g.key, catId: g.catId, name: g.name, part: g.part, parts: g.parts,
+        xc, zf, zb: zf - S * SEC_W, S, products: [], slots: [], subMarks: [],
       };
+      a.shelf = (g.catId != null && shelf?.[String(g.catId)]) || null; // Stüdyo: bu reyona özel raf stili
       a.label = g.parts > 1 ? `${g.name} · ${g.part}` : g.name;
       a.cold = g.catId != null && coldIds.has(String(g.catId));
 
@@ -160,28 +228,32 @@ export function buildLayout(groups, { cold = [], pallets = true } = {}) {
       const fr = a.xc + AISLE_W / 2;
       solids.push({ x0: fl - FACE_D, x1: fl, z0: a.zb, z1: a.zf, kind: 'shelf' });
       solids.push({ x0: fr, x1: fr + FACE_D, z0: a.zb, z1: a.zf, kind: 'shelf' });
+      a.foot = footOf(a.xc, a.zf, a.S);
       aisles.push(a);
     });
-    // Palet: sıranın iki ucunda, en dıştaki rafın arkasına yaslı (yan koridorda, yürüyüşü kapatmaz)
-    if (pallets) {
-      [aisles[aisles.length - row.length], aisles[aisles.length - 1]].forEach((a, k) => {
-        const sgn = k === 0 ? -1 : 1;
-        const back = a.xc + sgn * (AISLE_W / 2 + FACE_D);
-        const len = a.zf - a.zb;
-        const n = Math.max(1, Math.floor(len / 2.6));
-        for (let q = 0; q < n; q++) {
-          const z = a.zf - (len * (q + 0.5)) / n;
-          const x0 = sgn < 0 ? back - 0.06 - 0.8 : back + 0.06;
-          palletList.push({ x: x0 + 0.4, z, w: 0.8, d: 1.2, side: sgn, a: a.idx });
-          solids.push({ x0, x1: x0 + 0.8, z0: z - 0.6, z1: z + 0.6, kind: 'pallet' });
-        }
-      });
-    }
-    zFront -= depth + CROSS;
-  });
+  }
+  // Palet: dışta kalan rafın arkasına yaslı; yanında palet ve yürüme payı kadar boşluk yoksa (sırt sırta ya da dar aralık) konmaz
+  if (pallets) {
+    aisles.forEach(a => [-1, 1].forEach(sgn => {
+      const back = a.xc + sgn * (AISLE_W / 2 + FACE_D);
+      const strip = sgn < 0 ? { x0: back - 2.1, x1: back, z0: a.zb, z1: a.zf } : { x0: back, x1: back + 2.1, z0: a.zb, z1: a.zf };
+      if (aisles.some(b => b !== a && overlaps(strip, b.foot))) return;
+      const len = a.zf - a.zb;
+      const n = Math.max(1, Math.floor(len / 2.6));
+      for (let q = 0; q < n; q++) {
+        const z = a.zf - (len * (q + 0.5)) / n;
+        const x0 = sgn < 0 ? back - 0.06 - 0.8 : back + 0.06;
+        palletList.push({ x: x0 + 0.4, z, w: 0.8, d: 1.2, side: sgn, a: a.idx });
+        solids.push({ x0, x1: x0 + 0.8, z0: z - 0.6, z1: z + 0.6, kind: 'pallet' });
+      }
+    }));
+  }
 
-  const halfW = (perRow * PITCH) / 2 + SIDE;
-  const bounds = { minX: -halfW, maxX: halfW, minZ: zFront + CROSS - BACK, maxZ: 0 };
+  // Sınırlar: girişe göre simetrik (cephe ortada); reyonların çevresinde yan ve arka koridor payı
+  const ext = aisles.length ? Math.max(...aisles.map(a => Math.max(Math.abs(a.foot.x0), Math.abs(a.foot.x1)))) : HALF;
+  const halfW = Math.max(ext, HALF) + SIDE;
+  const minZ = (aisles.length ? Math.min(...aisles.map(a => a.zb)) : -DIM.PROM - DIM.MIN_SEC * SEC_W) - BACK;
+  const bounds = { minX: -halfW, maxX: halfW, minZ, maxZ: 0 };
   const T = 0.3;
   solids.push({ x0: bounds.minX - T, x1: bounds.minX, z0: bounds.minZ - T, z1: T, kind: 'wall' });
   solids.push({ x0: bounds.maxX, x1: bounds.maxX + T, z0: bounds.minZ - T, z1: T, kind: 'wall' });
@@ -201,7 +273,7 @@ export function buildLayout(groups, { cold = [], pallets = true } = {}) {
   solids.push({ x0: kx - 1.2, x1: kx + 1.2, z0: -3.0, z1: -2.2, kind: 'checkout' });
   solids.push({ x0: kx + 0.25, x1: kx + 0.85, z0: -2.2, z1: -1.68, kind: 'person' }); // kasiyer
 
-  return { dims: DIM, perRow, aisles, solids, bounds, plaza, checkout, where, pallets: palletList };
+  return { dims: DIM, perRow: placed.perRow, manual: placed.manual, aisles, solids, bounds, plaza, checkout, where, pallets: palletList };
 }
 
 /** Bir noktanın içinde olduğu koridor (yoksa -1): rafların arasında, ön ve arka uçlarda biraz pay */

@@ -144,16 +144,15 @@ function doorTemplate(dir) {
 export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = {}) {
   const { aisles } = layout;
   const root = new THREE.Group();
-  const th = themeMats(resolveTheme(config).shelf, aniso);
   const koli = config.goster?.koli !== false;
   const basic = (o) => new THREE.MeshBasicMaterial({ toneMapped: false, ...o });
   const std = (o) => new THREE.MeshStandardMaterial(o);
+  // Raf stili temadan gelir; Mağaza Stüdyosu'nda tek bir reyona başka stil verilebilir (layout: a.shelf).
+  // Her stilin malzemesi yalnız kullanılıyorsa kurulur; parçalar "malzeme:stil" anahtarıyla birleşir.
+  const baseStyle = resolveTheme(config).shelf;
+  const TH = {};
   const M = {
-    frame: th.frame, back: th.back, board: th.board, plinth: th.plinth,
-    rail: std({ color: th.rail, roughness: 0.4, metalness: 0.06 }),
     lip: std({ color: 0xffffff, roughness: 0.25, metalness: 0.05 }),
-    led: basic({ color: th.led }),
-    glow: basic({ map: tex(art.ledGlowCanvas()), color: th.glow, transparent: true, opacity: th.glowA, depthWrite: false, blending: THREE.AdditiveBlending }),
     fcase: std({ color: 0x262b33, roughness: 0.42, metalness: 0.5 }),
     fshelf: std({ color: 0xdbe3ed, roughness: 0.28, metalness: 0.45 }),
     fback: basic({ map: tex(art.fridgeBackCanvas()) }),
@@ -166,6 +165,21 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
   };
   const G = Object.fromEntries(Object.keys(M).map(k => [k, []]));
   const add = (k, g) => G[k].push(g);
+  const glowTex = tex(art.ledGlowCanvas());
+  /** Stilin malzemeleri (ilk kullanımda kurulur); dönen k(ad) → "ad:stil" anahtarı */
+  const styleOf = (a) => {
+    const st = a.shelf || baseStyle;
+    if (!TH[st]) {
+      const th = themeMats(st, aniso);
+      TH[st] = th;
+      const set = (k, m) => { M[`${k}:${st}`] = m; G[`${k}:${st}`] = []; };
+      set('frame', th.frame); set('back', th.back); set('board', th.board); set('plinth', th.plinth);
+      set('rail', std({ color: th.rail, roughness: 0.4, metalness: 0.06 }));
+      set('led', basic({ color: th.led }));
+      set('glow', basic({ map: glowTex, color: th.glow, transparent: true, opacity: th.glowA, depthWrite: false, blending: THREE.AdditiveBlending }));
+    }
+    return { th: TH[st], k: (name) => `${name}:${st}` };
+  };
   const clear = new Map();   // `${koridor}|${yan}` → üstteki en yüksek nokta (yol iğnesi bunun üstünde durur)
   const lift = (ai, side, y) => { const k = `${ai}|${side}`; clear.set(k, Math.max(clear.get(k) || 0, y)); };
 
@@ -174,6 +188,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     const { nx, fx } = faceOf(a, side);
     const L = a.zf - a.zb;
     const zc = (a.zf + a.zb) / 2;
+    const { th, k: K } = styleOf(a);
+    const add = (name, g) => (G[K(name)] || G[name]).push(g); // stilsiz parçalar (kenar çıtası) ortak
     add('back', box(0.02, D.GON_H - PL, L, fx - nx * 0.485, PL + (D.GON_H - PL) / 2, zc));
     add('plinth', box(0.46, PL, L, fx - nx * 0.25, PL / 2, zc));
     add('frame', box(0.5, 0.035, L, fx - nx * 0.25, D.GON_H + 0.0175, zc));
@@ -202,6 +218,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     const L = a.zf - a.zb;
     const zc = (a.zf + a.zb) / 2;
     const H = D.GON_H;
+    const rail = styleOf(a).k('rail');
     add('fcase', box(0.5, 0.13, L, fx - nx * 0.25, 0.065, zc));
     add('fcase', box(0.45, CAN_H, L, fx - nx * 0.275, H + CAN_H / 2, zc));
     add('fcase', box(0.5, H + CAN_H, 0.03, fx - nx * 0.25, (H + CAN_H) / 2, a.zf + 0.015));
@@ -212,7 +229,7 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
     add('fshelf', box(0.46, 0.03, L, fx - nx * 0.25, 0.145, zc));
     D.LEVELS.forEach((y, lv) => {
       if (lv > 0) add('fshelf', box(0.44, 0.012, L, fx - nx * 0.25, y - 0.006, zc));
-      add('rail', box(0.014, 0.072, L, fx - nx * 0.006, y - 0.042, zc));
+      add(rail, box(0.014, 0.072, L, fx - nx * 0.006, y - 0.042, zc));
     });
     const n = a.S * 2;
     const list = [];
@@ -364,10 +381,9 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
   Object.entries(G).forEach(([k, list]) => {
     if (!list.length) return;
     const g = merge(list);
-    if (k === 'frame' && th.frameUV) worldUV(g, ...th.frameUV);
-    if (k === 'back' && th.backUV) worldUV(g, ...th.backUV);
-    if (k === 'board' && th.boardUV) worldUV(g, ...th.boardUV);
-    if (k === 'plinth' && th.plinthUV) worldUV(g, ...th.plinthUV);
+    const [base, st] = k.split(':');
+    const th = st ? TH[st] : null;
+    if (th?.[`${base}UV`] && ['frame', 'back', 'board', 'plinth'].includes(base)) worldUV(g, ...th[`${base}UV`]);
     if (k === 'wrap') worldUV(g, 1.4, 1.4);
     const m = new THREE.Mesh(g, M[k]);
     if (k === 'glass') m.renderOrder = 4;
@@ -406,7 +422,8 @@ export function buildShelves(layout, { config = DEFAULT_MAGAZA3D, aniso = 4 } = 
   // Sahneye girmeyen malzeme ve kalıplar burada bırakılır (motor yalnız sahnedekileri temizler)
   const used = new Set();
   root.traverse(o => { if (o.material) used.add(o.material); });
-  new Set(Object.values(M)).forEach(m => { if (!used.has(m)) { m.map?.dispose(); m.dispose(); } });
+  new Set(Object.values(M)).forEach(m => { if (!used.has(m)) { if (m.map !== glowTex) m.map?.dispose(); m.dispose(); } });
+  if (![...used].some(m => m.map === glowTex)) glowTex.dispose();
   if (!doorList.length) Object.values(tpl).forEach(t => Object.values(t).forEach(g => g.dispose()));
 
   let cur = null;

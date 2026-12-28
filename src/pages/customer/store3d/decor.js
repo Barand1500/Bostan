@@ -37,28 +37,108 @@ function islandItems(highlights, where, max) {
   return { kind, list };
 }
 
+// Saksı türleri: gövde yarıçapı (katı engel) ve boy (Stüdyo'da seçim kutusu)
+export const PLANT = { bush: { r: 0.27, h: 1.25 }, blade: { r: 0.22, h: 1.05 }, agac: { r: 0.3, h: 2.15 } };
+export const ISLAND_S = 1.8;
+export const BASKET = { w: 0.52, d: 0.4, h: 0.55 };
+const POSTER_Y = { o: 1.72, b: 1.52 };
+
+/** Afişin duvardaki yeri: d (L sol, R sağ, B arka), u (duvar boyunca); duvarın içinde kalır */
+export function posterAt(bounds, d, u, w) {
+  const m = w / 2 + 0.35;
+  if (d === 'B') { const x = Math.max(bounds.minX + m, Math.min(bounds.maxX - m, u)); return { d, u: x, x, z: bounds.minZ, nx: 0, nz: 1 }; }
+  const z = Math.max(bounds.minZ + m, Math.min(-0.6 - m, u));
+  return { d, u: z, x: d === 'L' ? bounds.minX : bounds.maxX, z, nx: d === 'L' ? 1 : -1, nz: 0 };
+}
+
+/** Afiş ölçüsü: boyut (o normal, b büyük) */
+export const posterSize = (boyut, mobile) => {
+  const PW = boyut === 'b' ? 1.6 : (mobile ? 1.1 : 1.2);
+  return { w: PW, h: PW * (art.POSTER.h / art.POSTER.w), y: POSTER_Y[boyut] || POSTER_Y.o };
+};
+
+/** Katı engeller bir dikdörtgenle çakışıyor mu; mağazanın içinde mi */
+const rectFree = (layout, r, extra = []) => {
+  const { bounds } = layout;
+  if (r.x0 < bounds.minX + 0.05 || r.x1 > bounds.maxX - 0.05 || r.z0 < bounds.minZ + 0.05 || r.z1 > -0.35) return false;
+  return ![...layout.solids, ...extra].some(s => s.kind !== 'planter' && s.kind !== 'wall' && r.x0 < s.x1 && r.x1 > s.x0 && r.z0 < s.z1 && r.z1 > s.z0);
+};
+
 /**
  * Dekorun planı: yerleri ve katı engelleri (motor çarpışmaya ve yol bulmaya ekler). Saf hesap, sahne kurmaz.
- * highlights değişmedikçe aynı sonucu verir (motor ve buildDecor ikisi de çağırır).
+ * highlights değişmedikçe aynı sonucu verir. duzen (config.duzen): Mağaza Stüdyosu'nda taşınan ada, sepet, saksılar,
+ * afişler; boş alanlar varsayılan yerlerinde. Bir şeyin üstüne düşen öğe (reyon sonradan büyüdüyse) yerine konamazsa
+ * ada ve sepet varsayılan yere döner, saksı konmaz.
  */
-export function decorPlan(layout, highlights = [], { mobile = false } = {}) {
+export function decorPlan(layout, highlights = [], { mobile = false, duzen = null, afis = true } = {}) {
   const { bounds } = layout;
   const hw = DIM.DOOR_W / 2;
-  const isl = islandItems(highlights, layout.where, mobile ? 6 : 8);
-  const island = isl.list.length ? { x: Math.max(bounds.minX + 2.2, -4.4), z: -4.5, s: 1.8 } : null;
-  const baskets = { x: hw + 1.0, z: -0.62 };
-  const plants = [
-    { x: -(hw + 0.95), z: -0.62, kind: 'blade' },
-    { x: bounds.minX + 0.75, z: -0.75, kind: 'bush' },
-    { x: bounds.maxX - 0.75, z: -0.75, kind: 'bush' },
-  ];
-  if (!mobile) plants.push({ x: bounds.minX + 0.75, z: -7.0, kind: 'blade' }, { x: bounds.maxX - 0.75, z: -7.0, kind: 'blade' });
-  if (island) plants.push({ x: island.x - 1.55, z: island.z + 0.9, kind: 'bush' });
+  const D = duzen || {};
   const solids = [];
-  if (island) solids.push({ x0: island.x - island.s / 2, x1: island.x + island.s / 2, z0: island.z - island.s / 2, z1: island.z + island.s / 2, kind: 'decor' });
-  solids.push({ x0: baskets.x - 0.26, x1: baskets.x + 0.26, z0: baskets.z - 0.2, z1: baskets.z + 0.2, kind: 'decor' });
-  plants.forEach(p => solids.push({ x0: p.x - 0.27, x1: p.x + 0.27, z0: p.z - 0.27, z1: p.z + 0.27, kind: 'decor' }));
-  return { island, isl, baskets, plants, solids };
+  const rectOf = (x, z, w, d) => ({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+  const isl = islandItems(highlights, layout.where, mobile ? 6 : 8);
+  let island = null;
+  if (isl.list.length) {
+    const def = { x: Math.max(bounds.minX + 2.2, -4.4), z: -4.5 };
+    const tries = [D.ada, def].filter(Boolean);
+    // varsayılan yer de doluysa ön koridorda boş bir yer aranır
+    for (let dz = 0; dz < 6; dz += 0.5) for (const dx of [0, -1, 1, -2, 2, -3, 3]) tries.push({ x: def.x + dx, z: def.z + dz });
+    const ok = tries.find(t => rectFree(layout, rectOf(t.x, t.z, ISLAND_S, ISLAND_S)));
+    if (ok) {
+      island = { x: ok.x, z: ok.z, s: ISLAND_S, moved: !!D.ada && ok === D.ada };
+      solids.push({ ...rectOf(island.x, island.z, ISLAND_S, ISLAND_S), kind: 'decor', id: 'ada' });
+    }
+  }
+  const bDef = { x: hw + 1.0, z: -0.62 };
+  const bPick = [D.sepet, bDef].filter(Boolean).find(t => rectFree(layout, rectOf(t.x, t.z, BASKET.w, BASKET.d), solids)) || bDef;
+  const baskets = { x: bPick.x, z: bPick.z };
+  solids.push({ ...rectOf(baskets.x, baskets.z, BASKET.w, BASKET.d), kind: 'decor', id: 'sepet' });
+
+  let plants;
+  if (Array.isArray(D.saksi)) {
+    // mağaza sonradan daraldıysa duvar dışında kalan saksı en yakın duvarın dibine gelir
+    const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    plants = D.saksi.map((s, i) => {
+      const kind = PLANT[s.t] ? s.t : 'bush', r = PLANT[kind].r + 0.07;
+      return { x: cl(s.x, bounds.minX + r, bounds.maxX - r), z: cl(s.z, bounds.minZ + r, -0.36 - r), kind, i };
+    });
+  }
+  else {
+    plants = [
+      { x: -(hw + 0.95), z: -0.62, kind: 'blade' },
+      { x: bounds.minX + 0.75, z: -0.75, kind: 'bush' },
+      { x: bounds.maxX - 0.75, z: -0.75, kind: 'bush' },
+    ];
+    if (!mobile) plants.push({ x: bounds.minX + 0.75, z: -7.0, kind: 'blade' }, { x: bounds.maxX - 0.75, z: -7.0, kind: 'blade' });
+    if (island) plants.push({ x: island.x - 1.55, z: island.z + 0.9, kind: 'bush' });
+    plants.forEach((p, i) => { p.i = i; });
+  }
+  plants = plants.filter(p => {
+    const r = PLANT[p.kind].r;
+    const rect = rectOf(p.x, p.z, r * 2, r * 2);
+    if (!rectFree(layout, rect, solids)) return false;
+    solids.push({ ...rect, kind: 'decor', id: `s:${p.i}` });
+    return true;
+  });
+
+  // Duvar afişleri: Stüdyo'da yerleştirildiyse o liste, yoksa iki yan duvarda eşit aralıklı yerler
+  let posters = [];
+  if (afis) {
+    if (Array.isArray(D.afis)) {
+      posters = D.afis.map((f, i) => {
+        const sz = posterSize(f.boyut, mobile);
+        return { ...posterAt(bounds, f.d, f.u, sz.w), ...sz, pid: f.pid, cerceve: f.cerceve, boyut: f.boyut, i };
+      });
+    } else {
+      const sz = posterSize('o', mobile);
+      const step = mobile ? 8.8 : 4.4;
+      for (let z = -3.75; z > bounds.minZ + 1.4 && posters.length < (mobile ? 8 : 18); z -= step) {
+        posters.push({ ...posterAt(bounds, 'L', z, sz.w), ...sz, pid: null, cerceve: 'lacivert', boyut: 'o', i: posters.length });
+        posters.push({ ...posterAt(bounds, 'R', z, sz.w), ...sz, pid: null, cerceve: 'lacivert', boyut: 'o', i: posters.length });
+      }
+    }
+  }
+  return { island, isl, baskets, plants, posters, solids };
 }
 
 /**
@@ -70,7 +150,8 @@ export function buildDecor(layout, o = {}) {
   const show = o.config?.goster || {};
   const { bounds, checkout, aisles } = layout;
   const hw = DIM.DOOR_W / 2;
-  const plan = decorPlan(layout, highlights, { mobile });
+  // Motor planı bir kez hesaplar (çarpışma için de kullanır); yoksa burada
+  const plan = o.plan || decorPlan(layout, highlights, { mobile, duzen: o.config?.duzen, afis: show.afis !== false });
   const group = new THREE.Group();
   const aniso = mobile ? 2 : 8;
   const live = { alive: true };
@@ -132,27 +213,36 @@ export function buildDecor(layout, o = {}) {
 
   /* ---------- 2) Afişler: duvarlarda çerçeveli, ön koridorda tavandan asılı (tek atlas, tek çizim) ---------- */
   const PA = art.POSTER;
-  const posterSlots = [];
   const bannerSlots = [];
   if (show.afis !== false) {
-    const PW = mobile ? 1.1 : 1.2;
-    const PH = PW * (PA.h / PA.w);
-    const step = mobile ? 8.8 : 4.4;
-    for (let z = -3.75; z > bounds.minZ + 1.4 && posterSlots.length < (mobile ? 8 : 18); z -= step) {
-      posterSlots.push({ side: -1, z, w: PW, h: PH }, { side: 1, z, w: PW, h: PH });
-    }
     const bx = mobile ? [8.75] : [8.75, 12.25];
     bx.forEach(x => [-1, 1].forEach(sg => { if (x < bounds.maxX - 1.6) bannerSlots.push({ x: sg * x, z: -5.9 }); }));
   }
+  // Stüdyo'da ürünü seçilmiş afiş: öne çıkanlardaysa onun bilgisi, değilse rafın etiket bilgisinden (uydurma yok)
+  const pidKey = new Map([...where.keys()].map(k => [String(k), k]));
+  const fixedItem = (pid) => {
+    const id = pid == null ? undefined : pidKey.get(String(pid));
+    if (id === undefined) return null;
+    const h = highlights.find(x => x.id === id);
+    if (h) return { type: 'prod', h };
+    const p = o.products?.get?.(id);
+    const d = p && o.describe ? o.describe(p) : null;
+    if (!d || !(d.price > 0)) return null;
+    const deal = d.crossed != null && d.crossed > d.price;
+    return { type: 'prod', h: { id, p, name: p.name, brand: p.markaAd || '', price: d.price, sym: d.sym || '₺', unit: d.unit || '', kind: deal ? 'indirim' : 'urun', old: deal ? d.crossed : null, pct: deal ? Math.round((1 - d.price / d.crossed) * 100) : 0 } };
+  };
+  const posterSlots = plan.posters.map(s => ({ s, fixed: fixedItem(s.pid) }));
+  const autoSlots = posterSlots.filter(x => !x.fixed).length;
   // Afiş öğeleri: öne çıkan ürünler (görseli olanlar önce), azsa markalar, sonra reyonlar; boş çerçeve kalmaz
   const faceItems = [];
-  if (posterSlots.length || bannerSlots.length) {
-    let prods = highlights.filter(h => where.has(h.id));
+  if (autoSlots || bannerSlots.length) {
+    const taken = new Set(posterSlots.filter(x => x.fixed).map(x => x.fixed.h.id));
+    let prods = highlights.filter(h => where.has(h.id) && !taken.has(h.id));
     // Adadaki ürünler yeterince çoksa afişlerde tekrar etmez
     const isl = new Set(plan.isl.list.map(h => h.id));
-    if (prods.length - isl.size >= posterSlots.length + bannerSlots.length * 2) prods = prods.filter(h => !isl.has(h.id));
+    if (prods.length - isl.size >= autoSlots + bannerSlots.length * 2) prods = prods.filter(h => !isl.has(h.id));
     [...prods.filter(h => h.p?.image), ...prods.filter(h => !h.p?.image)].forEach(h => faceItems.push({ type: 'prod', h }));
-    const need = posterSlots.length + bannerSlots.length * 2;
+    const need = autoSlots + bannerSlots.length * 2;
     if (faceItems.length < need) {
       const brands = new Map();
       aisles.forEach(a => a.products.forEach(({ p }) => {
@@ -171,7 +261,9 @@ export function buildDecor(layout, o = {}) {
     }
   }
   const banners = bannerSlots.slice(0, Math.floor(faceItems.length / 2));
-  const posters = posterSlots.slice(0, Math.max(0, faceItems.length - banners.length * 2));
+  // Afişler: ürünü seçilmiş olan kendi ürünüyle, kalanlar sıradaki öğeyle; öğe kalmazsa o afiş konmaz
+  let qi = banners.length * 2;
+  const posters = posterSlots.map(x => ({ s: x.s, it: x.fixed || faceItems[qi++] || null })).filter(x => x.it);
   const nFaces = banners.length * 2 + posters.length;
   if (nFaces) {
     const cw = mobile ? 208 : PA.w;
@@ -218,32 +310,33 @@ export function buildDecor(layout, o = {}) {
       add('metal', rodX(BW + 0.06, 0.012, b.x, byTop - BH - 0.01, b.z));
       [-1, 1].forEach(sg => add('metal', cyl(0.005, 0.005, DIM.CEIL - byTop, b.x + sg * BW * 0.4, (DIM.CEIL + byTop) / 2, b.z, 5)));
     });
-    // Duvar afişleri: lacivert ince çerçeve, arkasında yumuşak gölge, üstünde afiş lambası
+    // Duvar afişleri: ince çerçeve (Stüdyo'da rengi seçilir), arkasında yumuşak gölge, üstünde afiş lambası.
+    // Yan duvardakiler z boyunca, arka duvardakiler x boyunca uzanır: kutular duvarın yönüne göre kurulur
+    const FRAME = { lacivert: 'frame', ahsap: 'wood', beyaz: 'white', siyah: 'dark' };
     const shadowQ = [];
-    posters.forEach(s => {
-      const it = faceItems[fi];
+    posters.forEach(({ s, it }) => {
       fill(fi, it);
-      const wx = s.side < 0 ? bounds.minX : bounds.maxX;
-      const nx = -s.side;
-      const yc = 1.72;
-      const px = wx + nx * 0.034;
-      qs.push(quad(px, yc, s.z, nx, 0, s.w, s.h, at.uv(fi)));
-      items.push(itemFor(it, { x: wx + nx * 0.04, y: yc, z: s.z, nx, nz: 0, w: s.w + 0.07, h: s.h + 0.07, aspect: 'poster' }));
+      const { nx, nz, w: pw, h: ph, y: yc } = s;
+      const onB = nz !== 0;
+      // duvar boyunca (al), yükseklik (h), duvardan dışarı (out) ölçülü kutu; merkezi duvar boyunca ox, dışarı oo
+      const wbox = (al, h, out, ox, y, oo) => (onB ? box(al, h, out, s.x + ox, y, s.z + nz * oo) : box(out, h, al, s.x + nx * oo, y, s.z + ox));
+      qs.push(quad(s.x + nx * 0.034, yc, s.z + nz * 0.034, nx, nz, pw, ph, at.uv(fi)));
+      items.push(itemFor(it, { x: s.x + nx * 0.04, y: yc, z: s.z + nz * 0.04, nx, nz, w: pw + 0.07, h: ph + 0.07, aspect: 'poster' }));
       fi++;
       const t = 0.035;
       const d = 0.05;
-      const fx = wx + nx * (d / 2);
-      add('frame', box(d, t, s.w + 2 * t, fx, yc + s.h / 2 + t / 2, s.z));
-      add('frame', box(d, t, s.w + 2 * t, fx, yc - s.h / 2 - t / 2, s.z));
-      add('frame', box(d, s.h, t, fx, yc, s.z - s.w / 2 - t / 2));
-      add('frame', box(d, s.h, t, fx, yc, s.z + s.w / 2 + t / 2));
-      shadowQ.push(quad(wx + nx * 0.004, yc - 0.06, s.z, nx, 0, s.w * 1.72, s.h * 1.51));
+      const fk = FRAME[s.cerceve] || 'frame';
+      add(fk, wbox(pw + 2 * t, t, d, 0, yc + ph / 2 + t / 2, d / 2));
+      add(fk, wbox(pw + 2 * t, t, d, 0, yc - ph / 2 - t / 2, d / 2));
+      add(fk, wbox(t, ph, d, -pw / 2 - t / 2, yc, d / 2));
+      add(fk, wbox(t, ph, d, pw / 2 + t / 2, yc, d / 2));
+      shadowQ.push(quad(s.x + nx * 0.004, yc - 0.06, s.z + nz * 0.004, nx, nz, pw * 1.72, ph * 1.51));
       // afiş lambası: duvardan çıkan kol ve sıcak ışık çubuğu
-      const ly = yc + s.h / 2 + 0.2;
-      add('frame', box(0.24, 0.022, 0.022, wx + nx * 0.12, ly, s.z - s.w * 0.22));
-      add('frame', box(0.24, 0.022, 0.022, wx + nx * 0.12, ly, s.z + s.w * 0.22));
-      add('frame', box(0.07, 0.05, s.w * 0.62, wx + nx * 0.25, ly - 0.01, s.z));
-      add('lamp', box(0.05, 0.008, s.w * 0.58, wx + nx * 0.25, ly - 0.036, s.z));
+      const ly = yc + ph / 2 + 0.2;
+      add('frame', wbox(0.022, 0.022, 0.24, -pw * 0.22, ly, 0.12));
+      add('frame', wbox(0.022, 0.022, 0.24, pw * 0.22, ly, 0.12));
+      add('frame', wbox(pw * 0.62, 0.05, 0.07, 0, ly - 0.01, 0.25));
+      add('lamp', wbox(pw * 0.58, 0.008, 0.05, 0, ly - 0.036, 0.25));
     });
     if (shadowQ.length) {
       const st = canvasTex(art.softRectCanvas(), { mip: false });
@@ -486,15 +579,27 @@ export function buildDecor(layout, o = {}) {
     group.add(new THREE.Mesh(mergeAll(parts), new THREE.MeshStandardMaterial({ color: 0x6b7cf0, map: bt, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5 })));
     group.add(new THREE.Mesh(mergeAll(handles), M.dark));
 
-    plan.plants.forEach((p, n) => {
+    plan.plants.forEach((p) => {
+      const n = p.i;
       const big = p.kind === 'bush';
-      const r = big ? 0.27 : 0.22;
-      const ph = big ? 0.5 : 0.44;
+      const tree = p.kind === 'agac';
+      const r = PLANT[p.kind].r;
+      const ph = tree ? 0.52 : big ? 0.5 : 0.44;
       add(n % 2 ? 'potDark' : 'pot', cyl(r, r * 0.78, ph, p.x, ph / 2, p.z, 20));
       add('soil', cyl(r * 0.92, r * 0.92, 0.01, p.x, ph - 0.03, p.z, 16));
       let seed = 17 + n * 13;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      if (big) {
+      if (tree) {
+        // küçük ağaç (fikus): ince gövde, tepede yuvarlak yaprak kümesi
+        add('woodDark', cyl(0.035, 0.045, 1.05, p.x, ph + 0.5, p.z, 8));
+        for (let i = 0; i < 9; i++) {
+          const a = rnd() * Math.PI * 2;
+          const rr = 0.06 + rnd() * 0.2;
+          const g = new THREE.IcosahedronGeometry(0.2 + rnd() * 0.12, 1);
+          g.translate(p.x + Math.cos(a) * rr, ph + 1.05 + rnd() * 0.5, p.z + Math.sin(a) * rr);
+          add(i % 2 ? 'leaf' : 'leafLight', g);
+        }
+      } else if (big) {
         for (let i = 0; i < 6; i++) {
           const a = rnd() * Math.PI * 2;
           const rr = 0.08 + rnd() * 0.14;

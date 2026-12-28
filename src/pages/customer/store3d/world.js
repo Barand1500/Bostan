@@ -348,15 +348,17 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   root.add(sky);
 
   /* ---------- Birleştir ---------- */
+  const parts = {}; // malzemeye göre birleşik parçalar (Stüdyo kuşbakışında tavan ve ışık şeritleri gizlenir)
   Object.entries(G).forEach(([key, list]) => {
     if (!list.length) return;
     const g = mergeAll(list);
     if (key === 'wood') worldUV(g, 1 / 1.2, 1 / 0.46);
     if (key === 'panel') worldUV(g, 2, 2);
-    root.add(new THREE.Mesh(g, M[key]));
+    parts[key] = new THREE.Mesh(g, M[key]);
+    root.add(parts[key]);
   });
 
-  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, shelves, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
+  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, shelves, parts, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
 }
 
 /**

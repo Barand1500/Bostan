@@ -173,6 +173,7 @@ export default function Store3D({
   products, kids, catById, ozelFiyatlar, listOn, pricing, cart, cartLines, cartSum, cartCount,
   onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, config = DEFAULT_MAGAZA3D, onClose,
   preview = false, previewStop = null, // Ayarlar > 3D Mağaza önizlemesi: arayüz yok, kamera kendiliğinden gezer
+  edit = false, editor = null, onEngine, // Mağaza Stüdyosu: kuşbakışı düzenleme (editor.js); arayüzü Stüdyo çizer
 }) {
   const { discount, categories, markalar, order, gorunum, dv } = pricing;
   const canvasRef = useRef(null);
@@ -213,9 +214,17 @@ export default function Store3D({
   const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : 1}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
   // Mağaza tipi: market (içeri girilir) ya da manav çarşısı (sokakta tezgahlar, street.js)
   const manav = config.tip === 'manav';
-  const layout = useMemo(() => (manav ? buildStreetLayout : buildLayout)(groupAisles(products, kids, catById, config.reyon), { cold: config.reyon?.soguk, pallets: config.goster?.koli !== false }), [manav, products, kids, catById, config.reyon, config.goster]);
-  // Reyon düzeni ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
-  const cfgKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf]), [config]);
+  // Mağaza Stüdyosu (yalnız market): elle verilen reyon yerleri ve reyona özel raf stilleri
+  const place = manav ? null : config.duzen?.reyon;
+  const shelfKey = manav ? '' : JSON.stringify(Object.entries(config.reyonOzel || {}).filter(([, v]) => v.raf).map(([k, v]) => [k, v.raf]));
+  const layout = useMemo(() => (manav ? buildStreetLayout : buildLayout)(groupAisles(products, kids, catById, config.reyon), {
+    cold: config.reyon?.soguk, pallets: config.goster?.koli !== false, place, shelf: shelfKey ? Object.fromEntries(JSON.parse(shelfKey)) : null,
+  }), [manav, products, kids, catById, config.reyon, config.goster, place, shelfKey]);
+  // Reyon düzeni, yerleşim ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
+  const buildKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf, manav ? null : config.duzen, shelfKey]), [config, manav, shelfKey]);
+  // Etiket biçimi: Stüdyo'da sahne kurulmadan etiketler yeniden çizilir; müşteri ekranında mağaza yeniden kurulur
+  const labelKey = useMemo(() => JSON.stringify([config.etiket, Object.entries(config.reyonOzel || {}).map(([k, v]) => [k, v.etiket || null])]), [config]);
+  const cfgKey = edit ? 'edit' : `${buildKey}|${labelKey}`;
 
   const units = useCallback((p) => {
     const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, listOn);
@@ -227,7 +236,7 @@ export default function Store3D({
     return pickDefaultUnit(ds, gorunum?.fiyat_gosterim) || ds[0];
   }, [units, gorunum]);
 
-  // Raf etiketi: kartla aynı varsayılan birim ve fiyat
+  // Raf etiketi: kartla aynı varsayılan birim ve fiyat; marka, kod ve barkod Stüdyo'da açılırsa etikette görünür
   const describe = useCallback((p) => {
     const d = pickD(p);
     return {
@@ -239,6 +248,9 @@ export default function Store3D({
       kdv: d.kdv?.short || '',
       sym: d.pr.sembol || '₺',
       out: p.inStock === false,
+      brand: p.markaAd || '',
+      code: p.stokKodu || '',
+      barcode: d.facts.find(f => f.k === 'barkod')?.v || '',
     };
   }, [pickD]);
 
@@ -269,8 +281,8 @@ export default function Store3D({
 
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
-    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound, config, highlights, preview, previewStop,
-    tipEl: tipRef.current, start: poseRef.current,
+    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit ? null : sound, config, highlights, preview, previewStop,
+    edit, editor, tipEl: tipRef.current, start: poseRef.current,
     on: {
       ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); },
       introDone: () => {
@@ -296,19 +308,41 @@ export default function Store3D({
     eng.setBasket(cartLines.filter(l => !l.missing).map(l => ({ key: l.key, pid: l.pid, qty: l.qty })), { initial });
   });
 
+  // Stüdyo: yerleşim ya da ürünler değişince sahne aynı çizicide yeniden kurulur; yalnız etiket değiştiyse etiketler
+  const builtRef = useRef(null);
+  const engineReady = useEffectEvent((eng) => onEngine?.(eng));
+  const markBuilt = useEffectEvent(() => { builtRef.current = { sig, build: buildKey, label: labelKey }; });
+  const engSig = edit ? 'edit' : sig;
   useEffect(() => {
     if (!prep || !webgl || !canvasRef.current) return undefined;
     const eng = createEngine(canvasRef.current, prep.logo);
     engRef.current = eng;
+    markBuilt();
     if (import.meta.env.DEV) window.__s3 = eng; // yalnız geliştirmede: tarayıcı testleri motora buradan ulaşır
     fillBasket(eng, true);
     if (preview && !visRef.current) eng.setActive(false);
+    engineReady(eng);
     return () => {
       poseRef.current = { ...eng.getPose(), pitch: eng.pitch };
+      engineReady(null);
       eng.dispose();
       engRef.current = null;
     };
-  }, [prep, sig, webgl, cfgKey, preview]);
+  }, [prep, engSig, webgl, cfgKey, preview]);
+
+  const rebuildNow = useEffectEvent(() => {
+    const eng = engRef.current;
+    const B = builtRef.current;
+    if (!eng || !edit || !B) return;
+    if (B.sig === sig && B.build === buildKey && B.label === labelKey) return;
+    if (B.sig !== sig || B.build !== buildKey) {
+      eng.o.describe = describe;
+      eng.o.products = productById;
+      eng.rebuild({ layout, config, highlights });
+    } else eng.setLabels(config);
+    builtRef.current = { sig, build: buildKey, label: labelKey };
+  });
+  useEffect(() => { rebuildNow(); }, [edit, sig, buildKey, labelKey, ready]);
 
   // Tema (duvar, tavan, zemin, ışık) sahne yeniden kurulmadan uygulanır
   useEffect(() => { engRef.current?.applyTheme(config); }, [config, ready]);
@@ -389,13 +423,14 @@ export default function Store3D({
     try { localStorage.setItem(HELP_KEY, '1'); } catch { /* yok say */ }
   };
   const onPop = useEffectEvent(() => { if (!window.history.state?.s3) onClose(); });
+  const bare = preview || edit; // önizleme ve Stüdyo: müşteri arayüzü, geri tuşu ve Esc yok
   useEffect(() => {
-    if (preview) return undefined;
+    if (bare) return undefined;
     if (!window.history.state?.s3) window.history.pushState({ ...(window.history.state || {}), s3: true }, '');
     const h = () => onPop();
     window.addEventListener('popstate', h);
     return () => window.removeEventListener('popstate', h);
-  }, [preview]);
+  }, [bare]);
 
   const onEsc = useEffectEvent((e) => {
     if (e.key !== 'Escape' || document.querySelector('.cp-layer, .cp-pdp, .cp-umenu')) return;
@@ -409,11 +444,11 @@ export default function Store3D({
     else close();
   });
   useEffect(() => {
-    if (preview) return undefined;
+    if (bare) return undefined;
     const h = (e) => onEsc(e);
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [preview]);
+  }, [bare]);
 
   /* ---------- Eylemler ---------- */
   const toggleSound = () => {
@@ -491,14 +526,14 @@ export default function Store3D({
   const routeAisle = routeP ? layout.aisles[layout.where.get(routeP.id)?.a] : null;
   const cur = aisleIdx >= 0 ? layout.aisles[aisleIdx] : null;
 
-  if (preview) {
+  if (bare) {
     return (
-      <div ref={rootRef} className="s3-root s3-preview" aria-hidden="true">
-        {webgl ? <canvas ref={canvasRef} className="s3-canvas" tabIndex={-1} /> : <p className="s3-pv-nogl">Bu tarayıcıda 3D önizleme açılamıyor (WebGL kapalı).</p>}
+      <div ref={rootRef} className={`s3-root s3-preview${edit ? ' s3-edit' : ''}`} aria-hidden={edit ? undefined : 'true'}>
+        {webgl ? <canvas ref={canvasRef} className="s3-canvas" tabIndex={edit ? 0 : -1} aria-label={edit ? 'Mağaza: düzenlemek için nesneleri tutup sürükleyin' : undefined} /> : <p className="s3-pv-nogl">Bu tarayıcıda 3D önizleme açılamıyor (WebGL kapalı).</p>}
         <div className={`s3-loading${ready || !webgl ? ' is-done' : ''}`}>
           <div className="s3-loading-in">
             <span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>
-            <b>Önizleme hazırlanıyor</b>
+            <b>{edit ? 'Stüdyo hazırlanıyor' : 'Önizleme hazırlanıyor'}</b>
             <small>{layout.aisles.length} {manav ? 'tezgah' : 'reyon'} · {products.length} ürün</small>
           </div>
         </div>

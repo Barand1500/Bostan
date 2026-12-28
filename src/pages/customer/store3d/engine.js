@@ -5,7 +5,7 @@ import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
 import { buildDecor, decorPlan } from './decor';
-import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, etiketOf, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
@@ -14,6 +14,7 @@ import { buildCrowd } from './crowd';
 import { TAG } from './street-art';
 import { createStall, paintTag, tagQuad } from './crates';
 import { applyStreetMood, buildStreetDecor, buildStreetWorld } from './street-world';
+import StoreEditor from './editor';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -92,9 +93,10 @@ export default class StoreEngine {
     this.sound = o.sound;
     this.canvas = canvas;
     this.street = !!o.layout.street; // manav: içeri girilmez, sokakta yürünür (street.js)
-    // Dekorun katı engelleri (fırsat adası, sepetler, saksılar) da çarpışmaya ve yol bulmaya girer
-    this.solids = this.street ? [...o.layout.solids] : [...o.layout.solids, ...decorPlan(o.layout, o.highlights || [], { mobile: !!o.mobile }).solids];
-    this.nav = buildNav({ ...o.layout, solids: this.solids });
+    this.edit = !!o.edit; // Mağaza Stüdyosu (yönetici): kuşbakışı kamera, nesneler tutulup taşınır (editor.js)
+    this.config = o.config || DEFAULT_MAGAZA3D; // Ayarlar > 3D Mağaza (utils/magaza3d.js)
+    this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
+    this.planDecor();
 
     const r = new THREE.WebGLRenderer({ canvas, antialias: !this.mobile, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.mobile ? 1.5 : 2));
@@ -129,18 +131,11 @@ export default class StoreEngine {
     this.camera.position.y = EYE;
     scene.add(this.body);
 
-    this.config = o.config || DEFAULT_MAGAZA3D; // Ayarlar > 3D Mağaza (utils/magaza3d.js)
-    this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
-    this.world = (this.street ? buildStreetWorld : buildWorld)(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
-    scene.add(this.world.root);
-    // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
-    this.decor = (this.street ? buildStreetDecor : buildDecor)(this.layout, { highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced, dv: o.dv, cut: cutOf, signs: this.world.signs });
-    scene.add(this.decor.group);
-    if (this.street) applyStreetMood(this, this.config.manav?.saat); // gündüz, gün batımı, akşam
-    else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
+    this.buildContent();
 
     this.cart = buildCart();
     this.cart.group.position.set(0, 0, -0.62);
+    this.cart.group.visible = !this.edit;
     this.body.add(this.cart.group);
 
     this.ray = new THREE.Raycaster();
@@ -162,7 +157,7 @@ export default class StoreEngine {
     this.hand = null;
     this.route = null;
     this.preview = !!o.preview; // Ayarlar önizlemesi: giriş yok, kamera kendiliğinden gezer (preview.js)
-    this.mode = this.preview ? 'preview' : o.start ? 'walk' : 'intro';
+    this.mode = this.edit ? 'edit' : this.preview ? 'preview' : o.start ? 'walk' : 'intro';
     this.paused = false;
     this.doorOpen = 0;
     this.doorWas = false;
@@ -179,13 +174,14 @@ export default class StoreEngine {
     this.t = 0;
     this.clock = new THREE.Clock();
     this.hover = { dirty: false, x: 0, y: 0, pid: null };
-    // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz
-    if (this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
+    // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar)
+    if (!this.edit && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
 
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
 
-    if (this.preview) this.tour = new PreviewTour(this, { start: o.start?.stop ?? 0, focus: o.previewStop || null });
+    if (this.edit) this.editor = new StoreEditor(this, o.editor || {});
+    else if (this.preview) this.tour = new PreviewTour(this, { start: o.start?.stop ?? 0, focus: o.previewStop || null });
     else this.bindInput();
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -197,6 +193,76 @@ export default class StoreEngine {
       this.auto = { path: [{ x: 0, z: 2.2 }, { x: INSIDE.x, z: INSIDE.z }], i: 0, speed: this.reduced ? 6 : 2.7, faceYaw: 0, intro: true, done: () => this.endIntro() };
     }
     queueMicrotask(() => this.on.ready?.());
+  }
+
+  /* ================= Sahne içeriği: plan, dünya, süsler (Stüdyo'da baştan açmadan yeniden kurulur) ================= */
+
+  /** Dekorun planı ve katı engelleri (fırsat adası, sepetler, saksılar da çarpışmaya ve yol bulmaya girer) */
+  planDecor() {
+    const L = this.layout;
+    this.plan = this.street ? null : decorPlan(L, this.highlights, { mobile: this.mobile, duzen: this.config.duzen, afis: this.config.goster?.afis !== false });
+    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids];
+    this.nav = buildNav({ ...L, solids: this.solids });
+  }
+
+  buildContent() {
+    const o = this.o;
+    this.world = (this.street ? buildStreetWorld : buildWorld)(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
+    this.scene.add(this.world.root);
+    // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
+    this.decor = (this.street ? buildStreetDecor : buildDecor)(this.layout, {
+      highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced,
+      dv: o.dv, cut: cutOf, signs: this.world.signs, plan: this.plan, describe: (p) => this.o.describe(p), products: o.products,
+    });
+    this.scene.add(this.decor.group);
+    if (this.street) applyStreetMood(this, this.config.manav?.saat); // gündüz, gün batımı, akşam
+    else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
+  }
+
+  /** Bir alt ağacın geometri, malzeme ve dokularını bırakır */
+  disposeTree(root) {
+    const seen = new Set();
+    root.traverse(x => {
+      if (x.geometry && !seen.has(x.geometry)) { seen.add(x.geometry); x.geometry.dispose(); }
+      const mats = Array.isArray(x.material) ? x.material : x.material ? [x.material] : [];
+      mats.forEach(m => {
+        if (seen.has(m)) return;
+        seen.add(m);
+        Object.values(m).forEach(v => { if (v?.isTexture && !seen.has(v)) { seen.add(v); v.dispose(); } });
+        m.dispose();
+      });
+    });
+    root.removeFromParent();
+  }
+
+  /**
+   * Stüdyo: plan ya da ayar değişince sahne aynı çizicide yeniden kurulur (bağlam, gölgelendiriciler, ortam ışığı korunur;
+   * ürün görselleri kesim önbelleğinden hızla gelir). Kamera yerinde kalır.
+   */
+  rebuild({ layout, config, highlights }) {
+    this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); this.unloadPhotos(rt); this.unloadLabels(rt); });
+    this.queue.length = 0;
+    if (this.shadows) { this.disposeTree(this.shadows); this.shadows = null; }
+    this.world.cashier?.dispose();
+    this.decor.dispose();
+    this.disposeTree(this.decor.group);
+    this.disposeTree(this.world.root);
+    if (this.routeMesh) this.buildRibbon(null);
+    this.layout = layout;
+    this.config = config || DEFAULT_MAGAZA3D;
+    this.highlights = highlights || [];
+    this.planDecor();
+    this.buildContent();
+    this.initAisles();
+    this.tStream = 0;
+    this.editor?.onRebuild();
+  }
+
+  /** Etiket ayarı değişince etiketler yeni biçimle yeniden çizilir (sahne kurulmaz) */
+  setLabels(config) {
+    this.config = config || this.config;
+    this.rt.forEach(rt => this.unloadLabels(rt));
+    this.tStream = 0;
   }
 
   /* ================= Raflardaki ürünler: yakına gelince yüklenir ================= */
@@ -300,7 +366,10 @@ export default class StoreEngine {
     const np = a.products.length;
     const cols = Math.min(8, np);
     const rows = Math.ceil(np / cols);
-    const { w, h } = this.street ? TAG : art.LABEL;
+    // Etiket biçimi: mağaza geneli + bu reyona özel (Stüdyo); boyut hem çizimi hem raftaki ölçüyü belirler
+    const opt = this.street ? null : etiketOf(this.config, a.catId);
+    const sz = this.street ? TAG : (art.LABEL_SIZES[opt.boyut] || art.LABEL_SIZES.o);
+    const { w, h } = sz;
     const canvas = art.makeCanvas(cols * w, rows * h);
     const ctx = canvas.getContext('2d');
     const cellRect = (pi) => ({ x: (pi % cols) * w, y: Math.floor(pi / cols) * h });
@@ -311,11 +380,12 @@ export default class StoreEngine {
       if (!s) return;
       const { x, y } = cellRect(pi);
       const uv = [x / canvas.width, 1 - (y + h) / canvas.height, (x + w) / canvas.width, 1 - y / canvas.height];
-      qs.push(this.street ? tagQuad(s, uv) : quad(s.faceX + s.nx * 0.004, s.y - 0.042, s.z, s.nx, 0, 0.288, 0.069, uv));
+      // üst kenarı fiyat rayının üstüyle hizalı; büyük etiket rayın altına sarkar
+      qs.push(this.street ? tagQuad(s, uv) : quad(s.faceX + s.nx * 0.004, s.y - 0.0075 - sz.qh / 2, s.z, s.nx, 0, sz.qw, sz.qh, uv));
       quadPi.push(pi);
     });
     const tex = canvasTex(canvas, { aniso: this.mobile ? 4 : 8 });
-    const lb = { canvas, ctx, cellRect, tex, quadPi, todo: a.products.map((_, i) => i), alive: true, dirty: false };
+    const lb = { canvas, ctx, cellRect, tex, quadPi, opt, todo: a.products.map((_, i) => i), alive: true, dirty: false };
     if (qs.length) {
       lb.mesh = new THREE.Mesh(mergeAll(qs), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
       lb.mesh.userData = { kind: 'labels', rt };
@@ -336,8 +406,10 @@ export default class StoreEngine {
   stream() {
     const px = this.pos.x;
     const pz = this.pos.y;
-    const R_IN = this.mobile ? 13 : 18;
-    const L_IN = this.mobile ? 9 : 12;
+    // Stüdyo kuşbakışında bütün raflar dolu görünsün; etiketler yalnız bakılan yerin çevresinde
+    const wide = this.editor?.view === 'orbit';
+    const R_IN = wide ? 70 : this.mobile ? 13 : 18;
+    const L_IN = wide ? 16 : this.mobile ? 9 : 12;
     this.rt.forEach(rt => {
       const a = rt.a;
       const dx = Math.max(a.xc - DIM.PITCH / 2 - px, 0, px - (a.xc + DIM.PITCH / 2));
@@ -385,7 +457,7 @@ export default class StoreEngine {
         const { x, y } = lb.cellRect(pi);
         const p = rt.a.products[pi].p;
         if (this.street) paintTag(lb, pi, this.o.describe(p), p, cutOf); // kasadaki karton etiket
-        else art.drawShelfLabel(lb.ctx, x, y, this.o.describe(p));
+        else art.drawShelfLabel(lb.ctx, x, y, this.o.describe(p), lb.opt);
         budget--;
       }
       lb.dirty = true;
@@ -1259,7 +1331,8 @@ export default class StoreEngine {
     const dt = Math.min(0.25, this.clock.getDelta());
     if (document.hidden) return;
     this.t += dt;
-    if (this.tour) this.tour.update(dt);
+    if (this.editor) this.editor.update(dt);
+    else if (this.tour) this.tour.update(dt);
     else if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
     this.updateDoors(dt);
     this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
@@ -1273,10 +1346,11 @@ export default class StoreEngine {
     this.pumpQueue();
     this.pumpLabels();
     this.flushTextures();
-    this.body.position.set(this.pos.x, 0, this.pos.y);
-    this.body.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch;
-    this.camera.position.y = EYE + Math.sin(this.bob * 2) * 0.016;
+    const ec = this.editor?.cam; // Stüdyo kuşbakışı: kamera yüksekte, hedefe bakar
+    this.body.position.set(ec ? ec.x : this.pos.x, 0, ec ? ec.z : this.pos.y);
+    this.body.rotation.y = ec ? ec.yaw : this.yaw;
+    this.camera.rotation.x = ec ? ec.pitch : this.pitch;
+    this.camera.position.y = ec ? ec.y : EYE + Math.sin(this.bob * 2) * 0.016;
     // Kapıda durdurulunca kısa bir "hop" sarsıntısı
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
     this.camera.position.x = this.reduced ? 0 : Math.sin(this.t * 55) * 0.022 * this.shake;
@@ -1284,7 +1358,8 @@ export default class StoreEngine {
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
-    if (!this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
+    if (!this.edit && !this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
+    this.editor?.frame();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1306,6 +1381,7 @@ export default class StoreEngine {
     c.removeEventListener('contextmenu', this.onCtx);
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
     this.crowd?.dispose();
+    this.editor?.dispose();
     const seen = new Set();
     this.scene.traverse(o => {
       if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }

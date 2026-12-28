@@ -971,8 +971,12 @@ export function drawPoster(ctx, ox, oy, w, h, it, img) {
   const src = img?.canvas || img;
   if (src && src.width) drawCentered(ctx, src, pad + 26 * s, pad + 46 * s, w - pad * 2 - 52 * s, ph - 62 * s);
   else drawCarton(ctx, pad + 40 * s, pad + 40 * s, w - pad * 2 - 80 * s, ph - 60 * s, it.name, nameHue(it.name), 'kutu');
-  const b = (BADGE[it.kind] || BADGE.yeni)(it);
-  pill(ctx, pad + 12 * s, pad + 12 * s, b.text, { bg: b.bg, fg: b.fg, px: 15 * s, padX: 12 * s, h: 30 * s, border: b.bg === '#fff' ? 'rgba(47, 63, 184, 0.25)' : null });
+  // Stüdyo'da elle seçilen sıradan ürün (kind 'urun'): rozet yok, uydurma etiket konmaz
+  const bf = it.kind === 'urun' ? null : (BADGE[it.kind] || BADGE.yeni);
+  if (bf) {
+    const b = bf(it);
+    pill(ctx, pad + 12 * s, pad + 12 * s, b.text, { bg: b.bg, fg: b.fg, px: 15 * s, padX: 12 * s, h: 30 * s, border: b.bg === '#fff' ? 'rgba(47, 63, 184, 0.25)' : null });
+  }
 
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -1540,64 +1544,153 @@ export function themeSkyCanvas(mood) {
 
 /* ---------- Raflar: etiket, raf dokuları, koli, soğutucu (shelves.js, packages.js) ---------- */
 
-/** Raf etiketi: indirimli ürün turuncu etiket (aynı kurallar), diğerleri drawLabel */
-export function drawShelfLabel(ctx, ox, oy, info) {
-  if (!info.deal || info.out) { drawLabel(ctx, ox, oy, info); return; }
-  const { w, h } = LABEL;
+/*
+ * Raf etiketi (Mağaza Stüdyosu ayarlı): stil (beyaz, sarı, gece mavisi, kraft karton), vurgu şeridi, boyut ve
+ * gösterilecek bilgiler (marka, birim ve koli, ürün kodu, barkod). Patronun kuralları her stilde aynı: ad yazıldığı
+ * gibi; eski fiyat üstte çizili, yeni fiyat altta; altında KDV oranı. İndirimli ürün her stilde turuncu etiket;
+ * stokta yoksa fiyatın yerinde kırmızı "Stokta Yok".
+ */
+export const LABEL_SIZES = {
+  k: { w: 384, h: 92, qw: 0.24, qh: 0.0575 },
+  o: { w: 384, h: 92, qw: 0.288, qh: 0.069 },
+  b: { w: 384, h: 120, qw: 0.296, qh: 0.0925 },
+};
+const LABEL_PAL = {
+  beyaz: { bg: ['#ffffff', '#ffffff'], line: C.line, ink: C.ink, mute: C.mute, mute2: C.mute2, out: C.bad },
+  sari: { bg: ['#ffe15c', '#ffd23a'], line: 'rgba(120, 90, 0, 0.22)', ink: '#1c1a10', mute: 'rgba(28, 26, 16, 0.74)', mute2: 'rgba(28, 26, 16, 0.56)', out: '#b42318' },
+  koyu: { bg: ['#262d5a', '#1a1f40'], line: 'rgba(255, 255, 255, 0.1)', ink: '#ffffff', mute: 'rgba(255, 255, 255, 0.76)', mute2: 'rgba(255, 255, 255, 0.56)', out: '#ff8a7a' },
+  karton: { bg: ['#dcc095', '#cdac7a'], line: 'rgba(90, 60, 25, 0.3)', ink: '#33230f', mute: 'rgba(51, 35, 15, 0.76)', mute2: 'rgba(51, 35, 15, 0.56)', out: '#a8281b', grain: true },
+  deal: { bg: ['#f26a1b', C.deal], line: null, ink: '#ffffff', mute: 'rgba(255, 255, 255, 0.9)', mute2: 'rgba(255, 255, 255, 0.8)', out: '#fff' },
+};
+
+/** Etiketteki küçük barkod (yalnız çizgiler; rakamlar bu boyda okunmaz) */
+function labelBarcode(ctx, code, x, y, w, h, color) {
+  const s = String(code || '').trim();
+  if (!s) return;
+  const data = isEan13(s) ? { bars: ean13Bars(s), modules: 95 } : code128Bars(s);
+  if (!data) return;
+  const unit = w / data.modules;
+  ctx.fillStyle = color;
+  data.bars.forEach(b => ctx.fillRect(x + b.x * unit, y, Math.max(0.9, b.w * unit), h));
+}
+
+/**
+ * info: { name, unit, price, crossed, deal, kdv, sym, out, brand, code, barcode } (Store3D describe)
+ * opt: { stil, renk, boyut, bilgi: { marka, birim, kod, barkod } } (config.etiket / reyona özel)
+ */
+export function drawShelfLabel(ctx, ox, oy, info, opt = {}) {
+  const { w, h } = LABEL_SIZES[opt.boyut] || LABEL_SIZES.o;
+  const bilgi = opt.bilgi || { birim: true };
+  const deal = !!info.deal && !info.out;
+  const P = deal ? LABEL_PAL.deal : (LABEL_PAL[opt.stil] || LABEL_PAL.beyaz);
+  const k = Math.min(1.3, h / 92);
   ctx.save();
   ctx.translate(ox, oy);
   ctx.clearRect(0, 0, w, h);
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#f26a1b');
-  g.addColorStop(1, C.deal);
+  g.addColorStop(0, P.bg[0]);
+  g.addColorStop(1, P.bg[1]);
   ctx.fillStyle = g;
   rr(ctx, 2, 2, w - 4, h - 4, 10);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.fillRect(4, 4, w - 8, 3);
-  const left = 16;
+  if (P.grain) {
+    // kraft kartonun lifleri
+    ctx.save();
+    ctx.clip();
+    const rnd = seeded(91);
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(90, 60, 25, 0.12)' : 'rgba(255, 245, 225, 0.18)';
+      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 5, 1);
+    }
+    ctx.restore();
+    rr(ctx, 2, 2, w - 4, h - 4, 10);
+  }
+  if (P.line) { ctx.strokeStyle = P.line; ctx.lineWidth = 2; ctx.stroke(); }
+  if (deal) { ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'; ctx.fillRect(4, 4, w - 8, 3); }
+  let left = 16;
+  const stripe = !deal && !info.out ? opt.renk : null; // vurgu rengi: indirimsiz etiketin solunda şerit
+  if (stripe) {
+    ctx.fillStyle = stripe;
+    rr(ctx, 2, 2, 12, h - 4, 6);
+    ctx.fill();
+    ctx.fillRect(8, 2, 6, h - 4);
+    left = 24;
+  }
   const rightW = 150;
   const nameW = w - left - rightW - 14;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#fff';
+
+  // Sol sütun: marka → ad (1-2 satır) → birim satırı (indirim oranı, birim, kod) → barkod; sığmazsa ad tek satır
+  const brand = bilgi.marka && info.brand ? info.brand : '';
+  const code = bilgi.kod && info.code ? info.code : '';
+  const unit = bilgi.birim !== false ? (info.unit || '') : '';
+  const bar = bilgi.barkod && info.barcode ? info.barcode : '';
+  const unitRow = deal || unit || code;
+  const need = (lines) => 8 + (brand ? 18 : 0) + 19 + (lines - 1) * 22 + (unitRow ? 21 : 0) + (bar ? 20 : 0) + 3;
+  let y = 8;
+  if (brand) {
+    ctx.font = font(750, 12.5);
+    ctx.fillStyle = P.mute2;
+    ctx.fillText(fitText(ctx, brand.toLocaleUpperCase('tr-TR'), nameW), left, y + 12);
+    y += 18;
+  }
   ctx.font = font(750, 19);
-  const lines = wrapText(ctx, info.name, nameW, 2);
-  lines.forEach((l, i) => ctx.fillText(l, left, 30 + i * 22));
-  const unitY = lines.length > 1 ? 80 : 60;
-  ctx.font = font(800, 15);
-  const tw = ctx.measureText(info.deal).width + 14;
-  ctx.fillStyle = '#fff';
-  rr(ctx, left, unitY - 15, tw, 20, 6);
-  ctx.fill();
-  ctx.fillStyle = C.dealDeep;
-  ctx.fillText(info.deal, left + 7, unitY);
-  ctx.font = font(650, 15);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.fillText(fitText(ctx, info.unit || '', nameW - tw - 8), left + tw + 8, unitY);
+  ctx.fillStyle = P.ink;
+  const lines = wrapText(ctx, info.name, nameW, need(2) <= h ? 2 : 1);
+  lines.forEach((l, i) => ctx.fillText(l, left, y + 19 + i * 22));
+  y += 19 + (lines.length - 1) * 22;
+  if (unitRow) {
+    y += 21;
+    let ux = left;
+    if (deal) {
+      ctx.font = font(800, 15);
+      const tw = ctx.measureText(info.deal).width + 14;
+      ctx.fillStyle = '#fff';
+      rr(ctx, ux, y - 15, tw, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = C.dealDeep;
+      ctx.fillText(info.deal, ux + 7, y);
+      ux += tw + 8;
+    }
+    ctx.font = font(650, 15);
+    ctx.fillStyle = P.mute;
+    const txt = [unit, code].filter(Boolean).join(' · ');
+    if (txt) ctx.fillText(fitText(ctx, txt, left + nameW - ux), ux, y);
+  }
+  if (bar) labelBarcode(ctx, bar, left, Math.min(h - 20, y + 6), Math.min(nameW, 132), 13, P.ink);
+
+  // Sağ sütun: eski fiyat (çizili) → fiyat → KDV
   const rx = w - 14;
   ctx.textAlign = 'right';
-  if (info.crossed != null) {
-    ctx.font = font(650, 15);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    const t = money(info.crossed, info.sym);
-    ctx.fillText(t, rx, 22);
-    const cw = ctx.measureText(t).width;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(rx - cw, 17); ctx.lineTo(rx, 17); ctx.stroke();
-  }
-  ctx.fillStyle = '#fff';
-  const priceY = info.crossed != null ? 52 : 46;
-  const txt = money(info.price, info.sym);
-  let px = 30;
-  ctx.font = font(800, px);
-  while (px > 18 && ctx.measureText(txt).width > rightW) { px -= 1; ctx.font = font(800, px); }
-  ctx.fillText(txt, rx, priceY);
-  if (info.kdv) {
-    ctx.font = font(650, 13.5);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.fillText(info.kdv, rx, h - 14);
+  if (info.out) {
+    ctx.fillStyle = P.out;
+    ctx.font = font(800, 21);
+    ctx.fillText('Stokta Yok', rx, 54 * k);
+  } else {
+    if (info.crossed != null) {
+      ctx.font = font(650, 15);
+      ctx.fillStyle = P.mute2;
+      const t = money(info.crossed, info.sym);
+      const oy2 = 22 * k;
+      ctx.fillText(t, rx, oy2);
+      const tw = ctx.measureText(t).width;
+      ctx.strokeStyle = P.mute2;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(rx - tw, oy2 - 5); ctx.lineTo(rx, oy2 - 5); ctx.stroke();
+    }
+    ctx.fillStyle = P.ink;
+    const priceY = (info.crossed != null ? 52 : 46) * k;
+    const txt = money(info.price, info.sym);
+    let px = Math.round(30 * Math.min(k, 1.15));
+    ctx.font = font(800, px);
+    while (px > 18 && ctx.measureText(txt).width > rightW) { px -= 1; ctx.font = font(800, px); }
+    ctx.fillText(txt, rx, priceY);
+    if (info.kdv) {
+      ctx.font = font(650, 13.5);
+      ctx.fillStyle = P.mute;
+      ctx.fillText(info.kdv, rx, h - 14);
+    }
   }
   ctx.restore();
 }
