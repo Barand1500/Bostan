@@ -541,10 +541,24 @@ export function buildDecor(layout, o = {}) {
           const glow = (x, y, z, w, hh) => ({ x, y, z, nx: sx, nz: sz, w, h: hh, aspect: 'deal' });
           qs.push(quad(cx, T.y1 + IH / 2 + 0.004, cz, sx, sz, IW, IH, uvOf(cellP(li), CW, CH)));
           items.push({ act: { type: 'route', pid: h.id }, tip: tipOfProd(h), glow: glow(cx + sx * 0.01, T.y1 + IH / 2, cz + sz * 0.01, IW * 1.1, IH * 1.08) });
-          const ex = I.x + sx * (T.s / 2 + 0.008) + px * along;
-          const ez = I.z + sz * (T.s / 2 + 0.008) + pz * along;
           const tw = Math.min(0.26, (T.s - 0.2) / T.n - 0.02);
-          qs.push(quad(ex, (T.y0 + T.y1) / 2 - 0.02, ez, sx, sz, tw, tw * (TH / TW), uvOf(cellT(li), TW, TH)));
+          const th = tw * (TH / TW);
+          if (ti === 0) {
+            // En alt basamak: etiket basamağın ön yüzünde (önünde bir şey yok)
+            const ex = I.x + sx * (T.s / 2 + 0.008) + px * along;
+            const ez = I.z + sz * (T.s / 2 + 0.008) + pz * along;
+            qs.push(quad(ex, (T.y0 + T.y1) / 2 - 0.02, ez, sx, sz, tw, th, uvOf(cellT(li), TW, TH)));
+          } else {
+            // Üst basamaklar: ön yüzlerini alt basamağın ürünleri kapatır; etiket ürünün dibinde, basamağın ön
+            // kenarında hafif geriye yatık fiyat standı olarak durur
+            const lean = 0.35;
+            const d = T.s / 2 - 0.035 - (th / 2) * Math.sin(lean);
+            const g = quad(0, 0, 0, 0, 1, tw, th, uvOf(cellT(li), TW, TH));
+            g.rotateX(-lean);
+            g.rotateY(Math.atan2(sx, sz));
+            g.translate(I.x + sx * d + px * along, T.y1 + 0.003 + (th / 2) * Math.cos(lean), I.z + sz * d + pz * along);
+            qs.push(g);
+          }
           items.push(items[items.length - 1]);
         }
       });
