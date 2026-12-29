@@ -221,6 +221,13 @@ export default class Sound {
         this.tone(430, 0.55, { type: 'sawtooth', gain: 0.03, to: 470, vib: 14 });
         this.tone(860, 0.5, { type: 'square', gain: 0.008, to: 940, vib: 28 });
         break;
+      case 'applause':
+        // dansın sonunda seyirci alkışı: düzensiz, üst üste binen el çırpmaları
+        for (let i = 0; i < 30; i++) {
+          const at = Math.pow(Math.random(), 1.4) * 1.9;
+          this.noise(0.05, { type: 'bandpass', freq: 1000 + Math.random() * 1500, q: 1.3, gain: 0.05 + Math.random() * 0.06, attack: 0.002, at });
+        }
+        break;
       case 'bells':
         // yılbaşı kapı zili: çıngıraklar
         for (let i = 0; i < 7; i++) {

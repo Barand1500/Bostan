@@ -191,3 +191,64 @@ export function dancePose(f, idx, t, k) {
 
 /** Dansın tamamı (ta-da dahil) */
 export const DANCE_TOTAL = DANCE_S + TADA_S;
+
+/* ---------- Seyirci: dansa tepki veren gezen müşteriler (crowd.js) ---------- */
+
+/** Seyirci tepkileri; 'join' dansın kendisidir (dancePose) */
+export const CHEER_KINDS = ['clap', 'cheer', 'laugh', 'shake'];
+
+/**
+ * Seyirci pozu: önce poseFigure ile duruş kurulmuş olmalı. kind: clap | cheer | laugh | shake,
+ * t: tepkinin saniyesi, beat: dansın vuruşu (alkış vuruşa oturur), fast: ta-da alkışı, k: ağırlık.
+ */
+export function cheerPose(f, kind, t, beat, fast, k) {
+  const b = f.bones;
+  const o = Object.assign(T1, tgt());
+  if (kind === 'clap') {
+    // Eller önde, vuruşta birleşir (ta-da'da hızlı ve düzensiz alkış)
+    const frac = fast ? (t * 3.4) % 1 : ((beat % 1) + 1) % 1;
+    const open = Math.pow(Math.sin(frac * Math.PI), 0.6);
+    o.aL = [-1.15, -0.34 + 0.3 * open];
+    o.aR = [-1.15, 0.34 - 0.3 * open];
+    o.torso = [0.02, 0, 0];
+    o.head = [0.06 * Math.sin(beat * Math.PI * 2), 0, 0];
+    o.mouth = 0;
+  } else if (kind === 'cheer') {
+    // Kollar havada sallanır, vuruşta hafif zıplar
+    o.aL = [-0.2, 2.5 + 0.25 * Math.sin(t * 7)];
+    o.aR = [-0.2, -2.5 - 0.25 * Math.sin(t * 7 + 1.3)];
+    o.torso = [-0.05, 0, 0.06 * Math.sin(t * 3.5)];
+    o.head = [-0.18, 0, 0.1 * Math.sin(t * 3.5)];
+    o.root = [Math.abs(Math.sin(beat * Math.PI)) * 0.035, 0, 0];
+    o.mouth = 0.75;
+  } else if (kind === 'laugh') {
+    // Geriye yaslanıp karnını tutarak sarsıla sarsıla güler
+    const shake = Math.sin(t * 15);
+    o.aL = [-0.55, -0.22];
+    o.aR = [-0.55, 0.22];
+    o.torso = [-0.16 + 0.04 * shake, 0, 0];
+    o.head = [-0.32 + 0.05 * shake, 0, 0.06 * Math.sin(t * 4)];
+    o.mouth = 0.55 + 0.35 * Math.abs(shake);
+  } else {
+    // shake: eller arkada, "tövbe tövbe" diye başını iki yana sallar
+    o.aL = [0.38, 0.12];
+    o.aR = [0.38, -0.12];
+    o.torso = [0.04, 0, 0];
+    o.head = [0.12, 0.38 * Math.sin(t * 6.5), 0];
+    o.mouth = 0;
+  }
+  if (o.aL) { rot(b[BN.armL], o.aL[0], 0, o.aL[1], k); rot(b[BN.armR], o.aR[0], 0, o.aR[1], k); }
+  if (o.torso) rot(b[BN.torso], o.torso[0], o.torso[1], o.torso[2], k);
+  if (o.head) rot(b[BN.head], o.head[0], o.head[1], o.head[2], k);
+  b[BN.root].position.set(0, o.root[0] * k, 0);
+  b[BN.root].rotation.y = 0;
+  const open = lerp(b[BN.mouth].scale.y, Math.max(1e-4, o.mouth), k);
+  b[BN.mouth].scale.set(1, open, 1);
+  b[BN.smile].scale.setScalar(open > 0.02 ? 1e-4 : 1);
+}
+
+/** Tepki bitince kök kemiği (zıplama, dönme) yerine */
+export function resetRoot(f) {
+  f.bones[BN.root].position.set(0, 0, 0);
+  f.bones[BN.root].rotation.y = 0;
+}

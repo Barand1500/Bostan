@@ -6,6 +6,7 @@ import * as art from './art';
 import { CAST, KID, SH_Y, buildFigure, poseFigure } from './crowdFigures';
 import { generalLine, greetLine, newLineMemory, productLine } from './crowdLines';
 import { XMAS_WEAR } from './xmas';
+import { BPM, DANCE_S, cheerPose, dancePose, resetRoot } from './danceMoves';
 import { money } from './highlights';
 
 /*
@@ -18,6 +19,8 @@ import { money } from './highlights';
  *   düşün → öne çıkan (ya da rastgele) bir ürünün önüne yürü → rafa dön, bak, uzan, sepete koy, konuş →
  *   birkaç üründen sonra kasada öde → meydandan çık, bir süre sonra yeniden gel.
  * Oyuncuyu hiç durdurmazlar: oyuncu yaklaşınca yavaşlar, yana çekilir, gerekirse başka ürüne giderler.
+ * Oyuncu dans edince (dance.js) yakında ve onu gören müşteriler durup döner: alkışlar, tezahürat eder, güler,
+ * dede başını sallar; bir çocuk (yoksa bir genç) aynı dansı taklit ederek katılır. Dans bitince işlerine dönerler.
  * Konuşma balonları DOM katmanıdır (yazı net olsun); her karede yalnızca konumları değişir, React render'ı yok.
  */
 
@@ -260,6 +263,68 @@ export function buildCrowd(engine) {
     return rayFree(occluders, px, pz, dx / L, dz / L, L) >= L - 0.35;
   };
   const seenAt = (x, z) => Math.hypot(x - px, z - pz) < 26 && inView(x, 0.9, z, 0.9) && clearTo(x, z);
+
+  /* ---------- Dans seyircileri ---------- */
+  const REACT_D = mobile ? 7 : 9;
+  const BEAT_S = 60 / BPM;
+  const CHEERS = ['Helal olsun!', 'Bravo!', 'Yaşa be!', 'Oha, süper!', 'Döktürdü!', 'Hadi bakalım!'];
+  const ENCORE = ['Bir daha, bir daha!', 'Alkışlar size!', 'Ayakta alkışlıyoruz!', 'Şov yaptınız!'];
+  let watched = null;     // izlenen dans (DanceShow)
+  let applauded = false;
+  const lineOf = (text) => ({ text, segs: [{ t: text }], pid: null });
+  const pickOf = (list) => list[Math.floor(rnd() * list.length)];
+
+  /** Dans başladı: yakında ve oyuncuyu gören müşterilere rol (en çok 5 kişi, uzaktaki daha geç tepki verir) */
+  function castDance(sh) {
+    if (reduced) return;
+    const list = agents.filter(a => a.st !== 'away' && a.st !== 'pay' && a.d < REACT_D && a.clear).sort((p, q) => p.d - q.d).slice(0, 5);
+    if (!list.length) return;
+    const t0 = clock - sh.danceT; // dansın başladığı an (saat cinsinden)
+    // Katılan: önce yanında çocuğu olan (çocuk dans eder), yoksa bir genç; tek kişi kaldıysa yarı yarıya
+    const withKid = list.find(a => a.kid);
+    const young = list.find(a => ['genc', 'abi', 'esnaf'].includes(a.spec.key));
+    const joiner = withKid ? null : (list.length > 1 || rnd() < 0.5 ? young : null);
+    const talkers = list.filter(a => a !== joiner);
+    list.forEach((a, i) => {
+      let kind;
+      if (a === joiner) kind = 'join';
+      else if (a.spec.key === 'dede' && rnd() < 0.6) kind = 'shake';
+      else if ((a.spec.key === 'teyze' || a.spec.key === 'anne') && rnd() < 0.5) kind = 'laugh';
+      else kind = rnd() < 0.62 ? 'clap' : 'cheer';
+      a.react = {
+        kind, sh, t0, until: Infinity, k: 0,
+        start: clock + 0.15 + i * 0.18 + rnd() * 0.35 + a.d * 0.04,
+        kidJoin: a === withKid,
+        line: a === talkers[0] ? pickOf(CHEERS) : a === talkers[1] ? pickOf(ENCORE) : null,
+        lineAt: a === talkers[0] ? t0 + 1.4 : t0 + DANCE_S + 0.1,
+      };
+    });
+  }
+
+  /** Bu karede tepki veriyor mu; bitince bedeni toparlar */
+  function reactOf(a, dt) {
+    const R = a.react;
+    if (!R || clock < R.start) return null;
+    if (clock > R.until) {
+      a.react = null;
+      resetRoot(a.fig);
+      if (a.kid) resetRoot(a.kid);
+      return null;
+    }
+    R.k = Math.min(1, R.k + dt / 0.3, Math.max(0, (R.until - clock) / 0.35));
+    if (R.line && clock >= R.lineAt && a.st !== 'away') {
+      say(a, lineOf(R.line), { force: true, dur: 2.4 });
+      R.line = null;
+    }
+    return R;
+  }
+
+  /** Seyirci pozu (poseFigure'den sonra) */
+  function reactPose(f, R, join) {
+    const dT = clock - R.t0;
+    if (join) dancePose(f, R.sh.idx, clamp(dT, 0, DANCE_S + 0.8), R.k);
+    else cheerPose(f, R.kind, clock - R.start, dT / BEAT_S, dT > DANCE_S, R.k);
+  }
 
   /* ---------- Hedef seçimi ---------- */
   function spotFor(st, ok) {
@@ -639,6 +704,7 @@ export function buildCrowd(engine) {
     a.wave = Math.max(0, a.wave - dt);
     a.addr = Math.max(0, a.addr - dt);
     a.d = Math.hypot(a.x - px, a.z - pz);
+    const R = reactOf(a, dt);
 
     if (a.st === 'away') {
       if (a.t > a.wait && gates.length) {
@@ -650,8 +716,9 @@ export function buildCrowd(engine) {
       return;
     }
 
-    // Durum
-    if (a.st === 'think' && a.t >= a.wait) think(a);
+    // Durum (dansı izlerken durur, oyuncuya döner)
+    if (R) a.r += angDiff(a.r, Math.atan2(px - a.x, pz - a.z)) * Math.min(1, dt * 4);
+    else if (a.st === 'think' && a.t >= a.wait) think(a);
     else if (a.st === 'walk') {
       a.progT += dt;
       if (a.progT > 1.2) {
@@ -676,14 +743,14 @@ export function buildCrowd(engine) {
       if (a.d > 16 || !seenAt(a.x, a.z)) { goAway(a); return; }
     }
     // Uzun süre yerinden kıpırdayamayan müşteri, görünmüyorsa çıkıp sonra yeniden girer
-    if (a.st === 'walk' || a.st === 'think' || a.st === 'leave') {
+    if (!R && (a.st === 'walk' || a.st === 'think' || a.st === 'leave')) {
       if (Math.hypot(a.x - a.ax0, a.z - a.az0) > 0.5) { a.ax0 = a.x; a.az0 = a.z; a.stuckT = 0; } else a.stuckT += dt;
       if (a.stuckT > 9 && !seenAt(a.x, a.z)) { goAway(a); return; }
     } else { a.ax0 = a.x; a.az0 = a.z; a.stuckT = 0; }
 
     // Hareket (yavaş cihazda da duvardan geçmesin: 0,05 sn'lik adımlar)
     const vmBefore = a.moved;
-    for (let left = dt; left > 1e-4; left -= 0.05) move(a, Math.min(0.05, left));
+    if (!R) for (let left = dt; left > 1e-4; left -= 0.05) move(a, Math.min(0.05, left));
     const speed = (a.moved - vmBefore) / Math.max(dt, 1e-4);
 
     // Raf önünde: rafa dön, bak, uzan, al, sepete koy
@@ -696,7 +763,9 @@ export function buildCrowd(engine) {
     let reachSide = a.fig.reach === 'side' ? 'L' : a.fig.reach;
     let reachA = 1.2;
     const g = a.goal;
-    if (a.st === 'browse' && g) {
+    if (R) {
+      headPitch = -0.06;
+    } else if (a.st === 'browse' && g) {
       const faceR = a.along ?? g.face;
       a.r += angDiff(a.r, faceR) * Math.min(1, dt * 5);
       const toShelf = angDiff(a.r, g.face);
@@ -740,14 +809,14 @@ export function buildCrowd(engine) {
     })();
     a.gaze = lookAt ? a.gaze + dt : 0;
     const willTalk = a.st === 'browse' && a.goal?.h && !a.talked; // önce ürünü konuşsun
-    if (a.gaze > 0.45 && !a.greetCd && !a.say && !willTalk && says.filter(s => s.a).length < MAX_SAY) {
+    if (!R && a.gaze > 0.45 && !a.greetCd && !a.say && !willTalk && says.filter(s => s.a).length < MAX_SAY) {
       a.greetCd = 50 + rnd() * 30;
       a.wave = reduced ? 0 : 1.8;
       a.waveSide = a.spec.item === 'basket' || a.spec.item === 'bag' || a.spec.item === 'cane' ? (a.spec.side === 'L' ? 'R' : 'L') : a.spec.hold === 'L' ? 'R' : 'L';
       say(a, greetLine({ mem, xmas }), { dur: 2.4 });
     }
     // Oyuncu yakındaysa ona bakar; ürünü anlatırken omzunun üstünden oyuncuya döner ("Bakın, ...")
-    if ((a.d < 3.2 && (a.st !== 'browse' || a.wave > 0)) || (a.addr > 0 && a.d < 5.5)) {
+    if (!R && ((a.d < 3.2 && (a.st !== 'browse' || a.wave > 0)) || (a.addr > 0 && a.d < 5.5))) {
       const want = angDiff(a.r, Math.atan2(px - a.x, pz - a.z));
       if (Math.abs(want) < 2.7) {
         twist = clamp(want * 0.45, -0.6, 0.6);
@@ -785,6 +854,7 @@ export function buildCrowd(engine) {
         waveSide: a.waveSide || 'L', t: clock, sway: reduced ? 0 : Math.sin(clock * 0.6 + a.i) * 0.012 * (1 - a.fig.walk),
       });
       poseFigure(a.fig, pose);
+      if (R) reactPose(a.fig, R, R.kind === 'join');
     }
 
     if (a.kid) {
@@ -801,9 +871,10 @@ export function buildCrowd(engine) {
         const up = a.st === 'browse' ? -0.3 : -0.12; // rafa ya da annesine bakar
         Object.assign(pose, {
           phase: k.phase, walk: k.walk * (reduced ? 0.7 : 1), lean: 0, twist: 0, headYaw: a.st === 'browse' ? clamp(angDiff(k.r, a.goal?.face ?? k.r), -0.8, 0.8) : (reduced ? 0 : Math.sin(clock * 0.9) * 0.3),
-          headPitch: up, headRoll: 0, blink: k.blink > 0, mouth: 0, heldL: 0, heldR: 0, fill: 0, reach: 0, wave: 0, sway: 0, horn: hornOf(k, dt),
+          headPitch: up, headRoll: 0, blink: k.blink > 0, mouth: 0, heldL: 0, heldR: 0, fill: 0, reach: 0, wave: 0, sway: 0, horn: R?.kidJoin ? 0 : hornOf(k, dt),
         });
         poseFigure(k, pose);
+        if (R) reactPose(k, R, R.kidJoin);
       }
     }
   }
@@ -867,9 +938,11 @@ export function buildCrowd(engine) {
     annT -= dt;
     if (annT <= 0) { annT = 0.4; ann = !!host?.querySelector('.s3-ann:not(.is-out)'); }
     const mode = engine.mode;
-    const quiet = ann || engine.paused || (mode !== 'walk' && mode !== 'preview');
-    for (const a of agents) step(a, dt, quiet);
-    schedule(quiet, dt);
+    const dancing = mode === 'dance';
+    const quiet = ann || engine.paused || (mode !== 'walk' && mode !== 'preview' && !dancing);
+    watchDance();
+    for (const a of agents) step(a, dt, quiet || dancing);
+    schedule(quiet || dancing, dt);
     placeSays(quiet, dt);
     if (mode !== 'walk' || engine.paused || !engine.hover?.inside) hover(null);
     else if (hoverA && engine.hover) engine.hover.dirty = true; // müşteri imlecin altından yürüyüp gidebilir
@@ -891,6 +964,23 @@ export function buildCrowd(engine) {
     }
     shadows.instanceMatrix.needsUpdate = true;
     if (halo.visible && hoverA) halo.position.set(hoverA.x, 0.012, hoverA.z);
+  }
+
+  /** Dansın başlangıcı, ta-da alkışı ve bitişi */
+  function watchDance() {
+    const sh = engine.danceShow;
+    if (sh && sh !== watched) { watched = sh; applauded = false; castDance(sh); }
+    if (!watched) return;
+    const live = sh === watched;
+    if (live && !applauded && sh.ending < 0 && sh.danceT >= DANCE_S) {
+      applauded = true;
+      if (agents.some(a => a.react && clock >= a.react.start)) engine.sound?.play('applause');
+    }
+    // Dans bitti ya da yarıda kesildi: herkes biraz arayla işine döner
+    if (!live || sh.ending >= 0) {
+      for (const a of agents) if (a.react && a.react.until === Infinity) a.react.until = clock + 0.25 + rnd() * 0.5;
+      watched = null;
+    }
   }
 
   /* ---------- Seçme: tıklayınca o ürüne yol tarifi ---------- */

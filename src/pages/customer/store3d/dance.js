@@ -86,6 +86,9 @@ export default class DanceShow {
 
   get done() { return this.ending >= 0 && this.t - this.ending >= OUT_S; }
 
+  /** Dansın kaçıncı saniyesi (dönüşten önce eksi); seyirci buna göre alkışlar (crowd.js) */
+  get danceT() { return this.t - (TURN_AT + TURN_S); }
+
   update(dt) {
     const e = this.e;
     this.t += dt;
