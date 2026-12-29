@@ -147,6 +147,11 @@ test('mesaj: yalnız hazır anahtarlar, arka arkaya sınır, hedef ve ürün', a
   assert.equal(s[1].veri.u, 42);
   assert.equal(s[1].veri.h, undefined); // olmayan kişi hedef olamaz
   assert.equal(events(a.res, 'soz').length, 2); // gönderen de alır (arayüz kendini ayırır)
+  tick(1300);
+  assert.equal(post(1, { cihaz: A, m: 'dans', u: 3 }).code, 204);
+  const d = events(b.res, 'soz')[2];
+  assert.equal(d.veri.m, 'dans');
+  assert.equal(d.veri.u, 3);
 });
 
 test('çıkış: kısa bekleme sonunda "gitti"; o arada yeniden bağlanırsa gitmez', async () => {

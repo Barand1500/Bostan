@@ -211,6 +211,14 @@
 .s3-card p { margin: 10px 0 18px; color: var(--mute); font-size: 14px; line-height: 1.55; }
 
 /* ---------- Telefon ---------- */
+/* Dans: telefonda harita üstünde nota düğmesi; dans sürerken altta adı */
+.s3-dance-btn { position: absolute; right: 12px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 130px); z-index: 3; width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; color: var(--acc); transition: transform .15s var(--ease); }
+.s3-dance-btn:active { transform: scale(.92); }
+.s3-dance { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 76px); z-index: 4; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 10px 16px 10px 13px; border-radius: 14px; font-size: 13.5px; color: var(--ink-2); animation: s3-rise .3s var(--ease); pointer-events: none; white-space: nowrap; }
+.s3-dance svg { color: var(--acc); }
+.s3-dance b { color: var(--ink); font-weight: 800; }
+.s3-dance span { color: var(--mute); font-weight: 650; }
+.s3-dance span::before { content: '·'; margin-right: 8px; }
 .s3-stick { position: absolute; left: 20px; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 3; width: 126px; height: 126px; border-radius: 50%; touch-action: none; }
 .s3-stick-ring { position: absolute; inset: 0; border-radius: 50%; background: rgb(255 255 255 / .5); border: 2px solid rgb(255 255 255 / .95); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 12px 28px -14px rgb(18 26 62 / .4), inset 0 0 0 1px rgb(205 213 238 / .7); }
 .s3-stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fff; border: 3px solid var(--acc); box-shadow: 0 8px 18px -6px rgb(18 26 62 / .45); transition: transform .18s var(--ease); }
@@ -232,6 +240,7 @@
   .s3-find.is-open .s3-results { left: 0; right: 0; top: 112px; width: auto; }
   .s3-cart { padding: 0 14px 0 13px; }
   .s3-here { top: calc(max(10px, env(safe-area-inset-top)) + 112px); height: 36px; }
+  .s3-dance { top: calc(max(10px, env(safe-area-inset-top)) + 104px); }
   .s3-map { width: 118px; height: 118px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); padding: 4px; border-radius: 20px; }
   .s3-map-big { top: 6px; right: 6px; width: 28px; height: 28px; }
   .s3-route { left: 10px; right: 10px; translate: none; width: auto; max-width: none; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 140px); flex-wrap: wrap; }

@@ -13,7 +13,8 @@ export const MESAJLAR = [
   { key: 'tamam', label: 'Tamam', say: 'Tamam' },
   { key: 'gorusuruz', label: 'Görüşürüz', say: 'Görüşürüz', wave: true },
 ];
-export const MESAJ = Object.fromEntries(MESAJLAR.map(m => [m.key, m]));
+// Dans (O tuşu) da hazır mesaj gibi dolaşır ama düğmesi yoktur; u: dans numarası + 1
+export const MESAJ = Object.fromEntries([...MESAJLAR, { key: 'dans', label: 'Dans', say: 'Dans ediyor', dance: true }].map(m => [m.key, m]));
 
 // Kişinin rengi (tişört, ad etiketindeki nokta, haritadaki nokta, listedeki rozet): sunucunun verdiği görünüş numarasından
 const RENKLER = ['#4f63e0', '#0e9384', '#d9653b', '#8a5cd6', '#d14f7e', '#2f8fd6', '#5b9a35', '#b7861d'];

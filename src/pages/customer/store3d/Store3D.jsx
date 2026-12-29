@@ -18,6 +18,7 @@ import Minimap from './Minimap';
 import Joystick from './Joystick';
 import Announcer from './Announcer';
 import { MESAJ, MESAJLAR, basHarf, connectCanli, createRoom, renkOf } from './canli';
+import { DANCES } from './danceMoves';
 import './store3d.css';
 
 /*
@@ -108,6 +109,11 @@ const I = {
   mouse: ({ size = 18 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <rect x="6.5" y="3" width="11" height="18" rx="5.5" /><path d="M12 7v3" />
+    </svg>
+  ),
+  music: ({ size = 20 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" />
     </svg>
   ),
   wave: ({ size = 17 }) => (
@@ -237,6 +243,7 @@ export default function Store3D({
   const [liveNote, setLiveNote] = useState(false); // eski oturum (müşteri çerezi yok): mağaza açılınca bir kez söylenir
   // Kasa gösterisi: { at, phase: 'go' | 'scan' | 'ready' | 'sending' | 'sent', printed, kanal, err, sent, leaving }
   const [kasa, setKasa] = useState(null);
+  const [dance, setDance] = useState(null); // dans ediliyorsa dans numarası
   const [say, setSay] = useState(null); // kasiyerin ekrandaki sözü: { id, segs, h (gösterilen ürün), ms }
   const sayRef = useRef(null);
 
@@ -414,7 +421,7 @@ export default function Store3D({
     layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit ? null : sound, config, highlights, preview, previewStop,
     edit, editor, tipEl: tipRef.current, start: poseRef.current, room: liveOn ? room : null,
     on: {
-      ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); setKasa(null); setSay(null); },
+      ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); setKasa(null); setSay(null); setDance(null); },
       introDone: () => {
         setIntro(false);
         let seen = false;
@@ -427,6 +434,8 @@ export default function Store3D({
       flip: (v) => setFlipped(v),
       cart: (via) => cartEv(via),
       kasa: (type, d) => kasaEv(type, d),
+      // Dans başlayınca Canlı Mağazadakiler de görür (balon yok, akışta "Dans ediyor")
+      dance: (idx) => { setDance(idx); if (idx != null) sendLive('dans', { u: idx + 1 }); },
       aisle: (i) => setAisleIdx(i),
       route: (r) => setRoute(r),
       lock: (v) => { setLocked(v); if (v) setLockedOnce(true); },
@@ -673,14 +682,14 @@ export default function Store3D({
     });
   };
   /** Canlı mağaza: hazır mesaj (h: yalnız o kişiye el salla; "Şuna bak": eldeki ya da imlecin altındaki ürün de gider) */
-  function sendLive(m, { h = null } = {}) {
+  function sendLive(m, { h = null, u = null } = {}) {
     const c = connRef.current;
     if (!c || !MESAJ[m]) return;
     const pid = m === 'bak' ? (hand ?? hoverPid ?? null) : null;
     const p = pid != null ? productById.get(pid) : null;
     const to = h ? room.people.get(h) : null;
-    c.send(m, { h, u: p ? p.id : null }).then((ok) => {
-      if (!ok) return;
+    c.send(m, { h, u: p ? p.id : u }).then((ok) => {
+      if (!ok || MESAJ[m].dance) return;
       const text = to ? `El salladınız: ${to.ad}` : p ? `Herkese gösterdiniz: ${p.name}` : m === 'selam' ? 'Herkese el salladınız' : `Herkese: ${MESAJ[m].say}`;
       setToast({ text, id: Date.now() });
     });
@@ -1020,13 +1029,26 @@ export default function Store3D({
 
       {/* Telefon: yürüme çubuğu */}
       {mobile && ready && !intro && !hand && !kasa && <Joystick onMove={(x, y) => engRef.current?.setStick(x, y)} />}
+      {mobile && ready && !intro && !hand && !kasa && !edit && !preview && dance == null && (
+        <button type="button" className="s3-dance-btn s3-glass" onClick={() => engRef.current?.startDance()} aria-label="Dans et">
+          <I.music size={20} />
+        </button>
+      )}
+
+      {/* Dans: ne dansı yapıldığı ve nasıl biteceği */}
+      {dance != null && (
+        <div className="s3-dance s3-glass" role="status" key={dance}>
+          <I.music size={16} /><b>{DANCES[dance]?.label}</b><span>{mobile ? 'Çubuğa dokununca biter' : 'Yürüyünce biter'}</span>
+        </div>
+      )}
 
       {/* Bilgisayar: kısa ipucu */}
-      {!mobile && ready && !intro && !hand && !kasa && (
+      {!mobile && ready && !intro && !hand && !kasa && dance == null && (
         <div className="s3-keys" aria-hidden="true">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / oklar yürü</span>
           <span><kbd>Shift</kbd> koş</span>
           {shown.length > 0 && <span><kbd>G</kbd> el salla</span>}
+          <span><kbd>O</kbd> oyna, kendini gör</span>
           {locked
             ? <span>Tıkla: ürünü al ya da oraya yürü · <kbd>Esc</kbd> imleç</span>
             : <span>Boş yere tıkla: fareyle bak · Ürüne tıkla: eline al</span>}
@@ -1034,8 +1056,8 @@ export default function Store3D({
       )}
 
       {/* Bilgisayar: fare kilitliyken ortada nişangâh; kilit hiç açılmadıysa nasıl açılacağı */}
-      {!mobile && ready && !intro && !hand && locked && <div className="s3-cross" aria-hidden="true" />}
-      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && !exitWarn && !kasa && (
+      {!mobile && ready && !intro && !hand && locked && dance == null && <div className="s3-cross" aria-hidden="true" />}
+      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && !exitWarn && !kasa && dance == null && (
         <div className="s3-lockhint" aria-hidden="true"><I.mouse size={16} /> Fareyle etrafa bakmak için boş bir yere tıklayın</div>
       )}
 
@@ -1076,12 +1098,14 @@ export default function Store3D({
                   <li><span className="s3-k"><I.drag /></span><span><b>Sürükle</b> etrafa bak</span></li>
                   <li><span className="s3-k"><I.tap /></span><span><b>Yere dokun</b> oraya yürü</span></li>
                   <li><span className="s3-k"><I.stick /></span><span><b>Sol alttaki çubuk</b> yürü</span></li>
+                  <li><span className="s3-k"><I.music size={16} /></span><span><b>Nota düğmesi</b> dans et, kendini gör</span></li>
                   <li><span className="s3-k"><Ico.bag size={16} /></span><span><b>Ürüne dokun</b> eline al</span></li>
                 </>
               ) : (
                 <>
                   <li><span className="s3-k"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span><b>ya da oklar</b> yürü, dön</span></li>
                   <li><span className="s3-k"><kbd>Shift</kbd></span><span><b>basılı tut</b> koş</span></li>
+                  <li><span className="s3-k"><kbd>O</kbd></span><span><b>oyna</b> kamera arkana geçer, kendini dans ederken görürsün</span></li>
                   <li><span className="s3-k"><I.mouse /></span><span><b>Boş yere bir kez tıkla</b> fareyle etrafa bak, basılı tutmadan · <b>Esc</b> imleci bırakır</span></li>
                   <li><span className="s3-k"><Ico.bag size={16} /></span><span><b>Ortadaki işaretle ürüne tıkla</b> eline al · <b>yere tıkla</b> oraya yürü</span></li>
                 </>

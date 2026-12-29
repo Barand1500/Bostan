@@ -14,7 +14,7 @@ const crypto = require('crypto');
  * Bellekte tutulur: sunucu yeniden başlarsa tarayıcılar kendiliğinden yeniden bağlanır.
  */
 
-const MESAJLAR = ['selam', 'gel', 'bak', 'tamam', 'gorusuruz'];
+const MESAJLAR = ['selam', 'gel', 'bak', 'tamam', 'gorusuruz', 'dans']; // dans: u = dans numarası + 1
 const TICK_MS = 100;      // konumlar toplanıp saniyede en çok 10 kez dağıtılır
 const PING_MS = 20000;    // nginx ve tarayıcı boşta kalan akışı kesmesin
 const VEDA_MS = 4000;     // sayfa yenilenirken "çıktı / girdi" gürültüsü olmasın

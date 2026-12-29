@@ -18,6 +18,8 @@ import { createStall, paintTag, tagQuad } from './crates';
 import { applyStreetMood, buildStreetDecor, buildStreetWorld } from './street-world';
 import StoreEditor from './editor';
 import CheckoutShow from './kasa';
+import DanceShow from './dance';
+import { DANCES } from './danceMoves';
 import { buildXmas, santaSolid } from './xmas';
 
 /*
@@ -176,6 +178,8 @@ export default class StoreEngine {
     this.auto = null;
     this.hand = null;
     this.route = null;
+    this.danceShow = null;
+    this.lastDance = -1;
     this.preview = !!o.preview; // Ayarlar önizlemesi: giriş yok, kamera kendiliğinden gezer (preview.js)
     this.mode = this.edit ? 'edit' : this.preview ? 'preview' : o.start ? 'walk' : 'intro';
     this.paused = false;
@@ -290,6 +294,7 @@ export default class StoreEngine {
    * ürün görselleri kesim önbelleğinden hızla gelir). Kamera yerinde kalır.
    */
   rebuild({ layout, config, highlights }) {
+    this.stopDance();
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); this.unloadPhotos(rt); this.unloadLabels(rt); });
     this.queue.length = 0;
     if (this.shadows) { this.disposeTree(this.shadows); this.shadows = null; }
@@ -640,13 +645,13 @@ export default class StoreEngine {
 
   /* ================= Açık yöntemler (React) ================= */
 
-  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); this.decor.hover(null); } }
-  setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
+  setPaused(v) { this.paused = v; if (v) { this.keys.clear(); this.vel.set(0, 0); this.unlock(); this.decor.hover(null); this.stopDance(); } }
+  setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) { this.cancelAuto(); this.danceShow?.end(); } }
   getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw, stop: this.tour?.i }; }
 
   /** Canlı mağazada öbürlerine giden konum: yürürken, girişte ve kasada (r: bakış yönü, p: bakış eğimi) */
   livePose() {
-    if (this.mode !== 'walk' && this.mode !== 'intro' && this.mode !== 'kasa') return null;
+    if (this.mode !== 'walk' && this.mode !== 'intro' && this.mode !== 'kasa' && this.mode !== 'dance') return null;
     return { x: this.pos.x, z: this.pos.y, r: this.yaw, p: this.pitch };
   }
 
@@ -739,6 +744,41 @@ export default class StoreEngine {
     const k = this.layout.checkout;
     const st = k.stand || { x: k.x, z: k.z - 1.3, yaw: Math.PI };
     this.walkToPoint(st.x, st.z, { faceYaw: st.yaw, done: () => { this.ring.visible = false; this.on.cart?.('arrived'); } });
+  }
+
+  /* ---------- Dans (dance.js): kamera arkaya geçer, beden rastgele bir dans yapar, sonra her şey eski haline ---------- */
+
+  /** Başlarsa dans numarası, başlamazsa -1 (elde ürün, kasa, giriş, Stüdyo) */
+  startDance() {
+    if (this.mode !== 'walk' || this.edit || this.preview || this.paused || this.danceShow) return -1;
+    if (this.route) this.cancelRoute();
+    this.auto = null;
+    this.ring.visible = false;
+    this.keys.clear();
+    this.stick.x = 0; this.stick.y = 0;
+    this.vel.set(0, 0);
+    this.turnRate = 0;
+    this.push = 0;
+    this.frame.visible = false;
+    this.setHover(null);
+    this.decor.hover(null);
+    // Arka arkaya aynı dans gelmesin
+    let idx = (Math.random() * DANCES.length) | 0;
+    if (idx === this.lastDance) idx = (idx + 1 + ((Math.random() * (DANCES.length - 1)) | 0)) % DANCES.length;
+    this.lastDance = idx;
+    this.mode = 'dance';
+    this.danceShow = new DanceShow(this, idx);
+    this.on.dance?.(idx);
+    return idx;
+  }
+
+  /** Dansı hemen bitirir (panel açıldı, sahne yeniden kuruldu); yumuşak bitiş için danceShow.end() */
+  stopDance() {
+    if (!this.danceShow) return;
+    this.danceShow.dispose();
+    this.danceShow = null;
+    if (this.mode === 'dance') this.mode = 'walk';
+    this.on.dance?.(null);
   }
 
   /* ---------- Kasa gösterisi (kasa.js): ürünler banda, bip bip okutma, fiş ---------- */
@@ -1034,7 +1074,9 @@ export default class StoreEngine {
     const MOVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
     this.onKeyDown = (e) => {
       if (typing(e) || blocked() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'KeyO' && !e.repeat) { if (this.startDance() >= 0) e.preventDefault(); return; }
       if (!MOVE.has(e.code)) return;
+      if (this.mode === 'dance') { this.danceShow?.end(); return; } // yürümeye kalkınca dans yarıda biter
       if (this.mode === 'intro') { this.skipIntro(); return; }
       if (this.mode !== 'walk') return;
       e.preventDefault();
@@ -1575,11 +1617,17 @@ export default class StoreEngine {
     // Kapıda durdurulunca kısa bir "hop" sarsıntısı
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.2);
     this.camera.position.x = this.reduced ? 0 : Math.sin(this.t * 55) * 0.022 * this.shake;
+    this.camera.position.z = 0;
+    this.camera.rotation.y = 0;
+    if (this.danceShow) {
+      this.danceShow.update(dt);
+      if (this.danceShow.done) this.stopDance();
+    }
     this.crowd?.update(dt);
     this.peers?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
-    if (moving || this.auto || this.tour || this.mode === 'intro' || this.mode === 'kasa') this.calm = 0; else this.calm += dt;
+    if (moving || this.auto || this.tour || this.mode === 'intro' || this.mode === 'kasa' || this.danceShow) this.calm = 0; else this.calm += dt;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
     if (!this.edit && !this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
     this.editor?.frame();
@@ -1607,6 +1655,8 @@ export default class StoreEngine {
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
     this.kasa?.dispose();
     this.kasa = null;
+    this.danceShow?.dispose();
+    this.danceShow = null;
     this.crowd?.dispose();
     this.peers?.dispose();
     this.editor?.dispose();

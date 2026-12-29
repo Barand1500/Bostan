@@ -5,6 +5,7 @@ import * as art from './art';
 import { buildFigure, poseFigure } from './crowdFigures';
 import { peerWear } from './xmas';
 import { MESAJ, renkOf } from './canli';
+import { DANCE_TOTAL, dancePose } from './danceMoves';
 
 /*
  * Canlı mağaza: aynı anda gezen öteki müşterilerin bedenleri (gezen müşterilerle aynı aileden), başlarının üstünde
@@ -29,8 +30,8 @@ const angDiff = (a, b) => {
   return d;
 };
 
-/** Görünüş numarasından beden: tişört rengi kişinin rengidir; elde mağaza sepeti */
-function specOf(g) {
+/** Görünüş numarasından beden: tişört rengi kişinin rengidir; elde mağaza sepeti (kendi dansında da aynı beden) */
+export function specOf(g) {
   const n = Number(g) >>> 0;
   const hairs = ['short', 'bob', 'pony', 'bun', 'flatcap', 'short', 'bob', 'pony'];
   const skins = ['#efc6a6', '#d9a27c', '#f2cdb0', '#e1ab86'];
@@ -43,7 +44,7 @@ function specOf(g) {
   };
 }
 
-function blobCanvas() {
+export function blobCanvas() {
   const c = art.makeCanvas(64, 64);
   const x = c.getContext('2d');
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -138,7 +139,7 @@ export function buildPeers(engine, room) {
   /** Ürün adı (Şuna bak): müşterinin kendi kataloğundan; yoksa yalnız söz */
   function sayText(s) {
     const m = MESAJ[s.m];
-    if (!m) return '';
+    if (!m || m.dance) return '';
     const p = s.m === 'bak' && s.u != null ? engine.o?.products?.get(s.u) : null;
     return p ? `${m.say}: ${p.name}` : m.say;
   }
@@ -197,7 +198,9 @@ export function buildPeers(engine, room) {
         a.sayUntil = clock + SAY_S;
         a.talk = 0.9;
         if (MESAJ[q.say.m]?.wave && !reduced) a.wave = 1.8;
+        if (MESAJ[q.say.m]?.dance && !reduced) a.dance = { idx: Math.max(0, (q.say.u || 1) - 1), t: 0 };
       }
+      if (a.dance) a.dance.t += dt;
       if (a.sayEl && clock > a.sayUntil && a.sayEl.classList.contains('is-on')) a.sayEl.classList.remove('is-on');
       a.talk = Math.max(0, a.talk - dt);
       a.wave = Math.max(0, a.wave - dt);
@@ -225,7 +228,13 @@ export function buildPeers(engine, room) {
           sway: reduced ? 0 : Math.sin(clock * 0.6 + a.phase * 0.01) * 0.012 * (1 - a.walk),
         });
         poseFigure(a.f, pose);
+        if (a.dance) {
+          const t = a.dance.t;
+          dancePose(a.f, a.dance.idx, Math.min(t, DANCE_TOTAL), ease(clamp(Math.min(t / 0.25, (DANCE_TOTAL + 0.3 - t) / 0.3), 0, 1)));
+        }
       }
+      // Dans bitti: kök kemiği (zıplama, dönme) yerine
+      if (a.dance && a.dance.t > DANCE_TOTAL + 0.3) { dancePose(a.f, a.dance.idx, DANCE_TOTAL, 0); a.dance = null; }
 
       // Ad etiketi (ve balonu): başın üstünde; ekran dışında ya da çok uzakta gizli, raf arkasında soluk
       if (!a.el) return;

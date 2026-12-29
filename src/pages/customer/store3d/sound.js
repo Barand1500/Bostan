@@ -31,7 +31,7 @@ export default class Sound {
     this.ambient(on);
   }
 
-  noise(dur, { type = 'lowpass', freq = 1000, q = 0.7, gain = 0.3, attack = 0.004, at = 0 } = {}) {
+  noise(dur, { type = 'lowpass', freq = 1000, q = 0.7, gain = 0.3, attack = 0.004, at = 0, out = null } = {}) {
     const c = this.ctx;
     const t = c.currentTime + at;
     const src = c.createBufferSource();
@@ -45,13 +45,13 @@ export default class Sound {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(out || this.master);
     src.start(t, Math.random());
     src.stop(t + dur + 0.05);
     return f;
   }
 
-  tone(freq, dur, { type = 'sine', gain = 0.2, at = 0, to = null, flat = false, vib = 0 } = {}) {
+  tone(freq, dur, { type = 'sine', gain = 0.2, at = 0, to = null, flat = false, vib = 0, out = null } = {}) {
     const c = this.ctx;
     const t = c.currentTime + at;
     const o = c.createOscillator();
@@ -73,7 +73,7 @@ export default class Sound {
     g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
     if (flat) g.gain.setValueAtTime(gain, t + dur - 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(out || this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -100,6 +100,44 @@ export default class Sound {
       src.stop(this.ctx.currentTime + 0.35);
       this.amb = null;
     }
+  }
+
+  /**
+   * Dans müziği: davul, bas ve oyuncaklı bir ezgi; sonda "ta-da" akoru. Kendi kanalından çalar, dönen stop() ile
+   * yarıda kesilir (kısa bir sönümle). Ses kapalıysa null.
+   */
+  groove({ at = 0, beats = 8, bpm = 120 } = {}) {
+    if (!this.on || !this.ctx) return null;
+    const c = this.ctx;
+    const out = c.createGain();
+    out.gain.value = 1;
+    out.connect(this.master);
+    const b = 60 / bpm;
+    const h = b / 2;
+    const bass = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+    const tune = [659.25, 0, 783.99, 659.25, 0, 587.33, 523.25, 0];
+    for (let i = 0; i < beats; i++) {
+      const t = at + i * b;
+      this.tone(120, 0.16, { gain: 0.34, to: 42, at: t, out });                                       // davul
+      if (i % 2) this.noise(0.13, { type: 'bandpass', freq: 1900, q: 0.9, gain: 0.13, at: t, out });     // trampet
+      this.noise(0.04, { type: 'highpass', freq: 7200, gain: 0.05, at: t + h, out });                    // zil
+      this.tone(bass[i % 8], h * 0.9, { type: 'triangle', gain: 0.13, at: t, out });
+      this.tone(bass[i % 8] * 1.5, h * 0.8, { type: 'triangle', gain: 0.07, at: t + h, out });
+      const n = tune[i % 8];
+      if (n) this.tone(n, h * 0.85, { type: 'square', gain: 0.022, at: t + h, out });
+    }
+    const end = at + beats * b;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, j) => this.tone(f, 0.75, { type: 'triangle', gain: 0.06, at: end + j * 0.03, out }));
+    this.noise(0.6, { type: 'highpass', freq: 5200, gain: 0.07, attack: 0.01, at: end, out });
+    let stopped = false;
+    return () => {
+      if (stopped || !this.ctx) return;
+      stopped = true;
+      const n = c.currentTime;
+      out.gain.setValueAtTime(out.gain.value, n);
+      out.gain.linearRampToValueAtTime(0, n + 0.25);
+      setTimeout(() => out.disconnect(), 400);
+    };
   }
 
   play(name) {
