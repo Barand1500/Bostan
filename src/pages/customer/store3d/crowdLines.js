@@ -131,9 +131,18 @@ export function generalLine({ mem, tip = 'market', rnd = Math.random } = {}) {
   return { pid: null, segs: [S(t)], text: t };
 }
 
-/** Oyuncu yakından bakınca: çoğunlukla "Merhaba!" */
-export function greetLine({ mem, xmas = false }) {
+/** Süse göre tebrik: [ilk, sonrakiler] (müşteriler, kasiyer) */
+export const FEST_SOZ = {
+  yilbasi: ['Mutlu yıllar!', 'İyi yıllar!'],
+  ramazan: ['Bayramınız mübarek olsun!', 'İyi bayramlar!'],
+  nisan23: ['Bayramınız kutlu olsun!', 'İyi bayramlar!'],
+  ekim29: ['Bayramınız kutlu olsun!', 'İyi bayramlar!'],
+};
+
+/** Oyuncu yakından bakınca: çoğunlukla "Merhaba!"; Yılbaşında ve bayramlarda tebrik (sus: engine.sus) */
+export function greetLine({ mem, sus = null }) {
   const n = mem.greet++;
-  const t = n % 3 === 2 ? 'İyi alışverişler!' : xmas ? (n % 3 ? 'İyi yıllar!' : 'Mutlu yıllar!') : 'Merhaba!';
+  const f = FEST_SOZ[sus];
+  const t = n % 3 === 2 ? 'İyi alışverişler!' : f ? f[n % 3 ? 1 : 0] : 'Merhaba!';
   return { pid: null, segs: [S(t)], text: t };
 }

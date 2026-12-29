@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { DIM } from './layout';
 import { canvasTex, mergeAll, quad } from './world';
 import { FONT, makeCanvas } from './art';
-import { ARM, BN, buildFigure, poseFigure } from './crowdFigures';
+import { ARM, BN } from './crowdFigures';
+import { GREETER, makeGreeter } from './greeter';
+import { at, box, bulbs, cyl, seeded, sph, tint, vmat } from './festKit';
 
 /*
- * Yılbaşı süsü (Ayarlar > 3D Mağaza > Sahne > Yılbaşı Süsü; utils/magaza3d.js isYilbasi).
+ * Yılbaşı süsü (Ayarlar > 3D Mağaza > Sahne > Bayram ve Yılbaşı Süsü; utils/magaza3d.js activeSus). Bayramlar bayram.js'te.
  * - Fırsat adasının yerinde süslü Noel ağacı; fırsat ürünleri ağacın çevresinde dizili (decor.js buildTree'yi çağırır).
  * - Kapının yanında elindeki "Hoş geldiniz" kartonunu sallayan Noel Baba; yaklaşınca selam verir, el sallar.
  * - Dışarıda kar yağışı, karlı çimen, sayvanda, saksılarda ve pencere altlarında kar; sayvanda renkli ampuller,
@@ -24,112 +26,6 @@ const PINE = ['#2f7a55', '#3a8a5f', '#28694a'];
 /** Müşterilerin Yılbaşı giysisi (crowd.js, peers.js); teyze olduğu gibi kalır */
 export const XMAS_WEAR = { abi: 'noel', genc: 'elf', esnaf: 'atki', anne: 'boynuz', dede: 'noel', cocuk: 'noel' };
 export const peerWear = (hair, g) => (hair === 'flatcap' ? 'atki' : hair === 'bun' ? 'boynuz' : (Number(g) >>> 0) % 2 ? 'noel' : 'elf');
-
-/** Noel Baba: kapının solunda, sayvanın altında; çuvalı dış yanında */
-export const SANTA = { x: -(DIM.DOOR_W / 2 + 1.35), z: 1.3 };
-export const santaSolid = () => ({ x0: SANTA.x - 0.95, x1: SANTA.x + 0.36, z0: SANTA.z - 0.4, z1: SANTA.z + 0.38, kind: 'person' });
-
-const _m = new THREE.Matrix4();
-const _q = new THREE.Quaternion();
-const _e = new THREE.Euler();
-const _p = new THREE.Vector3();
-const _s = new THREE.Vector3();
-const _c = new THREE.Color();
-const _v = new THREE.Vector3();
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const angDiff = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-/** Ölçek → dönüş → konum */
-function at(g, x = 0, y = 0, z = 0, r = [0, 0, 0], s = [1, 1, 1]) {
-  _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(r[0], r[1], r[2])), _s.set(s[0], s[1], s[2]));
-  return g.applyMatrix4(_m);
-}
-
-/** Köşe rengi: yalnız konum, normal, renk kalır (birleştirmede öznitelikler aynı olsun) */
-function tint(g, color) {
-  const geo = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
-  if (!geo.attributes.normal) geo.computeVertexNormals();
-  const n = geo.attributes.position.count;
-  _c.set(color);
-  const a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return geo;
-}
-
-const cyl = (r0, r1, h, seg = 12) => new THREE.CylinderGeometry(r0, r1, h, seg);
-const sph = (r, w = 10, h = 8) => new THREE.SphereGeometry(r, w, h);
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const vmat = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, ...o });
-
-function seeded(seed) {
-  let s = seed;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
-}
-
-/** Hale dokusu (ampullerin ışıltısı) */
-function haloTex() {
-  const c = makeCanvas(64, 64);
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.25, 'rgba(255,255,255,0.5)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 64, 64);
-  return canvasTex(c, { mip: false, once: true });
-}
-
-/**
- * Yanıp sönen ampuller: örnekli küçük küreler ve çevrelerinde ışıltı (tek parçacık bulutu).
- * list: [{ x, y, z, c }]; dönen: { group, update(dt, t) }
- */
-function bulbs(list, { r = 0.026, halo = 0.2, reduced = false, chase = false } = {}) {
-  const group = new THREE.Group();
-  if (!list.length) return { group, update() {} };
-  const geo = sph(r, 8, 6);
-  geo.scale(1, 1.25, 1);
-  const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false }), list.length);
-  const pos = new Float32Array(list.length * 3);
-  const col = new Float32Array(list.length * 3);
-  const base = list.map((b, i) => {
-    inst.setMatrixAt(i, _m.makeTranslation(b.x, b.y, b.z));
-    inst.setColorAt(i, _c.set(b.c));
-    pos.set([b.x, b.y, b.z], i * 3);
-    const c = new THREE.Color(b.c);
-    col.set([c.r, c.g, c.b], i * 3);
-    return c;
-  });
-  inst.instanceMatrix.needsUpdate = true;
-  inst.computeBoundingSphere();
-  inst.raycast = () => {};
-  group.add(inst);
-  const pg = new THREE.BufferGeometry();
-  pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  pg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: halo, map: haloTex(), vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  pts.raycast = () => {};
-  group.add(pts);
-  let acc = 1;
-  const update = (dt, t) => {
-    if (reduced) return;
-    acc += dt;
-    if (acc < 0.08) return;
-    acc = 0;
-    for (let i = 0; i < base.length; i++) {
-      const k = chase
-        ? 0.5 + 0.5 * Math.max(0, Math.sin(t * 2.2 - i * 0.55))
-        : 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t * (1.1 + (i % 5) * 0.33) + i * 2.17));
-      _c.copy(base[i]).multiplyScalar(k);
-      inst.setColorAt(i, _c);
-      col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
-    }
-    inst.instanceColor.needsUpdate = true;
-    pg.attributes.color.needsUpdate = true;
-  };
-  return { group, update };
-}
 
 /** Kurdele ve fiyonklu hediye paketi (merkez x, z; zemin y) */
 function gift(list, x, y, z, w, h, d, ry, body, ribbon, bow = true) {
@@ -601,18 +497,12 @@ export function buildXmas(e) {
     }
   }
 
-  /* ---------- Noel Baba, çuvalı ve kartonu ---------- */
+  /* ---------- Noel Baba, çuvalı ve kartonu (karşılayıcı: greeter.js) ---------- */
   const SPEC = {
     key: 'noel', santa: true, wear: 'noel', scale: 1.12, belly: 1.22, skin: '#f2c4a6', hair: 'bald', hairC: FUR, top: XRED, bottom: XRED,
     collar: FUR, shoes: '#2a2730', hand: '#f3f0ea', mustache: FUR, brows: FUR,
   };
   const fmat = vmat({ roughness: 0.72 });
-  const f = buildFigure(SPEC, fmat);
-  f.mesh.scale.setScalar(SPEC.scale);
-  f.mesh.position.set(SANTA.x, 0, SANTA.z);
-  f.mesh.frustumCulled = false;
-  group.add(f.mesh);
-  const baseYaw = Math.atan2(0 - SANTA.x, 7 - SANTA.z);
   // Karton: sağ elde, kolun dönüşünün tersiyle dik tutulur
   const st = canvasTex(signCanvas(), { aniso: mobile ? 2 : 8, once: true });
   texs.push(st);
@@ -631,7 +521,20 @@ export function buildXmas(e) {
   holder.rotation.order = 'ZYX';
   holder.position.set(0, -ARM - 0.015, 0.02);
   holder.add(sign);
-  f.bones[BN.armR].add(holder);
+  const greeter = makeGreeter(e, {
+    spec: SPEC, mat: fmat, scale: SPEC.scale, sound: 'bells',
+    line: (leaving, n) => (leaving ? ['Mutlu yıllar!', 'Yine bekleriz.'] : ['Ho ho ho!', n > 1 ? 'Yine hoş geldiniz!' : 'Hoş geldiniz!']),
+    // Kartonu tutan kol yukarıda, yavaşça sağa sola sallanır
+    hold: (f, t) => {
+      const sw = reduced ? 0 : Math.sin(t * 2.4);
+      const rx = 0.3;
+      const rz = -2.2 + sw * 0.2;
+      f.bones[BN.armR].rotation.set(rx, 0, rz);
+      holder.rotation.set(-rx, 0, -rz + sw * 0.18);
+    },
+  });
+  group.add(greeter.mesh);
+  greeter.f.bones[BN.armR].add(holder);
   // Çuval: kalın kumaş, ağzı altın iple bağlı, içinden paketler görünür
   const sack = [];
   sack.push(tint(at(sph(0.27, 16, 12), 0, 0.3, 0, [0, 0, 0], [1, 1.12, 0.9]), '#8c5a3c'));
@@ -640,99 +543,12 @@ export function buildXmas(e) {
   gift(sack, -0.03, 0.62, 0.01, 0.15, 0.14, 0.13, 0.4, ACC, GOLD, false);
   gift(sack, 0.06, 0.6, -0.04, 0.11, 0.17, 0.1, -0.3, XRED, FUR, false);
   const sackM = new THREE.Mesh(mergeAll(sack), fmat);
-  sackM.position.set(SANTA.x - 0.62, 0, SANTA.z - 0.08);
+  sackM.position.set(GREETER.x - 0.62, 0, GREETER.z - 0.08);
   sackM.rotation.y = 0.6;
   sackM.raycast = () => {};
   group.add(sackM);
 
-  // Selam balonu (müşteri balonlarıyla aynı görünüm)
-  const host = e.canvas.parentElement;
-  const layer = host && !e.edit ? document.createElement('div') : null;
-  let bub = null;
-  if (layer) {
-    layer.className = 's3-crowd';
-    layer.setAttribute('aria-hidden', 'true');
-    const el = document.createElement('div');
-    el.className = 's3-say';
-    const inn = document.createElement('div');
-    inn.className = 's3-say-in';
-    el.appendChild(inn);
-    layer.appendChild(el);
-    host.appendChild(layer);
-    bub = { el, inn, until: 0, w: 0, h: 0 };
-  }
-  const S = { yaw: baseYaw, head: 0, pitch: 0, wave: 0, laugh: 0, talk: 0, cool: 1.2, blink: 0, blinkIn: 2, greeted: 0 };
-  const pose = { phase: 0, walk: 0, lean: 0, twist: 0, headYaw: 0, headPitch: 0, headRoll: 0, blink: false, mouth: 0, heldL: 0, heldR: 0, fill: 0, reach: 0, reachSide: 'L', reachA: 1.2, wave: 0, waveSide: 'L', t: 0, sway: 0 };
-  const greet = (t) => {
-    const leaving = Math.cos(e.yaw) < -0.2; // dışarı bakıyor: mağazadan çıkıyor
-    S.greeted++;
-    S.wave = 2.2;
-    S.laugh = leaving ? 0 : 1.3;
-    S.talk = 1.5;
-    e.sound?.play('bells');
-    if (!bub) return;
-    const b = document.createElement('b');
-    if (leaving) { b.textContent = 'Mutlu yıllar!'; bub.inn.replaceChildren(b, ' Yine bekleriz.'); }
-    else { b.textContent = 'Ho ho ho!'; bub.inn.replaceChildren(b, S.greeted > 1 ? ' Yine hoş geldiniz!' : ' Hoş geldiniz!'); }
-    bub.until = t + 4.2;
-    bub.w = 0;
-  };
-  const place = (t, d) => {
-    if (!bub) return;
-    const busy = e.mode === 'kasa' || e.paused || e.mode === 'edit';
-    if (busy || t > bub.until || d > 16) { bub.el.classList.remove('is-on'); return; }
-    const W = e.canvas.clientWidth;
-    const H = e.canvas.clientHeight;
-    _v.set(SANTA.x, f.top * SPEC.scale + 0.1, SANTA.z).project(e.camera);
-    if (_v.z > 1 || _v.z < -1) { bub.el.classList.remove('is-on'); return; }
-    if (!bub.w) { bub.w = bub.inn.offsetWidth; bub.h = bub.inn.offsetHeight + 8; }
-    const x = clamp((_v.x * 0.5 + 0.5) * W, bub.w / 2 + 8, W - bub.w / 2 - 8);
-    const y = clamp((-_v.y * 0.5 + 0.5) * H, (mobile ? 126 : 76) + bub.h, H - 40);
-    bub.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-    bub.el.classList.add('is-on');
-  };
-  const santa = (dt, t) => {
-    const px = e.pos.x;
-    const pz = e.pos.y;
-    const dx = px - SANTA.x;
-    const dz = pz - SANTA.z;
-    const d = Math.hypot(dx, dz);
-    const near = !e.edit && d < 10 && pz > 0.2;
-    if (d > 40 && !near) { if (bub) bub.el.classList.remove('is-on'); return; }
-    const want = near ? Math.atan2(dx, dz) : baseYaw;
-    const tgt = baseYaw + clamp(angDiff(want - baseYaw), -0.6, 0.6);
-    S.yaw += angDiff(tgt - S.yaw) * Math.min(1, dt * 2);
-    const hd = near ? clamp(angDiff(want - S.yaw), -0.85, 0.85) : (reduced ? 0 : Math.sin(t * 0.45) * 0.3);
-    S.head += (hd - S.head) * Math.min(1, dt * 4);
-    const hp = near ? clamp(-Math.atan2(DIM.EYE - 1.6, Math.max(1, d)), -0.2, 0.25) : 0.05;
-    S.pitch += (hp - S.pitch) * Math.min(1, dt * 3);
-    S.cool -= dt;
-    if (near && d < 7.5 && S.cool <= 0 && e.mode !== 'kasa') { greet(t); S.cool = 24; }
-    S.wave = Math.max(0, S.wave - dt);
-    S.laugh = Math.max(0, S.laugh - dt);
-    S.talk = Math.max(0, S.talk - dt);
-    S.blinkIn -= dt;
-    if (S.blinkIn <= 0) { S.blink = 0.14; S.blinkIn = 2.4 + Math.random() * 3; }
-    S.blink = Math.max(0, S.blink - dt);
-    const lk = reduced ? 0 : Math.min(1, S.laugh * 3);
-    const wk = S.wave > 0 ? Math.min(1, Math.min(S.wave * 3, (2.2 - S.wave) * 4)) : 0;
-    Object.assign(pose, {
-      lean: -0.05 * lk, headYaw: S.head, headPitch: S.pitch - 0.14 * lk, headRoll: reduced ? 0 : Math.sin(t * 0.9) * 0.04,
-      blink: S.blink > 0, mouth: S.talk > 0 ? 0.35 + 0.35 * Math.sin(t * 17) : 0, wave: reduced ? 0 : wk, t,
-      sway: reduced ? 0 : Math.sin(t * 1.2) * 0.03,
-    });
-    poseFigure(f, pose);
-    f.bones[BN.hips].position.y += Math.abs(Math.sin(t * 11)) * 0.022 * lk;
-    // Kartonu tutan kol yukarıda, yavaşça sağa sola sallanır
-    const sw = reduced ? 0 : Math.sin(t * 2.4);
-    const rx = 0.3;
-    const rz = -2.2 + sw * 0.2;
-    f.bones[BN.armR].rotation.set(rx, 0, rz);
-    holder.rotation.set(-rx, 0, -rz + sw * 0.18);
-    f.mesh.rotation.y = S.yaw;
-    place(t, d);
-  };
-  updates.push(santa);
+  updates.push(greeter.update);
 
   group.add(new THREE.Mesh(mergeAll(xv), vmat({ roughness: 0.75 })));
   if (orn.length) group.add(new THREE.Mesh(mergeAll(orn), vmat({ roughness: 0.22, metalness: 0.45 })));
@@ -747,7 +563,7 @@ export function buildXmas(e) {
     for (const u of updates) u(dt, t);
   };
   const dispose = () => {
-    layer?.remove();
+    greeter.dispose();
     texs.forEach(t => t.dispose());
   };
   return { group, update, dispose };

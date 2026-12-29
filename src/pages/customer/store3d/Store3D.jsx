@@ -10,7 +10,9 @@ import StoreEngine from './engine';
 import { aisleAt, buildLayout, groupAisles } from './layout';
 import { buildStreetLayout } from './street';
 import { buildHighlights, money } from './highlights';
-import { DEFAULT_MAGAZA3D, isYilbasi, resolveTheme } from '../../../utils/magaza3d';
+import { stockFrac } from './packages';
+import { DEFAULT_MAGAZA3D, activeSus, resolveTheme } from '../../../utils/magaza3d';
+import { FEST_SOZ } from './crowdLines';
 import { orderChannels, sendOrder } from '../sendOrder';
 import CheckoutShow, { CashierSay } from './CheckoutShow';
 import Sound from './sound';
@@ -248,8 +250,8 @@ export default function Store3D({
   const sayRef = useRef(null);
 
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
-  // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
-  const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : 1}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
+  // Yapı (ürün kümesi, reyon, stok, raf doluluğu kademesi, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
+  const sig = useMemo(() => products.map(p => `${p.id}.${p.inStock === false ? 0 : stockFrac(p)}.${(p.categoryIds || [])[0] ?? ''}.${p.image || ''}`).join('|'), [products]);
   // Mağaza tipi: market (içeri girilir) ya da manav çarşısı (sokakta tezgahlar, street.js)
   const manav = config.tip === 'manav';
   // Mağaza Stüdyosu (yalnız market): elle verilen reyon yerleri ve reyona özel raf stilleri
@@ -259,10 +261,10 @@ export default function Store3D({
     cold: config.reyon?.soguk, pallets: config.goster?.koli !== false, place, shelf: shelfKey ? Object.fromEntries(JSON.parse(shelfKey)) : null,
   }), [manav, products, kids, catById, config.reyon, config.goster, place, shelfKey]);
   // Reyon düzeni, yerleşim ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
-  const buildKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf, manav ? null : config.duzen, manav ? null : config.markaLogo, manav ? null : config.yilbasi || 'oto', shelfKey]), [config, manav, shelfKey]);
-  // Yılbaşı süsü (yalnız market): Stüdyo'da Otomatik / Açık / Kapalı; otomatikte 15 Aralık - 7 Ocak
+  const buildKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf, manav ? null : config.duzen, manav ? null : config.markaLogo, manav ? null : config.sus || 'oto', shelfKey]), [config, manav, shelfKey]);
+  // Bayram ve Yılbaşı süsü (yalnız market): aynı anda yalnız biri; kasiyer de tebrik eder
   const [today] = useState(() => new Date());
-  const xmas = !manav && isYilbasi(config, today);
+  const sus = manav ? null : activeSus(config, today);
   // Etiket biçimi: Stüdyo'da sahne kurulmadan etiketler yeniden çizilir; müşteri ekranında mağaza yeniden kurulur
   const labelKey = useMemo(() => JSON.stringify([config.etiket, Object.entries(config.reyonOzel || {}).map(([k, v]) => [k, v.etiket || null])]), [config]);
   const cfgKey = edit ? 'edit' : `${buildKey}|${labelKey}`;
@@ -361,7 +363,7 @@ export default function Store3D({
   const kasaEv = useEffectEvent((type, d) => {
     if (type === 'arrive') {
       setKasa(k => k && { ...k, phase: 'scan' });
-      speak({ segs: [S(xmas ? 'Mutlu yıllar! ' : 'Hoş geldiniz! '), S('Hemen okutuyorum.')] }, 3600);
+      speak({ segs: [S(sus ? `${FEST_SOZ[sus][0]} ` : 'Hoş geldiniz! '), S('Hemen okutuyorum.')] }, 3600);
     } else if (type === 'line') {
       setKasa(k => k && { ...k, printed: Math.max(k.printed, d + 1) });
       if (d + 1 === Math.max(1, Math.ceil(okLines.length * 0.45))) {
@@ -395,7 +397,7 @@ export default function Store3D({
     if (r.error) { setKasa(k => k && { ...k, phase: 'ready', kanal: null, err: r.error }); return; }
     setKasa(k => k && { ...k, phase: 'sent', sent: { ...r.order, lines, sum } });
     engRef.current?.kasaSent();
-    speak({ segs: [S(xmas ? 'Teşekkürler, mutlu yıllar!' : 'Teşekkürler, yine bekleriz!')] }, 4200);
+    speak({ segs: [S(sus === 'yilbasi' ? 'Teşekkürler, mutlu yıllar!' : sus ? 'Teşekkürler, iyi bayramlar!' : 'Teşekkürler, yine bekleriz!')] }, 4200);
     onSent?.(r.order, { quiet: true });
   };
   const kasaGo = (pid) => {

@@ -159,6 +159,8 @@
 .m3s-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; border-radius: 12px; background: var(--bx-paper-2); }
 .m3s-seg button { height: 34px; text-align: center; border-radius: 9px; font-size: 13px; font-weight: 650; color: var(--bx-mute); transition: background .2s, color .2s, box-shadow .2s; }
 .m3s-seg button.is-on { background: #fff; color: var(--bx-accent-deep); box-shadow: var(--bx-sh-1); }
+.m3s-seg.is-grid { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+.m3s-seg.is-grid button { padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .m3s-checks { margin: 0 -10px; }
 .m3s-checks li { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; }

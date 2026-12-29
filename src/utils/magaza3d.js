@@ -20,8 +20,9 @@
  *   reyonOzel: kök kategori id'sine göre tek reyonun ayarı: { raf (SHELVES), etiket (etiketle aynı biçim) }
  *   markaLogo: logosu yüklenmiş markaların yerleri (yalnız market): uc (raf uçlarındaki mavi pano), tabela (reyon
  *             tabelasının altındaki şerit), giris (kapının iç üstündeki marka şeridi); açık/kapalı
- *   yilbasi : Yılbaşı süsü (yalnız market): YILBASI anahtarı. oto: 15 Aralık - 7 Ocak arası kendiliğinden açılır.
- *             Açıkken Fırsat Köşesi Noel ağacı olur, kapıda Noel Baba karşılar, dışarıda kar yağar, müşteriler şapka takar.
+ *   sus     : Bayram ve Yılbaşı süsü (yalnız market): SUSLER anahtarı; aynı anda yalnız biri açık olur.
+ *             oto: tarihe göre (Yılbaşı, Ramazan Bayramı, 23 Nisan, 29 Ekim). Eski 'yilbasi' ayarı okunurken buna çevrilir.
+ *             Yılbaşında Fırsat Köşesi Noel ağacı olur, kapıda Noel Baba karşılar; bayramlarda bayraklar ve fenerler (bayram.js).
  */
 
 export const STORE_TYPES = {
@@ -87,23 +88,46 @@ export const MARKA_LOGO = [
 ];
 export const DEFAULT_MARKA_LOGO = { uc: true, tabela: false, giris: true };
 
-// Yılbaşı süsü: tarihe göre kendiliğinden, her zaman açık ya da kapalı
-export const YILBASI = {
-  oto: { label: 'Otomatik', desc: '15 Aralık ile 7 Ocak arasında kendiliğinden açılır' },
-  acik: { label: 'Açık', desc: 'Tarihten bağımsız olarak hep açık' },
-  kapali: { label: 'Kapalı', desc: 'Yılbaşı süsü hiç görünmez' },
+// Bayram ve Yılbaşı süsü: tek seçim, aynı anda yalnız biri. Otomatikte tarihe göre seçilir.
+export const SUSLER = {
+  oto: { label: 'Otomatik', desc: 'Tarihe göre kendiliğinden açılır: Yılbaşı (15 Aralık - 7 Ocak), Ramazan Bayramı, 23 Nisan ve 29 Ekim haftası' },
+  kapali: { label: 'Kapalı', desc: 'Hiçbir süs görünmez' },
+  yilbasi: { label: 'Yılbaşı', desc: 'Noel ağacı, kapıda Noel Baba, kar ve ışıklar' },
+  ramazan: { label: 'Ramazan Bayramı', short: 'Ramazan', desc: 'Fenerler, kapının üstünde ay yıldız, kapıda şeker ikramı' },
+  nisan23: { label: '23 Nisan', desc: 'Bayrak dizileri, balonlar, kapıda bayrak sallayan çocuk' },
+  ekim29: { label: '29 Ekim', desc: 'Cephede dalgalanan bayraklar, bayrak dizileri, kapıda bayrak sallayan esnaf' },
 };
+export const SUS_TEMA = ['yilbasi', 'ramazan', 'nisan23', 'ekim29'];
 
-/** Yılbaşı süsü şu an açık mı: market tipinde ve ayara göre (oto ise cihazın tarihine bakar) */
-export function isYilbasi(cfg, date = new Date()) {
-  if (!cfg || cfg.tip !== 'market') return false;
-  const v = cfg.yilbasi || 'oto';
-  if (v === 'acik') return true;
-  if (v === 'kapali') return false;
+// Ramazan Bayramı'nın ilk günü (Diyanet takvimi; 2028 ve sonrası tahmini, bir gün oynayabilir; pencere bunu karşılar).
+// 2032'den sonrası eklenmeli (2033'te bayram Yılbaşı penceresine düşer).
+const RAMAZAN = ['2026-03-20', '2027-03-09', '2028-02-26', '2029-02-14', '2030-02-04', '2031-01-24', '2032-01-14'];
+const dayNo = (y, m, d) => Math.round(Date.UTC(y, m, d) / 864e5);
+const RAMAZAN_D = RAMAZAN.map(s => { const [y, m, d] = s.split('-').map(Number); return dayNo(y, m - 1, d); });
+
+/** Tarihe göre süs: arefeden iki gün önce başlar, bayramın ertesi günü biter */
+export function susOfDate(date = new Date()) {
   const m = date.getMonth();
   const d = date.getDate();
-  return (m === 11 && d >= 15) || (m === 0 && d <= 7);
+  if ((m === 11 && d >= 15) || (m === 0 && d <= 7)) return 'yilbasi';
+  if (m === 3 && d >= 20 && d <= 24) return 'nisan23';
+  if (m === 9 && d >= 26 && d <= 30) return 'ekim29';
+  const n = dayNo(date.getFullYear(), m, d);
+  if (RAMAZAN_D.some(r => n >= r - 3 && n <= r + 3)) return 'ramazan';
+  return null;
 }
+
+/** Şu an açık süs (yalnız market): 'yilbasi' | 'ramazan' | 'nisan23' | 'ekim29' | null */
+export function activeSus(cfg, date = new Date()) {
+  if (!cfg || cfg.tip !== 'market') return null;
+  const v = cfg.sus || 'oto';
+  if (v === 'kapali') return null;
+  if (SUS_TEMA.includes(v)) return v;
+  return susOfDate(date);
+}
+
+/** Eski 'yilbasi' ayarı (oto / acik / kapali) tek süs seçimine */
+const susFromLegacy = (v) => (v === 'acik' ? 'yilbasi' : v === 'kapali' ? 'kapali' : 'oto');
 
 export const DEFAULT_MAGAZA3D = {
   acik: true,
@@ -117,7 +141,7 @@ export const DEFAULT_MAGAZA3D = {
   duzen: DEFAULT_DUZEN,
   reyonOzel: {},
   markaLogo: DEFAULT_MARKA_LOGO,
-  yilbasi: 'oto',
+  sus: 'oto',
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -240,7 +264,7 @@ export function parseMagaza3d(raw, legacyOn) {
   out.reyonOzel = parseReyonOzel(v.reyonOzel);
   const ml = obj(v.markaLogo) || {};
   MARKA_LOGO.forEach(({ key }) => { if (typeof ml[key] === 'boolean') out.markaLogo[key] = ml[key]; });
-  if (YILBASI[v.yilbasi]) out.yilbasi = v.yilbasi;
+  out.sus = SUSLER[v.sus] ? v.sus : susFromLegacy(v.yilbasi);
   return out;
 }
 

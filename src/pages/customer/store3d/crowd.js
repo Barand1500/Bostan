@@ -3,9 +3,10 @@ import { standFor } from './layout';
 import { collide, rayFree } from './nav';
 import { canvasTex } from './world';
 import * as art from './art';
-import { CAST, KID, SH_Y, buildFigure, poseFigure } from './crowdFigures';
+import { BN, CAST, KID, SH_Y, buildFigure, poseFigure } from './crowdFigures';
 import { generalLine, greetLine, newLineMemory, productLine } from './crowdLines';
 import { XMAS_WEAR } from './xmas';
+import { flagTexture, handFlag } from './bayram';
 import { BPM, DANCE_S, cheerPose, dancePose, resetRoot } from './danceMoves';
 import { money } from './highlights';
 
@@ -78,6 +79,9 @@ export function buildCrowd(engine) {
   const cam = engine.camera;
   const rnd = Math.random;
   const xmas = !!engine.xmas; // Yılbaşı: şapka, boynuz, atkı; çocuğun ağzında kaynana zırlatan
+  // 23 Nisan ve 29 Ekim: çocuk sol elinde bayrakla gezer (bayram.js); doku ilk çocukta çizilir
+  const wantFlag = engine.sus === 'nisan23' || engine.sus === 'ekim29';
+  let kidFlag = null;
   let hornAt = -99;
   const mem = newLineMemory();
   const group = new THREE.Group();
@@ -165,6 +169,7 @@ export function buildCrowd(engine) {
     a.stride = (Math.PI * 2) / (0.78 * spec.scale);
     if (spec.withKid && !mobile && !reduced) {
       a.kid = makeFig(KID, a);
+      if (wantFlag) a.kid.bones[BN.armL].add(handFlag(kidFlag ??= flagTexture({ w: 128, aniso: 2 })));
       a.kid.stride = (Math.PI * 2) / 0.5;
       a.kidOff = 0.72 * spec.scale;
     }
@@ -813,7 +818,7 @@ export function buildCrowd(engine) {
       a.greetCd = 50 + rnd() * 30;
       a.wave = reduced ? 0 : 1.8;
       a.waveSide = a.spec.item === 'basket' || a.spec.item === 'bag' || a.spec.item === 'cane' ? (a.spec.side === 'L' ? 'R' : 'L') : a.spec.hold === 'L' ? 'R' : 'L';
-      say(a, greetLine({ mem, xmas }), { dur: 2.4 });
+      say(a, greetLine({ mem, sus: engine.sus }), { dur: 2.4 });
     }
     // Oyuncu yakındaysa ona bakar; ürünü anlatırken omzunun üstünden oyuncuya döner ("Bakın, ...")
     if (!R && ((a.d < 3.2 && (a.st !== 'browse' || a.wave > 0)) || (a.addr > 0 && a.d < 5.5))) {
@@ -1061,7 +1066,7 @@ export function buildCrowd(engine) {
     } else if (!a.say) {
       a.wave = reduced ? 0 : 1.8;
       a.waveSide = a.spec.item === 'basket' || a.spec.item === 'bag' || a.spec.item === 'cane' ? (a.spec.side === 'L' ? 'R' : 'L') : 'L';
-      say(a, greetLine({ mem, xmas }), { force: true, dur: 2.4 });
+      say(a, greetLine({ mem, sus: engine.sus }), { force: true, dur: 2.4 });
     }
   }
 

@@ -9,6 +9,8 @@ import { DIM } from './layout';
  *   - Fotoğraf gövdenin önüne düz izdüşümle yapışır; yanlara ve üste fotoğrafın kenar renkleri uzar,
  *     yan yüzler hafif gölgelenir. Önden bakınca ürün, fotoğrafın kendisi gibi görünür.
  *   - Yer varsa arkaya doğru 2-3 sıra dizilir; öndeki alınınca arkadaki görünür.
+ *   - Raf doluluğu stoğa göre (stockFrac): stok azaldıkça ürünün son yüzleri boşalır; yüzde kaç olduğu kademelidir,
+ *     tam stok miktarı rafa yansımaz (müşteri ekranında stok miktarı gizli olabilir).
  * Bir koridordaki bütün ürünler iki InstancedMesh ile çizilir (ince ve kaba gövde). Biçim gölgelendiricide
  * hesaplanır: tek geometri, örnek başına siluet bilgisi. Seçme için görünmez, ucuz bir vekil (ön yüz + orta kanat).
  */
@@ -269,6 +271,34 @@ export function instanced(geo, mat, cap) {
   return mesh;
 }
 
+/* ---------- Stoğa göre doluluk ---------- */
+
+/**
+ * Ürünün raf doluluğu (0-1]: stok bilinmiyorsa dolu. Kademeler "Stokta Az" eşiğiyle (highlights.js, 5) uyumlu.
+ * Stokta işaretli ama miktarı 0 ya da eksi: tek ürün kalmış gibi.
+ */
+export function stockFrac(p) {
+  const s = p?.stokMiktari;
+  if (s == null || !Number.isFinite(s)) return 1;
+  if (s <= 0) return 0.01;
+  if (s <= 5) return 0.25;
+  if (s <= 20) return 0.5;
+  if (s <= 50) return 0.75;
+  return 1;
+}
+
+/**
+ * Ürünün k. yüzündeki sıra sayısı (n: ürünün yüz sayısı, rows: o yüze sığan sıra). Yüzler sırayla dolar: ilk yüz her
+ * zaman dolu, sondakiler boşalır; kesirli kalan yüz yarım derinlikte. Tek yüzlü üründe doluluk derinliğe yansır.
+ */
+export function facingFill(frac, k, n, rows) {
+  if (frac >= 1) return rows;
+  const u = frac * n;
+  if (k >= Math.max(1, Math.ceil(u - 1e-6))) return 0;
+  const part = u - k;
+  return part >= 1 ? rows : Math.max(1, Math.round(part * rows));
+}
+
 /* ---------- Bir koridorun paketleri ---------- */
 
 const _m = new THREE.Matrix4();
@@ -293,6 +323,11 @@ export function createRack({ a, tex, cellXY, size, items, mobile = false, cold =
     if (a.products[s.pi].p.inStock === false) { slotQuad.push(-1); return; }
     slotQuad.push(quadSlot.length);
     quadSlot.push(si);
+  });
+  // Her yüzün ürün içindeki sırası (k), ürünün yüz sayısı (n) ve stok doluluğu
+  const fillOf = quadSlot.map(si => {
+    const pr = a.products[a.slots[si].pi];
+    return { k: pr.slots.indexOf(si), n: pr.slots.length, frac: stockFrac(pr.p) };
   });
   const cap = quadSlot.length * maxRows;
   const mat = packMaterial(tex, cold ? 0xe4eeff : 0xffffff);
@@ -350,7 +385,8 @@ export function createRack({ a, tex, cellXY, size, items, mobile = false, cold =
     quadSlot.forEach((si, q) => {
       const s = a.slots[si];
       const it = items[s.pi];
-      const rows = lod ? 1 : rowsOf(it);
+      const fo = fillOf[q];
+      const rows = facingFill(fo.frac, fo.k, fo.n, lod ? 1 : rowsOf(it));
       const M = it.coarse || lod ? C : F;
       for (let r = 0; r < rows; r++) {
         if (r === 0 && hidden.has(si)) continue;
@@ -360,7 +396,7 @@ export function createRack({ a, tex, cellXY, size, items, mobile = false, cold =
       const xf = s.faceX - s.nx * FRONT;
       const xb = s.faceX - s.nx * (FRONT + Math.min(AVAIL, rows * (it.d + GAP)));
       const y0 = s.y;
-      const y1 = s.y + it.h;
+      const y1 = s.y + (rows ? it.h : 0); // boş yüz seçilmez (vekil yassılır)
       const hw = it.w / 2;
       const o = q * 24;
       const v = [xf, y0, s.z - hw, xf, y0, s.z + hw, xf, y1, s.z + hw, xf, y1, s.z - hw,

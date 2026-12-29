@@ -6,7 +6,7 @@ import { ROTATABLE, snapshotDuzen } from '../customer/store3d/editor';
 import { presetDuzen } from '../customer/store3d/layout';
 import { fold } from '../customer/facts';
 import {
-  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, MARKA_LOGO, SAKSILAR, SHELVES, YILBASI, etiketOf, isYilbasi,
+  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, MARKA_LOGO, SAKSILAR, SHELVES, SUSLER, activeSus, etiketOf,
 } from '../../utils/magaza3d';
 import { I } from './icons';
 import { Switch } from './ui';
@@ -591,14 +591,14 @@ export default function Magaza3DStudio({
                 </li>
               ))}
             </ul>
-            <div className="m3s-h"><b>Yılbaşı Süsü</b><small>Noel ağacı, kapıda Noel Baba, kar ve ışıklar</small></div>
+            <div className="m3s-h"><b>Bayram ve Yılbaşı Süsü</b><small>Aynı anda yalnız biri açık olur</small></div>
             <div className="m3s-fld">
-              <div className="m3s-seg" role="radiogroup" aria-label="Yılbaşı süsü">
-                {Object.entries(YILBASI).map(([k, o]) => (
-                  <button key={k} type="button" role="radio" aria-checked={(v.yilbasi || 'oto') === k} className={(v.yilbasi || 'oto') === k ? 'is-on' : ''} onClick={() => patch(c => ({ ...c, yilbasi: k }))}>{o.label}</button>
+              <div className="m3s-seg is-grid" role="radiogroup" aria-label="Bayram ve Yılbaşı süsü">
+                {Object.entries(SUSLER).map(([k, o]) => (
+                  <button key={k} type="button" role="radio" aria-checked={(v.sus || 'oto') === k} className={(v.sus || 'oto') === k ? 'is-on' : ''} onClick={() => patch(c => ({ ...c, sus: k }))} title={o.label}>{o.short || o.label}</button>
                 ))}
               </div>
-              <small className="m3s-fld-note">{YILBASI[v.yilbasi || 'oto'].desc}{(v.yilbasi || 'oto') === 'oto' ? (isYilbasi(v) ? '. Şu an açık.' : '. Şu an kapalı.') : '.'}</small>
+              <small className="m3s-fld-note">{SUSLER[v.sus || 'oto'].desc}.{(v.sus || 'oto') === 'oto' ? (activeSus(v) ? ` Şu an açık: ${SUSLER[activeSus(v)].label}.` : ' Şu an hiçbiri açık değil.') : ''}</small>
             </div>
             <div className="m3s-h"><b>Yerleşimi Sıfırla</b><small>Elle eklediğiniz ve taşıdıklarınız ilk hallerine döner</small></div>
             <div className="m3s-row2 is-col">

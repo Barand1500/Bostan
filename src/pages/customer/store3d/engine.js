@@ -6,10 +6,10 @@ import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
 import { buildDecor, decorPlan } from './decor';
-import { DEFAULT_MAGAZA3D, etiketOf, isYilbasi, resolveTheme } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, activeSus, etiketOf, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
-import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
+import { PICK_TRIS, createRack, facingFill, itemCarton, itemFromCut, itemPlaceholder, stockFrac } from './packages';
 import { buildCrowd } from './crowd';
 import { buildPeers } from './peers';
 // Manav Çarşısı (Ayarlar > 3D Mağaza: tip = manav): sokak sahnesi ve kasalı tezgahlar
@@ -20,7 +20,9 @@ import StoreEditor from './editor';
 import CheckoutShow from './kasa';
 import DanceShow from './dance';
 import { DANCES } from './danceMoves';
-import { buildXmas, santaSolid } from './xmas';
+import { buildXmas } from './xmas';
+import { buildBayram } from './bayram';
+import { greeterSolid } from './greeter';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -250,10 +252,11 @@ export default class StoreEngine {
   /** Dekorun planı ve katı engelleri (fırsat adası, sepetler, saksılar da çarpışmaya ve yol bulmaya girer) */
   planDecor() {
     const L = this.layout;
-    // Yılbaşı süsü (xmas.js): Ayarlar'da Otomatik (15 Aralık - 7 Ocak), Açık ya da Kapalı
-    this.xmas = !this.street && isYilbasi(this.config);
+    // Bayram ve Yılbaşı süsü: aynı anda yalnız biri (Ayarlar'da Otomatik, Kapalı ya da biri seçili). Kapıda karşılayıcı durur.
+    this.sus = this.street ? null : activeSus(this.config);
+    this.xmas = this.sus === 'yilbasi';
     this.plan = this.street ? null : decorPlan(L, this.highlights, { mobile: this.mobile, duzen: this.config.duzen, afis: this.config.goster?.afis !== false, xmas: this.xmas });
-    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids, ...(this.xmas ? [santaSolid()] : [])];
+    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids, ...(this.sus ? [greeterSolid()] : [])];
     this.nav = buildNav({ ...L, solids: this.solids });
   }
 
@@ -267,8 +270,8 @@ export default class StoreEngine {
       dv: o.dv, cut: cutOf, signs: this.world.signs, plan: this.plan, describe: (p) => this.o.describe(p), products: o.products, xmas: this.xmas,
     });
     this.scene.add(this.decor.group);
-    // Yılbaşı: Noel Baba, kar, ampuller, girland, cam süsleri (ağaç decor.js'te)
-    if (this.xmas) { this.fest = buildXmas(this); this.scene.add(this.fest.group); }
+    // Yılbaşı: Noel Baba, kar, ampuller, girland, cam süsleri (ağaç decor.js'te); bayramlarda bayraklar, fenerler (bayram.js)
+    if (this.sus) { this.fest = this.xmas ? buildXmas(this) : buildBayram(this, this.sus); this.scene.add(this.fest.group); }
     if (this.street) applyStreetMood(this, this.config.manav?.saat); // gündüz, gün batımı, akşam
     else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
   }
@@ -328,8 +331,10 @@ export default class StoreEngine {
     this.layout.aisles.forEach(a => {
       if (this.street) return;
       const m = aisleMatrix(a); // Stüdyo'da döndürülmüş reyon
-      a.slots.forEach(s => {
-        if (a.products[s.pi].p.inStock === false) return;
+      a.slots.forEach((s, si) => {
+        const pr = a.products[s.pi];
+        if (pr.p.inStock === false) return;
+        if (!facingFill(stockFrac(pr.p), pr.slots.indexOf(si), pr.slots.length, 1)) return; // stoğu azalmış ürünün boş yüzü
         const g = new THREE.PlaneGeometry(0.42, DIM.ITEM_W * 1.02);
         g.rotateX(-Math.PI / 2);
         g.translate(s.faceX - s.nx * 0.25, s.y + 0.003, s.z);
