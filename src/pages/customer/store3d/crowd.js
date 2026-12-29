@@ -5,6 +5,7 @@ import { canvasTex } from './world';
 import * as art from './art';
 import { CAST, KID, SH_Y, buildFigure, poseFigure } from './crowdFigures';
 import { generalLine, greetLine, newLineMemory, productLine } from './crowdLines';
+import { XMAS_WEAR } from './xmas';
 import { money } from './highlights';
 
 /*
@@ -73,6 +74,8 @@ export function buildCrowd(engine) {
   const host = engine.canvas.parentElement;
   const cam = engine.camera;
   const rnd = Math.random;
+  const xmas = !!engine.xmas; // Yılbaşı: şapka, boynuz, atkı; çocuğun ağzında kaynana zırlatan
+  let hornAt = -99;
   const mem = newLineMemory();
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
@@ -129,7 +132,7 @@ export function buildCrowd(engine) {
   const proxyGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
   const makeFig = (spec, a) => {
-    const f = buildFigure(spec, mat);
+    const f = buildFigure(xmas ? { ...spec, wear: XMAS_WEAR[spec.key], horn: !!spec.kid } : spec, mat);
     f.mesh.scale.setScalar(spec.scale);
     group.add(f.mesh);
     // Seçme vekili (görünmez kutu): gövde ve önde itilen
@@ -400,6 +403,15 @@ export function buildCrowd(engine) {
     a.st = 'think';
     a.t = 0;
     a.wait = 0.15;
+  }
+
+  // Kasa gösterisi (kasa.js): oyuncu kasadayken müşteriler kasaya gelmez; oraya giden ya da orada olan yer değiştirir
+  const HOLD = { hold: true };
+  function holdPay(on) {
+    if (on) {
+      if (payBusy && payBusy !== HOLD) giveWay(payBusy);
+      payBusy = HOLD;
+    } else if (payBusy === HOLD) payBusy = null;
   }
 
   /* ---------- Yürüme: yol izleme, yana çekilme, itilme ---------- */
@@ -732,7 +744,7 @@ export function buildCrowd(engine) {
       a.greetCd = 50 + rnd() * 30;
       a.wave = reduced ? 0 : 1.8;
       a.waveSide = a.spec.item === 'basket' || a.spec.item === 'bag' || a.spec.item === 'cane' ? (a.spec.side === 'L' ? 'R' : 'L') : a.spec.hold === 'L' ? 'R' : 'L';
-      say(a, greetLine({ mem }), { dur: 2.4 });
+      say(a, greetLine({ mem, xmas }), { dur: 2.4 });
     }
     // Oyuncu yakındaysa ona bakar; ürünü anlatırken omzunun üstünden oyuncuya döner ("Bakın, ...")
     if ((a.d < 3.2 && (a.st !== 'browse' || a.wave > 0)) || (a.addr > 0 && a.d < 5.5)) {
@@ -789,11 +801,24 @@ export function buildCrowd(engine) {
         const up = a.st === 'browse' ? -0.3 : -0.12; // rafa ya da annesine bakar
         Object.assign(pose, {
           phase: k.phase, walk: k.walk * (reduced ? 0.7 : 1), lean: 0, twist: 0, headYaw: a.st === 'browse' ? clamp(angDiff(k.r, a.goal?.face ?? k.r), -0.8, 0.8) : (reduced ? 0 : Math.sin(clock * 0.9) * 0.3),
-          headPitch: up, headRoll: 0, blink: k.blink > 0, mouth: 0, heldL: 0, heldR: 0, fill: 0, reach: 0, wave: 0, sway: 0,
+          headPitch: up, headRoll: 0, blink: k.blink > 0, mouth: 0, heldL: 0, heldR: 0, fill: 0, reach: 0, wave: 0, sway: 0, horn: hornOf(k, dt),
         });
         poseFigure(k, pose);
       }
     }
+  }
+
+  /** Kaynana zırlatan: birkaç saniyede bir üfler (kâğıt açılır, yakındaysa sesi duyulur) */
+  function hornOf(k, dt) {
+    if (!xmas || reduced) return 0;
+    k.hornIn = (k.hornIn ?? 2 + rnd() * 3) - dt;
+    if (k.hornIn <= 0) {
+      k.hornT = 1.1;
+      k.hornIn = 3.5 + rnd() * 4.5;
+      if (k.mesh.visible && clock - hornAt > 7 && Math.hypot(k.x - engine.pos.x, k.z - engine.pos.y) < 5.5) { hornAt = clock; engine.sound?.play('horn'); }
+    }
+    k.hornT = Math.max(0, (k.hornT || 0) - dt);
+    return k.hornT > 0 ? clamp(Math.min((1.1 - k.hornT) / 0.12, k.hornT / 0.28), 0, 1) : 0;
   }
 
   function blinkOf(f, dt) {
@@ -946,7 +971,7 @@ export function buildCrowd(engine) {
     } else if (!a.say) {
       a.wave = reduced ? 0 : 1.8;
       a.waveSide = a.spec.item === 'basket' || a.spec.item === 'bag' || a.spec.item === 'cane' ? (a.spec.side === 'L' ? 'R' : 'L') : 'L';
-      say(a, greetLine({ mem }), { force: true, dur: 2.4 });
+      say(a, greetLine({ mem, xmas }), { force: true, dur: 2.4 });
     }
   }
 
@@ -972,5 +997,5 @@ export function buildCrowd(engine) {
   }
 
   const pickables = figures.map(f => f.proxy);
-  return { group, pickables, update, hit, bubbleHit, hover, pick, some, dispose, agents };
+  return { group, pickables, update, hit, bubbleHit, hover, pick, some, dispose, agents, holdPay };
 }

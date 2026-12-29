@@ -132,8 +132,8 @@ export function generalLine({ mem, tip = 'market', rnd = Math.random } = {}) {
 }
 
 /** Oyuncu yakından bakınca: çoğunlukla "Merhaba!" */
-export function greetLine({ mem }) {
+export function greetLine({ mem, xmas = false }) {
   const n = mem.greet++;
-  const t = n % 3 === 2 ? 'İyi alışverişler!' : 'Merhaba!';
+  const t = n % 3 === 2 ? 'İyi alışverişler!' : xmas ? (n % 3 ? 'İyi yıllar!' : 'Mutlu yıllar!') : 'Merhaba!';
   return { pid: null, segs: [S(t)], text: t };
 }

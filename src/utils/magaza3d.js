@@ -20,6 +20,8 @@
  *   reyonOzel: kök kategori id'sine göre tek reyonun ayarı: { raf (SHELVES), etiket (etiketle aynı biçim) }
  *   markaLogo: logosu yüklenmiş markaların yerleri (yalnız market): uc (raf uçlarındaki mavi pano), tabela (reyon
  *             tabelasının altındaki şerit), giris (kapının iç üstündeki marka şeridi); açık/kapalı
+ *   yilbasi : Yılbaşı süsü (yalnız market): YILBASI anahtarı. oto: 15 Aralık - 7 Ocak arası kendiliğinden açılır.
+ *             Açıkken Fırsat Köşesi Noel ağacı olur, kapıda Noel Baba karşılar, dışarıda kar yağar, müşteriler şapka takar.
  */
 
 export const STORE_TYPES = {
@@ -85,6 +87,24 @@ export const MARKA_LOGO = [
 ];
 export const DEFAULT_MARKA_LOGO = { uc: true, tabela: false, giris: true };
 
+// Yılbaşı süsü: tarihe göre kendiliğinden, her zaman açık ya da kapalı
+export const YILBASI = {
+  oto: { label: 'Otomatik', desc: '15 Aralık ile 7 Ocak arasında kendiliğinden açılır' },
+  acik: { label: 'Açık', desc: 'Tarihten bağımsız olarak hep açık' },
+  kapali: { label: 'Kapalı', desc: 'Yılbaşı süsü hiç görünmez' },
+};
+
+/** Yılbaşı süsü şu an açık mı: market tipinde ve ayara göre (oto ise cihazın tarihine bakar) */
+export function isYilbasi(cfg, date = new Date()) {
+  if (!cfg || cfg.tip !== 'market') return false;
+  const v = cfg.yilbasi || 'oto';
+  if (v === 'acik') return true;
+  if (v === 'kapali') return false;
+  const m = date.getMonth();
+  const d = date.getDate();
+  return (m === 11 && d >= 15) || (m === 0 && d <= 7);
+}
+
 export const DEFAULT_MAGAZA3D = {
   acik: true,
   tip: 'market',
@@ -97,6 +117,7 @@ export const DEFAULT_MAGAZA3D = {
   duzen: DEFAULT_DUZEN,
   reyonOzel: {},
   markaLogo: DEFAULT_MARKA_LOGO,
+  yilbasi: 'oto',
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -219,6 +240,7 @@ export function parseMagaza3d(raw, legacyOn) {
   out.reyonOzel = parseReyonOzel(v.reyonOzel);
   const ml = obj(v.markaLogo) || {};
   MARKA_LOGO.forEach(({ key }) => { if (typeof ml[key] === 'boolean') out.markaLogo[key] = ml[key]; });
+  if (YILBASI[v.yilbasi]) out.yilbasi = v.yilbasi;
   return out;
 }
 

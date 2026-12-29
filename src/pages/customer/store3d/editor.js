@@ -100,7 +100,8 @@ export default class StoreEditor {
     });
     if (P.island) {
       const { x, z } = P.island;
-      items.push({ id: 'ada', kind: 'island', x, z, cx: x, cz: z, rot: 0, w: ISLAND_S, d: ISLAND_S, name: 'Fırsat Köşesi', box: { ...rectAt(x, z, ISLAND_S, ISLAND_S), y0: 0, y1: 1.35 } });
+      const tree = !!this.e.xmas; // Yılbaşında adanın yerinde Noel ağacı (xmas.js)
+      items.push({ id: 'ada', kind: 'island', x, z, cx: x, cz: z, rot: 0, w: ISLAND_S, d: ISLAND_S, name: tree ? 'Noel Ağacı' : 'Fırsat Köşesi', box: { ...rectAt(x, z, ISLAND_S, ISLAND_S), y0: 0, y1: tree ? 3.2 : 1.35 } });
     }
     {
       const { x, z, r = 0 } = P.baskets;
@@ -848,7 +849,7 @@ export default class StoreEditor {
         if (!p || !p.ok) { this.clearGhost(); this.cb.blocked?.(p?.why || 'Buraya konamaz'); return; }
         const same = D.it.kind === 'poster' ? (p.d === D.it.d && Math.abs(p.u - D.it.u) < 0.01) : (Math.abs(p.x - D.it.x) < 0.01 && Math.abs(p.z - D.it.z) < 0.01 && (p.r || 0) === (D.it.rot || 0));
         if (same) { this.clearGhost(); return; }
-        const text = { aisle: `${D.it.name} taşındı`, island: 'Fırsat Köşesi taşındı', basket: 'Sepet yığını taşındı', board: 'Reyon panosu taşındı', plant: `${D.it.name} taşındı`, poster: 'Afiş taşındı' }[D.it.kind];
+        const text = { aisle: `${D.it.name} taşındı`, island: `${D.it.name} taşındı`, basket: 'Sepet yığını taşındı', board: 'Reyon panosu taşındı', plant: `${D.it.name} taşındı`, poster: 'Afiş taşındı' }[D.it.kind];
         this.commit(this.patchFor(D.it, p), text, p.box);
         return;
       }

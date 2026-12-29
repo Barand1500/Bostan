@@ -130,6 +130,7 @@
 /* Alan */
 .m3s-fld { display: flex; flex-direction: column; gap: 8px; }
 .m3s-fld-l { font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--bx-mute-2); }
+.m3s-fld-note { font-size: 12.5px; line-height: 1.45; color: var(--bx-mute); }
 .m3s-fld-l em { margin-left: 4px; font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--bx-mute-2); }
 .m3s-cap { font-size: 11.5px; font-weight: 650; color: var(--bx-mute-2); }
 

@@ -6,7 +6,7 @@ import { buildNav, collide, rayFree } from './nav';
 import * as art from './art';
 import { buildWorld, buildCart, canvasTex, quad, mergeAll } from './world';
 import { buildDecor, decorPlan } from './decor';
-import { DEFAULT_MAGAZA3D, etiketOf, resolveTheme } from '../../../utils/magaza3d';
+import { DEFAULT_MAGAZA3D, etiketOf, isYilbasi, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import { PICK_TRIS, createRack, itemCarton, itemFromCut, itemPlaceholder } from './packages';
@@ -17,6 +17,8 @@ import { TAG } from './street-art';
 import { createStall, paintTag, tagQuad } from './crates';
 import { applyStreetMood, buildStreetDecor, buildStreetWorld } from './street-world';
 import StoreEditor from './editor';
+import CheckoutShow from './kasa';
+import { buildXmas, santaSolid } from './xmas';
 
 /*
  * 3D mağaza motoru (React'ten bağımsız). Yürüme, bakma, çarpışma, ürünleri yakına gelince yükleme,
@@ -202,6 +204,9 @@ export default class StoreEngine {
     this.onRestore = () => { this.makeEnv(); this.rebuild({ layout: this.layout, config: this.config, highlights: this.highlights }); };
     canvas.addEventListener('webglcontextrestored', this.onRestore);
     this.hover = { dirty: false, x: 0, y: 0, pid: null };
+    this.vs = { x: 0, y: 0 };   // görüntü kaydırma (px): kasada fiş paneli sağda ya da altta, sahne kalan alanın ortasına
+    this.vsTo = { x: 0, y: 0 };
+    this.cartBags = [];         // gönderilen siparişin kese kâğıtları: arabada kalır, yeni ürün gelince kalkar
     // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar)
     if (!this.edit && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
     // Canlı mağaza (peers.js): aynı anda gezen öteki müşteriler; oda canli.js'ten gelir, önizlemede ve Stüdyo'da yok
@@ -241,8 +246,10 @@ export default class StoreEngine {
   /** Dekorun planı ve katı engelleri (fırsat adası, sepetler, saksılar da çarpışmaya ve yol bulmaya girer) */
   planDecor() {
     const L = this.layout;
-    this.plan = this.street ? null : decorPlan(L, this.highlights, { mobile: this.mobile, duzen: this.config.duzen, afis: this.config.goster?.afis !== false });
-    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids];
+    // Yılbaşı süsü (xmas.js): Ayarlar'da Otomatik (15 Aralık - 7 Ocak), Açık ya da Kapalı
+    this.xmas = !this.street && isYilbasi(this.config);
+    this.plan = this.street ? null : decorPlan(L, this.highlights, { mobile: this.mobile, duzen: this.config.duzen, afis: this.config.goster?.afis !== false, xmas: this.xmas });
+    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids, ...(this.xmas ? [santaSolid()] : [])];
     this.nav = buildNav({ ...L, solids: this.solids });
   }
 
@@ -253,9 +260,11 @@ export default class StoreEngine {
     // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
     this.decor = (this.street ? buildStreetDecor : buildDecor)(this.layout, {
       highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced,
-      dv: o.dv, cut: cutOf, signs: this.world.signs, plan: this.plan, describe: (p) => this.o.describe(p), products: o.products,
+      dv: o.dv, cut: cutOf, signs: this.world.signs, plan: this.plan, describe: (p) => this.o.describe(p), products: o.products, xmas: this.xmas,
     });
     this.scene.add(this.decor.group);
+    // Yılbaşı: Noel Baba, kar, ampuller, girland, cam süsleri (ağaç decor.js'te)
+    if (this.xmas) { this.fest = buildXmas(this); this.scene.add(this.fest.group); }
     if (this.street) applyStreetMood(this, this.config.manav?.saat); // gündüz, gün batımı, akşam
     else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
   }
@@ -287,6 +296,7 @@ export default class StoreEngine {
     this.world.cashier?.dispose();
     this.decor.dispose();
     this.disposeTree(this.decor.group);
+    if (this.fest) { this.fest.dispose(); this.disposeTree(this.fest.group); this.fest = null; }
     this.disposeTree(this.world.root);
     if (this.routeMesh) this.buildRibbon(null);
     this.layout = layout;
@@ -634,9 +644,9 @@ export default class StoreEngine {
   setStick(x, y) { this.stick.x = x; this.stick.y = y; if (x || y) this.cancelAuto(); }
   getPose() { return { x: this.pos.x, z: this.pos.y, yaw: this.yaw, stop: this.tour?.i }; }
 
-  /** Canlı mağazada öbürlerine giden konum: yürürken ve girişte (r: bakış yönü, p: bakış eğimi) */
+  /** Canlı mağazada öbürlerine giden konum: yürürken, girişte ve kasada (r: bakış yönü, p: bakış eğimi) */
   livePose() {
-    if (this.mode !== 'walk' && this.mode !== 'intro') return null;
+    if (this.mode !== 'walk' && this.mode !== 'intro' && this.mode !== 'kasa') return null;
     return { x: this.pos.x, z: this.pos.y, r: this.yaw, p: this.pitch };
   }
 
@@ -728,7 +738,45 @@ export default class StoreEngine {
   walkToCheckout() {
     const k = this.layout.checkout;
     const st = k.stand || { x: k.x, z: k.z - 1.3, yaw: Math.PI };
-    this.walkToPoint(st.x, st.z, { faceYaw: st.yaw, done: () => { this.ring.visible = false; this.on.cart?.(); } });
+    this.walkToPoint(st.x, st.z, { faceYaw: st.yaw, done: () => { this.ring.visible = false; this.on.cart?.('arrived'); } });
+  }
+
+  /* ---------- Kasa gösterisi (kasa.js): ürünler banda, bip bip okutma, fiş ---------- */
+
+  /** lines: sepetin geçerli satırları [{ key, pid }]; başlarsa true */
+  startCheckout(lines) {
+    if (this.mode !== 'walk' || this.street || this.kasa || !this.layout.checkout || !lines?.length) return false;
+    if (this.route) this.cancelRoute();
+    this.auto = null;
+    this.ring.visible = false;
+    this.keys.clear();
+    this.stick.x = 0; this.stick.y = 0;
+    this.push = 0;
+    this.unlock();
+    this.setHover(null);
+    this.frame.visible = false;
+    this.mode = 'kasa';
+    this.kasa = new CheckoutShow(this, lines, {
+      cut: cutOf,
+      siteName: this.o.siteName,
+      on: (type, d) => {
+        if (type === 'done') { this.kasa = null; this.mode = 'walk'; this.vsTo.x = 0; this.vsTo.y = 0; }
+        this.on.kasa?.(type, d);
+      },
+    });
+    return true;
+  }
+  kasaSkip() { this.kasa?.skip(); }
+  kasaSent() { this.kasa?.sent(); }
+  endCheckout() { this.kasa?.leave(); this.vsTo.x = 0; this.vsTo.y = 0; }
+  kasaSay(el) { this.kasa?.setSay(el); }
+  kasaTalk(sec) { this.world.cashier?.speak(sec); }
+  /** Fiş paneline yer: sahnenin ortası sağdan x, alttan y piksel içeri kayar */
+  setViewShift(x, y) { this.vsTo.x = Math.max(0, x || 0); this.vsTo.y = Math.max(0, y || 0); }
+  adoptBag(g) { this.cartBags.push(g); }
+  clearBags() {
+    this.cartBags.forEach(g => this.disposeTree(g));
+    this.cartBags.length = 0;
   }
 
   /** Yol tarifi: yerde ürüne giden çizgi ve ürünün üstünde iğne; dönen mesafe metre */
@@ -918,6 +966,7 @@ export default class StoreEngine {
   /** Arabadaki ürünler: sepetin satırları (her satırdan en çok 3 kutu) */
   setBasket(lines, { initial = false } = {}) {
     this.cartItems = lines.length;
+    if (lines.length && this.cartBags.length && !this.kasa) this.clearBags(); // yeni alışveriş: eski torbalar kalkar
     const want = new Map();
     lines.forEach(l => {
       const n = Math.min(3, Math.max(1, Math.ceil(l.qty)));
@@ -1141,8 +1190,8 @@ export default class StoreEngine {
     if (mouse && !this.locked && !this.mobile && (!hit || hit.kind === 'floor')) { this.lock(); return; }
     if (!hit) return;
     if (hit.kind === 'product') this.pick(hit.rt, hit.si);
-    else if (hit.kind === 'cart') this.on.cart?.();
-    else if (hit.kind === 'checkout') this.walkToCheckout();
+    else if (hit.kind === 'cart') this.on.cart?.('cart');
+    else if (hit.kind === 'checkout') this.on.cart?.('checkout');
     else if (hit.kind === 'decor') this.decor.pick(hit, this);
     else if (hit.kind === 'crowd') this.crowd.pick(hit);
     else if (hit.kind === 'peer') this.on.peer?.(hit.id);
@@ -1401,6 +1450,7 @@ export default class StoreEngine {
       const s = 1 + Math.sin(this.t * 5) * 0.06;
       this.ring.scale.set(s, 1, s);
     }
+    if (this.kasa) return; // kasada arabayı gösteri yerleştirir
     // Araba: dönerken hafifçe geride kalır, yürürken sallanır
     const cg = this.cart.group;
     cg.rotation.y += (-this.turnRate * 0.05 - cg.rotation.y) * Math.min(1, dt * 6);
@@ -1430,9 +1480,33 @@ export default class StoreEngine {
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.fov = w / h < 0.9 ? 80 : 66;
-    this.camera.updateProjectionMatrix();
+    this.viewW = w;
+    this.viewH = h;
+    this.applyView();
+  }
+
+  /**
+   * Kamera: dik ekranda geniş açı. Kaydırma varken (kasada fiş paneli) görüntü daha geniş bir karenin parçası olarak
+   * çizilir: ölçek değişmez, sahnenin ortası panelin dışında kalan alanın ortasına gelir.
+   */
+  applyView() {
+    const cam = this.camera;
+    const w = this.viewW || 1;
+    const h = this.viewH || 1;
+    const base = w / h < 0.9 ? 80 : 66;
+    const { x: sx, y: sy } = this.vs;
+    if (sx < 0.5 && sy < 0.5) {
+      cam.clearViewOffset();
+      cam.aspect = w / h;
+      cam.fov = base;
+    } else {
+      const W = w + sx;
+      const H = h + sy;
+      cam.aspect = W / H;
+      cam.fov = (2 * Math.atan(Math.tan((base * Math.PI) / 360) * (H / h)) * 180) / Math.PI;
+      cam.setViewOffset(W, H, sx, sy, w, h);
+    }
+    cam.updateProjectionMatrix();
   }
 
   /** Uyarlanır çözünürlük: kareler sürekli yavaş geliyorsa (ekran kartı yetişemiyor) piksel yoğunluğu adım adım 1'e iner */
@@ -1468,6 +1542,18 @@ export default class StoreEngine {
     if (this.editor) this.editor.update(dt);
     else if (this.tour) this.tour.update(dt);
     else if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
+    this.kasa?.update(dt);
+    // Kasa fişine yer açarken görüntü yumuşakça kayar
+    const vs = this.vs;
+    const vt = this.vsTo;
+    if (vs.x !== vt.x || vs.y !== vt.y) {
+      const k = this.reduced ? 1 : Math.min(1, dt * 5);
+      vs.x += (vt.x - vs.x) * k;
+      vs.y += (vt.y - vs.y) * k;
+      if (Math.abs(vt.x - vs.x) < 0.5) vs.x = vt.x;
+      if (Math.abs(vt.y - vs.y) < 0.5) vs.y = vt.y;
+      this.applyView();
+    }
     this.updateDoors(dt);
     this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
     this.updateHand(dt);
@@ -1475,6 +1561,7 @@ export default class StoreEngine {
     this.updateBasket(dt);
     this.updateFx(dt);
     this.decor.update(dt, this.t, this);
+    this.fest?.update(dt, this.t);
     this.tStream -= dt;
     if (this.tStream <= 0) { this.tStream = 0.3; this.stream(); this.checkAisle(); }
     this.pumpQueue();
@@ -1492,7 +1579,7 @@ export default class StoreEngine {
     this.peers?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
-    if (moving || this.auto || this.tour || this.mode === 'intro') this.calm = 0; else this.calm += dt;
+    if (moving || this.auto || this.tour || this.mode === 'intro' || this.mode === 'kasa') this.calm = 0; else this.calm += dt;
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
     if (!this.edit && !this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
     this.editor?.frame();
@@ -1518,6 +1605,8 @@ export default class StoreEngine {
     c.removeEventListener('wheel', this.onWheel);
     c.removeEventListener('contextmenu', this.onCtx);
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); });
+    this.kasa?.dispose();
+    this.kasa = null;
     this.crowd?.dispose();
     this.peers?.dispose();
     this.editor?.dispose();
@@ -1534,6 +1623,7 @@ export default class StoreEngine {
     });
     this.world.cashier?.dispose();
     this.decor.dispose();
+    this.fest?.dispose();
     this.routeTex.dispose();
     this.routeMat.dispose();
     this.envRT.dispose();

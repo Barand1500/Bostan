@@ -720,13 +720,14 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   };
 
   /* ---------- Son sipariş ---------- */
-  const onSent = useCallback((o) => {
+  // quiet: 3D Mağaza'nın kasasından gönderildi; onay fişin üstündeki damgadır, ayrıca bilet açılmaz
+  const onSent = useCallback((o, { quiet = false } = {}) => {
     const keep = { no: o.no, at: o.at, items: o.items };
     setLastOrder(keep);
     writeLS(`cp3_last_${customer.id}`, keep);
     setCart({});
     setShowCart(false);
-    setTicket(o);
+    if (!quiet) setTicket(o);
   }, [customer.id]);
   const reorder = useCallback(() => {
     if (!lastOrder?.items?.length) return;
@@ -1116,6 +1117,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             cart={cart} cartLines={cartLines} cartSum={cartSum} cartCount={cartCount} onQty={onQty}
             covered={showCart || !!detail || !!ticket || showProfile || !!sheet || showLogout || !!zoom}
             onOpenCart={() => setShowCart(true)} onOpenProduct={openProduct}
+            customer={customer} siteSettings={siteSettings} kdvOn={gorunum.kdv} onSent={onSent}
             siteName={siteName} logo={logo} reduced={reduced} config={m3d} onClose={() => setStore3d(false)}
           />
         </Suspense>

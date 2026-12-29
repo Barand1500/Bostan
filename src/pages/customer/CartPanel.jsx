@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
-import { fmtQty, fmtRate, kdvLabel, normalizeWhatsApp, whatsappText } from './cart';
+import { fmtQty, fmtRate, kdvLabel } from './cart';
 import { nameText } from './facts';
 import { Money } from './Items';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
+import { orderChannels, sendOrder } from './sendOrder';
 
 /*
  * Sepet. Geniş ekranda sağda açık durur (alışverişe devam edilirken dolduğu görülür),
@@ -13,7 +14,6 @@ import QtyControl from './QtyControl';
  * Satır: çerçeveli resim, ad, "Koli · 315,84 ₺", "1 koli = 12 adet", miktar, sağda eski tutar üstte / yeni altta.
  * Gönder: yöneticinin açtığı kanallar (WhatsApp / e-posta) doğrudan düğme; ara adım yok.
  */
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1); };
 
 export default function CartPanel({ dock, customer, siteName, siteSettings, dv, kdvOn = true, lines, sum, onQty, onRemove, onClose, onSent, lastOrder, onReorder }) {
@@ -25,8 +25,7 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
   const panelRef = useRef(null);
   const drag = useRef(null);
 
-  const wa = normalizeWhatsApp(siteSettings?.siparis_whatsapp);
-  const mail = (siteSettings?.siparis_eposta || '').trim();
+  const { wa, mail } = orderChannels(siteSettings);
   const okLines = lines.filter(l => !l.missing);
   const gone = lines.filter(l => l.missing);
   // Siparişe girmeyenler: stokta olmayanlar ve satıştan kaldırılmış (silinmiş) ürünler
@@ -48,48 +47,14 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
     return () => document.removeEventListener('keydown', onKey);
   }, [dock, onClose]);
 
-  const payload = (kanal) => ({
-    musteriId: customer.id,
-    kanal,
-    notlar: note.trim() || undefined,
-    kalemler: okLines.map(l => ({
-      urunId: l.pid, miktar: l.qty, birim: l.unit.toLocaleLowerCase('tr-TR'),
-      birimFiyat: Math.round(l.price * 100) / 100, listeFiyat: Math.round(l.listPrice * 100) / 100,
-      sembol: l.pr.sembol, kur: l.kur, kdvOran: l.kdvRate, kdvDahil: l.kdvDahil,
-    })),
-  });
-
   const send = async (kanal) => {
     if (!okLines.length || busy) return;
     setErr('');
     setBusy(kanal);
-    // WhatsApp sekmesi tıklamanın içinde açılır (açılır pencere engeline takılmasın), adresi sonra verilir
-    const win = kanal === 'whatsapp' ? window.open('', '_blank') : null;
-    try {
-      const res = await post('/api/siparis', payload(kanal));
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        win?.close();
-        setErr(data.error || 'Sipariş gönderilemedi. Lütfen tekrar deneyin.');
-        return;
-      }
-      let waUrl = null;
-      if (kanal === 'whatsapp') {
-        const text = whatsappText({ no: data.no, siteName, customer, lines: okLines, sum, note: note.trim() });
-        waUrl = `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
-        if (win) win.location.replace(waUrl); else window.location.assign(waUrl);
-      }
-      onSent({
-        no: data.no, at: new Date().toISOString(), kanal, waUrl,
-        total: sum.total, saving: sum.saving, count: okLines.length,
-        items: okLines.map(l => ({ pid: l.pid, unitKey: l.unitKey, qty: l.qty })),
-      });
-    } catch {
-      win?.close();
-      setErr('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
-    } finally {
-      setBusy(null);
-    }
+    const r = await sendOrder({ kanal, customer, siteName, siteSettings, lines: okLines, sum, note });
+    setBusy(null);
+    if (r.error) setErr(r.error);
+    else onSent(r.order);
   };
 
   // Telefonda tutamaktan aşağı çekince kapanır

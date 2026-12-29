@@ -8,9 +8,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Kemikler: kök, kalça, gövde, baş, iki kol, iki bacak; gözler (kırpma), ağız ve gülüş (konuşma),
  * iki elde raftan alınan ürün, sepet/araba dolusu.
  * Yerel eksen: zemin y = 0, yüz +z yönüne bakar; +x kişinin sol yanı.
+ * Yılbaşı (xmas.js): spec.wear ile Noel şapkası, cüce şapkası, geyik boynuzu ya da atkı; spec.horn ile çocuğun
+ * ağzında kaynana zırlatan (iki ek kemik: açılan kâğıt ve kıvrık hali); spec.santa ile Noel Baba (sakal, göbek, kemer).
  */
 
-export const BN = { root: 0, hips: 1, torso: 2, head: 3, armL: 4, armR: 5, legL: 6, legR: 7, eyes: 8, mouth: 9, smile: 10, heldL: 11, heldR: 12, fill: 13 };
+export const BN = { root: 0, hips: 1, torso: 2, head: 3, armL: 4, armR: 5, legL: 6, legR: 7, eyes: 8, mouth: 9, smile: 10, heldL: 11, heldR: 12, fill: 13, horn: 14, curl: 15 };
 
 const HIP = 0.58;
 const LEG_X = 0.082;
@@ -29,6 +31,9 @@ const KRAFT = '#c9a27a';
 const METAL = '#dfe4ee';
 const ACC = '#4f63e0';
 const ACC_D = '#2f3fb8';
+const XRED = '#c8323a';
+const FUR = '#fbfaf6';
+const GOLD = '#e7b24a';
 
 // Gövde, kalça, etek profilleri: [yarıçap, yükseklik]
 // Üst giysinin ucu kalçanın üstüne biner (yürürken dişli kesişme görünmesin)
@@ -104,6 +109,7 @@ function restOf(spec) {
   if (spec.item === 'dolly') { r.L = [-0.85, 0]; r.R = [-0.85, 0]; }
   if (spec.hold && !spec.kid) out(spec.hold, 0.0, 0.32);
   if (spec.hold && spec.kid) out(spec.hold, 0.1, 1.2);
+  if (spec.santa) { r.L = [0.08, 0.34]; r.R = [0.08, -0.34]; } // göbek: kollar yanda
   return r;
 }
 
@@ -148,11 +154,12 @@ export function buildFigure(spec, mat) {
     add(T(caps(0.07, 0.34, 7), [s * LEG_X, HIP - 0.24, 0]), spec.skirt ? spec.legs : spec.bottom, b);
     add(T(sph(0.068, 9, 6), [s * LEG_X, 0.042, 0.035], [0, 0, 0], [1.02, 0.6, 1.5]), spec.shoes, b);
   }
-  add(T(lathe(HIPS, 12), [0, 0, 0], [0, 0, 0], [1, 1, TZ]), spec.skirt ? spec.skirtC : spec.bottom, BN.hips);
+  const bw = spec.belly || 1; // Noel Baba'nın göbeği
+  add(T(lathe(HIPS, 12), [0, 0, 0], [0, 0, 0], [bw, 1, TZ * bw]), spec.skirt ? spec.skirtC : spec.bottom, BN.hips);
   if (spec.skirt) add(T(lathe(spec.long ? SKIRT_LONG : SKIRT, 14), [0, 0, 0], [0, 0, 0], [1, 1, 0.86]), spec.skirtC, BN.hips);
 
   /* ---------- Gövde: tişört ya da gömlek; üstünde hırka/yelek (önü açık) ---------- */
-  add(T(lathe(TORSO, 14), [0, 0, 0], [0, 0, 0], [1, 1, TZ]), spec.top, BN.torso);
+  add(T(lathe(TORSO, 14), [0, 0, 0], [0, 0, 0], [bw, 1, TZ * bw]), spec.top, BN.torso);
   if (spec.over) add(T(lathe(OVER, 12, 0.3, Math.PI * 2 - 0.6), [0, 0, 0], [0, 0, 0], [1, 1, TZ * 1.04]), spec.over, BN.torso);
   if (spec.hair === 'scarf') add(T(lathe(DRAPE, 10), [0, 0, 0], [0, 0, 0], [1, 1, 0.86]), spec.hairC, BN.torso);
   else add(T(new THREE.TorusGeometry(0.068, 0.017, 4, 12), [0, 1.105, 0.004], [Math.PI / 2, 0, 0], [1, 0.85, 1]), spec.collar || spec.top, BN.torso);
@@ -166,8 +173,10 @@ export function buildFigure(spec, mat) {
       add(T(caps(0.058, 0.1, 10), [x, SH_Y - 0.06, 0]), sleeve, b);
       add(T(caps(0.045, 0.17, 7), [x, SH_Y - 0.22, 0]), spec.skin, b);
     } else add(T(caps(0.054, 0.25, 10), [x, SH_Y - 0.15, 0]), sleeve, b);
-    add(T(sph(0.05, 8, 6), [x, SH_Y - ARM, 0.006], [0, 0, 0], [0.86, 1, 1]), spec.skin, b);
+    add(T(sph(0.05, 8, 6), [x, SH_Y - ARM, 0.006], [0, 0, 0], [0.86, 1, 1]), spec.hand || spec.skin, b);
+    if (spec.santa) add(T(new THREE.TorusGeometry(0.056, 0.022, 5, 12), [x, SH_Y - ARM + 0.075, 0], [Math.PI / 2, 0, 0]), FUR, b); // kürk yen
   }
+  if (spec.santa) santaParts(add, bw);
 
   /* ---------- Baş: yüz, kulaklar, saç ---------- */
   add(T(cyl(0.048, 0.054, 0.1, 8), [0, NECK + 0.02, -0.005]), spec.skin, BN.head);
@@ -214,6 +223,16 @@ export function buildFigure(spec, mat) {
     add(T(new THREE.SphereGeometry(hr * 1.13, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), [0, HY + hr * 0.25, 0.01], [-0.1, 0, 0], [1, 0.48, 1.06]), spec.capC, BN.head);
     add(T(sph(0.12 * k, 10, 4), [0, HY + hr * 0.36, hr * 0.92], [-0.15, 0, 0], [1, 0.12, 0.6]), mix(spec.capC, '#000000', 0.25), BN.head);
   }
+  let wearTop = 0;
+  if (spec.santa) {
+    // Sakal: ağzın altından göğse; bıyık ve kaşlar spec'ten (beyaz)
+    add(T(sph(0.13, 14, 10), [0, HY - 0.2, 0.09], [0.2, 0, 0], [1.22, 1.0, 0.78]), FUR, BN.head);
+    add(T(sph(0.07, 10, 7), [0, HY - 0.3, 0.13], [0.4, 0, 0], [1.1, 1.0, 0.7]), FUR, BN.head);
+  }
+  if (spec.wear === 'noel' || spec.wear === 'elf') wearTop = hatParts(add, spec.wear, HY, hr, k, spec.hair === 'bald' || spec.hair === 'scarf' ? 1.05 : 1.09);
+  if (spec.wear === 'boynuz') { antlerParts(add, HY, hr, k); wearTop = 0.16 * k; }
+  if (spec.wear === 'atki') scarfParts(add);
+  const hornPivot = spec.horn ? hornParts(add, HY, hr, k) : null;
 
   /* ---------- Elde ya da önde taşınan ---------- */
   let fillPivot = null;
@@ -339,6 +358,7 @@ export function buildFigure(spec, mat) {
     [...handAt('L')], [...handAt('R')], fillPivot ? [fillPivot.x, fillPivot.y, fillPivot.z] : [0, 0.8, 0],
   ];
   const parent = [-1, BN.root, BN.hips, BN.torso, BN.torso, BN.torso, BN.hips, BN.hips, BN.head, BN.head, BN.head, BN.armL, BN.armR, fillBone];
+  if (hornPivot) { piv.push(hornPivot, hornPivot); parent.push(BN.head, BN.head); }
   const bones = piv.map(() => new THREE.Bone());
   bones.forEach((b, i) => {
     const pi = parent[i];
@@ -358,7 +378,77 @@ export function buildFigure(spec, mat) {
   const reach = spec.item === 'dolly' || (spec.hold && !spec.kid) || spec.kid ? null : spec.item === 'cart' ? 'side' : spec.side === 'L' ? 'R' : 'L';
   const front = spec.item === 'cart' ? { off: 0.66, r: 0.3 } : spec.item === 'dolly' ? { off: 0.6, r: 0.28 } : null;
   const hairTop = spec.hair === 'flatcap' || spec.hair === 'bun' ? 0.07 : spec.hair === 'scarf' ? 0.03 : 0.02;
-  return { mesh, bones, spec, rest, swing: swingOf(spec), top: HY + hr + hairTop, reach, front, tris: geo.attributes.position.count / 3 };
+  return { mesh, bones, spec, rest, swing: swingOf(spec), top: HY + hr + Math.max(hairTop, wearTop), reach, front, tris: geo.attributes.position.count / 3 };
+}
+
+/* ---------- Yılbaşı giysileri (hepsi baş ya da gövde kemiğinde, köşe renkli) ---------- */
+
+/** Noel şapkası (kırmızı, beyaz kürk, ponpon) ya da cüce şapkası (yeşil, altın şerit, çıngırak); dönen: başın üstüne eklenen boy */
+function hatParts(add, kind, HY, hr, k, fit) {
+  const noel = kind === 'noel';
+  const R = hr * fit;
+  const len = noel ? 0.22 : 0.27;
+  // Uç arkaya ve yana sarkar (önden bakınca da ponpon görünsün)
+  const bend = noel ? new THREE.Euler(-0.5, 0, 0.95) : new THREE.Euler(-0.45, 0, 0.45);
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(0, HY + 0.045 * k, -0.012), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22, 0, 0)), new THREE.Vector3(1, 1, 1));
+  const at = (g) => g.applyMatrix4(M);
+  const body = noel ? XRED : '#2f8a5a';
+  const band = noel ? FUR : GOLD;
+  add(at(T(new THREE.TorusGeometry(R, 0.034 * k, 6, 20), [0, 0, 0], [Math.PI / 2, 0, 0])), band, BN.head);
+  add(at(T(cyl(R * 0.56, R * 0.99, 0.2 * k, 16), [0, 0.1 * k + 0.008, 0])), body, BN.head);
+  add(at(T(T(cyl(0.008, R * 0.56, len * k, 12), [0, (len / 2) * k, 0]), [0, 0.2 * k, 0], [bend.x, bend.y, bend.z])), body, BN.head);
+  add(at(T(new THREE.SphereGeometry(R * 0.56, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), [0, 0.2 * k, 0], [bend.x * 0.5, 0, bend.z * 0.5], [1, 0.45, 1])), body, BN.head); // kıvrımda yumuşak geçiş
+  const tip = new THREE.Vector3(0, len * k, 0).applyEuler(bend).add(new THREE.Vector3(0, 0.2 * k, 0));
+  add(at(T(sph((noel ? 0.048 : 0.03) * k, 10, 7), [tip.x, tip.y - 0.01, tip.z])), noel ? FUR : GOLD, BN.head);
+  return 0.26 * k;
+}
+
+/** Geyik boynuzlu taç: başın üstünden geçen ince bant, iki dallı boynuz */
+function antlerParts(add, HY, hr, k) {
+  const brown = '#8a5a35';
+  add(T(new THREE.TorusGeometry(hr * 1.1, 0.012, 4, 18, Math.PI), [0, HY, -0.01], [0, 0, 0]), '#3b3f52', BN.head);
+  for (const s of [1, -1]) {
+    const bx = s * hr * 0.55;
+    const by = HY + hr * 0.92;
+    add(T(caps(0.017 * k, 0.15 * k, 6), [bx + s * 0.03 * k, by + 0.075 * k, 0], [0, 0, -s * 0.38]), brown, BN.head);
+    add(T(caps(0.013 * k, 0.08 * k, 6), [bx + s * 0.085 * k, by + 0.14 * k, 0], [0, 0, -s * 1.05]), brown, BN.head);
+    add(T(caps(0.013 * k, 0.07 * k, 6), [bx - s * 0.005 * k, by + 0.13 * k, 0], [0, 0, s * 0.35]), brown, BN.head);
+    add(T(sph(0.022 * k, 7, 5), [bx, by - 0.005, 0.02]), XRED, BN.head); // bantta küçük kırmızı ponpon
+  }
+}
+
+/** Kırmızı-beyaz örgü atkı: boyunda halka, önde sarkan iki uç */
+function scarfParts(add) {
+  add(T(new THREE.TorusGeometry(0.1, 0.036, 6, 16), [0, 1.075, 0.005], [Math.PI / 2, 0, 0], [1, TZ * 1.1, 1]), XRED, BN.torso);
+  [[0.055, 0.9, 0.24, 0.08], [0.1, 0.94, 0.16, -0.05]].forEach(([x, y, h, rz]) => {
+    add(T(box(0.075, h, 0.024), [x, y, 0.15], [0.12, 0, rz]), XRED, BN.torso);
+    add(T(box(0.077, 0.025, 0.026), [x, y - h * 0.18, 0.15], [0.12, 0, rz]), FUR, BN.torso);
+    add(T(box(0.077, 0.025, 0.026), [x, y + h * 0.18, 0.15], [0.12, 0, rz]), FUR, BN.torso);
+  });
+}
+
+/** Kaynana zırlatan: ağızda kısa ağızlık; açılan çizgili kâğıt (horn kemiği) ve kıvrık hali (curl kemiği). Dönen: kemik ekseni */
+function hornParts(add, HY, hr, k) {
+  const my = HY + MOUTH_DY * k;
+  const mz = Math.sqrt(hr * hr - (MOUTH_DY * k) ** 2);
+  add(T(cyl(0.011, 0.013, 0.04, 8), [0, my, mz + 0.012], [Math.PI / 2, 0, 0]), '#f4f1ea', BN.head);
+  const z0 = mz + 0.03;
+  const cols = [GOLD, ACC, XRED, GOLD, ACC, XRED];
+  cols.forEach((c, i) => add(T(cyl(0.021 + i * 0.0014, 0.02 + i * 0.0014, 0.052, 9), [0, my, z0 + 0.026 + i * 0.052], [Math.PI / 2, 0, 0]), c, BN.horn));
+  add(T(cyl(0.04, 0.028, 0.035, 10), [0, my, z0 + 0.33], [Math.PI / 2, 0, 0]), GOLD, BN.horn);
+  add(T(new THREE.TorusGeometry(0.026, 0.011, 5, 12), [0, my - 0.024, z0 + 0.008], [0, Math.PI / 2, 0]), GOLD, BN.curl);
+  return [0, my, z0];
+}
+
+/** Noel Baba: kürk yaka ve etek, önde kürk şerit, kemer ve tokası, çizme konçları */
+function santaParts(add, bw) {
+  add(T(new THREE.TorusGeometry(0.205 * bw, 0.032, 6, 20), [0, 0.53, 0], [Math.PI / 2, 0, 0], [1, TZ, 1]), FUR, BN.torso);
+  add(T(box(0.07, 0.48, 0.03), [0, 0.8, 0.19 * bw * TZ + 0.012], [-0.08, 0, 0]), FUR, BN.torso);
+  add(T(new THREE.TorusGeometry(0.2 * bw, 0.03, 6, 20), [0, 0.66, 0], [Math.PI / 2, 0, 0], [1, TZ, 1]), '#2a2730', BN.torso);
+  add(T(box(0.11, 0.08, 0.025), [0, 0.66, 0.2 * bw * TZ + 0.026]), GOLD, BN.torso);
+  add(T(box(0.06, 0.04, 0.028), [0, 0.66, 0.2 * bw * TZ + 0.028]), '#2a2730', BN.torso);
+  add(T(new THREE.TorusGeometry(0.078, 0.03, 6, 16), [0, 1.08, 0], [Math.PI / 2, 0, 0], [1, TZ, 1]), FUR, BN.torso);
+  for (const s of [1, -1]) add(T(cyl(0.082, 0.078, 0.2, 10), [s * LEG_X, 0.12, 0]), '#2a2730', s > 0 ? BN.legL : BN.legR);
 }
 
 /**
@@ -398,4 +488,10 @@ export function poseFigure(f, p) {
   b[BN.heldL].scale.setScalar(Math.max(1e-4, p.heldL));
   b[BN.heldR].scale.setScalar(Math.max(1e-4, p.heldR));
   b[BN.fill].scale.setScalar(Math.max(1e-4, p.fill));
+  if (b[BN.horn]) {
+    const h = Math.min(1, Math.max(0, p.horn || 0));
+    b[BN.horn].scale.set(1, 1, Math.max(1e-4, h));
+    b[BN.horn].rotation.set(-0.55 * h, 0.4 * h, 0); // havaya, biraz yana: önden de görünür
+    b[BN.curl].scale.setScalar(Math.max(1e-4, 1 - h * 1.6));
+  }
 }

@@ -5,11 +5,13 @@ import * as art from './art';
 import { canvasTex, quad, mergeAll, buildAtlas } from './world';
 import { aisleBrands, money } from './highlights';
 import { toAisle } from './xf';
+import { TREE, buildTree, xmasHeaderCanvas } from './xmas';
 
 /*
  * Mağazanın canlı süsü: içeride ışıklı mağaza adı, duvar afişleri, tavandan asılı kampanya afişleri, LED kayan yazı,
  * girişte fırsat adası, sepet yığını, reyon panosu, saksılar, yerde karşılama yazısı, kasada yürüyen bant, duvarda
  * marka şeridi, raf uçlarında ve tabelaların altında marka logoları (config.markaLogo).
+ * Yılbaşında (o.xmas) fırsat adasının yerinde süslü Noel ağacı; fırsat ürünleri ağacın kaidesinde dizili (xmas.js).
  * Hepsi gerçek veriden (highlights.js): uydurma ürün ya da fiyat yok. Reyon tabelaları (world.js), afişler ve
  * adadaki ürünler tıklanır: tabela → o reyona yürü, ürün → yol tarifi.
  * Durağan parçalar malzemeye göre birleştirilir; her karede yalnız LED kaydırma, bant ve ada tabelası döner.
@@ -76,7 +78,7 @@ const rectFree = (layout, r, extra = []) => {
  * saksılar, afişler; boş alanlar varsayılan yerlerinde. Sepet ve pano döndürülebilir (r: çeyrek tur). Bir şeyin üstüne
  * düşen öğe (reyon sonradan büyüdüyse) yerine konamazsa ada, sepet ve pano varsayılan yere döner, saksı konmaz.
  */
-export function decorPlan(layout, highlights = [], { mobile = false, duzen = null, afis = true } = {}) {
+export function decorPlan(layout, highlights = [], { mobile = false, duzen = null, afis = true, xmas = false } = {}) {
   const { bounds } = layout;
   const hw = DIM.DOOR_W / 2;
   const D = duzen || {};
@@ -84,7 +86,7 @@ export function decorPlan(layout, highlights = [], { mobile = false, duzen = nul
   const rectOf = (x, z, w, d) => ({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
   const isl = islandItems(highlights, layout.where, mobile ? 6 : 8);
   let island = null;
-  if (isl.list.length) {
+  if (isl.list.length || xmas) { // Yılbaşında ağaç ürün olmasa da kurulur
     const def = { x: Math.max(bounds.minX + 2.2, -4.4), z: -4.5 };
     const tries = [D.ada, def].filter(Boolean);
     // varsayılan yer de doluysa ön koridorda boş bir yer aranır
@@ -164,7 +166,7 @@ export function buildDecor(layout, o = {}) {
   const { bounds, checkout, aisles } = layout;
   const hw = DIM.DOOR_W / 2;
   // Motor planı bir kez hesaplar (çarpışma için de kullanır); yoksa burada
-  const plan = o.plan || decorPlan(layout, highlights, { mobile, duzen: o.config?.duzen, afis: show.afis !== false });
+  const plan = o.plan || decorPlan(layout, highlights, { mobile, duzen: o.config?.duzen, afis: show.afis !== false, xmas: !!o.xmas });
   const group = new THREE.Group();
   const aniso = mobile ? 2 : 8;
   const live = { alive: true };
@@ -455,8 +457,15 @@ export function buildDecor(layout, o = {}) {
   }
 
   /* ---------- 4) Giriş fırsat adası: palet, üç basamaklı stant, ürünler ve fiyat kartları, dönen başlık ---------- */
+  /*            Yılbaşında: Noel ağacı, ürünler kaidenin alt basamağında çember olup dışa bakar, başlık ağacın üstünde ---------- */
   let islandSpin = null;
-  if (plan.island) {
+  let tree = null;
+  if (plan.island && o.xmas) {
+    const I = plan.island;
+    tree = buildTree({ x: I.x, z: I.z, reduced, mobile });
+    group.add(tree.group);
+  }
+  if (plan.island && (!o.xmas || plan.isl.list.length)) {
     const I = plan.island;
     const { kind, list } = plan.isl;
     const CW = 128;
@@ -496,7 +505,24 @@ export function buildDecor(layout, o = {}) {
     const IH = 0.34;
     let k = 0;
     const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-    tiers.forEach((T, ti) => {
+    if (tree) {
+      // Sekiz ürün: köşegenler (hediye paketleri) aralarda kalır
+      for (let i = 0; i < 8; i++) {
+        const h = list[i % list.length];
+        const li = list.indexOf(h);
+        const a = ((i + 0.5) / 8) * Math.PI * 2;
+        const nx = Math.sin(a);
+        const nz = Math.cos(a);
+        const cx = I.x + nx * TREE.ring;
+        const cz = I.z + nz * TREE.ring;
+        qs.push(quad(cx, TREE.base + IH / 2 + 0.004, cz, nx, nz, IW, IH, uvOf(cellP(li), CW, CH)));
+        items.push({ act: { type: 'route', pid: h.id }, tip: tipOfProd(h), glow: { x: cx + nx * 0.01, y: TREE.base + IH / 2, z: cz + nz * 0.01, nx, nz, w: IW * 1.1, h: IH * 1.08, aspect: 'deal' } });
+        const tw = 0.24;
+        qs.push(quad(I.x + nx * 0.897, TREE.base / 2, I.z + nz * 0.897, nx, nz, tw, tw * (TH / TW), uvOf(cellT(li), TW, TH)));
+        items.push(items[items.length - 1]);
+      }
+    }
+    if (!tree) tiers.forEach((T, ti) => {
       add('white', box(T.s, T.y1 - T.y0, T.s, I.x, (T.y0 + T.y1) / 2, I.z));
       add('deal', box(T.s + 0.012, 0.035, T.s + 0.012, I.x, T.y1 - 0.0205, I.z)); // üstü beyazın 3 mm altında: yalnız kenar şeridi görünür
       sides.forEach(([sx, sz]) => {
@@ -529,28 +555,35 @@ export function buildDecor(layout, o = {}) {
     pickables.push(dm);
     // Palet: üst tahtalar, takozlar, alt tahtalar
     const P = 1.8;
-    for (let i = 0; i < 5; i++) add('wood', box(P, 0.022, 0.26, I.x, 0.139, I.z - P / 2 + 0.13 + i * ((P - 0.26) / 4)));
-    [-1, 0, 1].forEach(a => [-1, 0, 1].forEach(b => add('woodDark', box(0.16, 0.085, 0.16, I.x + a * (P / 2 - 0.08), 0.0855, I.z + b * (P / 2 - 0.08)))));
-    [-1, 0, 1].forEach(a => add('wood', box(0.2, 0.022, P, I.x + a * (P / 2 - 0.1), 0.032, I.z)));
-    // Başlık: direk ve yavaşça dönen çift yüzlü pano
-    add('metal', cyl(0.022, 0.022, 1.32, I.x, 1.05 + 0.66, I.z, 10));
+    if (!tree) {
+      for (let i = 0; i < 5; i++) add('wood', box(P, 0.022, 0.26, I.x, 0.139, I.z - P / 2 + 0.13 + i * ((P - 0.26) / 4)));
+      [-1, 0, 1].forEach(a => [-1, 0, 1].forEach(b => add('woodDark', box(0.16, 0.085, 0.16, I.x + a * (P / 2 - 0.08), 0.0855, I.z + b * (P / 2 - 0.08)))));
+      [-1, 0, 1].forEach(a => add('wood', box(0.2, 0.022, P, I.x + a * (P / 2 - 0.1), 0.032, I.z)));
+      // Başlık direği
+      add('metal', cyl(0.022, 0.022, 1.32, I.x, 1.05 + 0.66, I.z, 10));
+    }
+    // Başlık: yavaşça dönen çift yüzlü pano (Yılbaşında ağacın üstünde, tavandan asılı)
     const sub = kind === 'indirim'
       ? (() => { const ps = list.map(h => h.pct); const lo = Math.min(...ps); const hi = Math.max(...ps); return lo === hi ? `%${hi} İndirim` : `%${lo} – %${hi} İndirim`; })()
       : `${list.length} ürün`;
-    const title = kind === 'indirim' ? 'Fırsat Köşesi' : kind === 'yeni' ? 'Yeni Ürünler' : 'Fiyatı Güncellenenler';
-    const ht = canvasTex(art.dealHeaderCanvas(title, sub), { aniso, once: true });
+    const title = tree
+      ? (kind === 'indirim' ? 'Yılbaşı Fırsatları' : kind === 'yeni' ? 'Yılbaşı Yenileri' : 'Yılbaşı Seçkisi')
+      : kind === 'indirim' ? 'Fırsat Köşesi' : kind === 'yeni' ? 'Yeni Ürünler' : 'Fiyatı Güncellenenler';
+    const ht = canvasTex(tree ? xmasHeaderCanvas(title, sub) : art.dealHeaderCanvas(title, sub), { aniso, once: true });
     const hm = basic(ht);
     const HW = 1.12;
     const HH = HW * (360 / 768);
     const spin = new THREE.Group();
     spin.add(new THREE.Mesh(mergeAll([quad(0, 0, 0.026, 0, 1, HW, HH), quad(0, 0, -0.026, 0, -1, HW, HH)]), hm));
-    spin.add(new THREE.Mesh(box(HW + 0.03, HH + 0.03, 0.045, 0, 0, 0), M.deal));
-    spin.position.set(I.x, 2.38 + HH / 2, I.z);
+    spin.add(new THREE.Mesh(box(HW + 0.03, HH + 0.03, 0.045, 0, 0, 0), tree ? M.frame : M.deal));
+    const sy = tree ? 3.62 : 2.38 + HH / 2;
+    if (tree) spin.add(new THREE.Mesh(mergeAll([-1, 1].map(s => cyl(0.006, 0.006, DIM.CEIL - sy - HH / 2, s * HW * 0.36, (DIM.CEIL - sy + HH / 2) / 2, 0, 5))), M.metal));
+    spin.position.set(I.x, sy, I.z);
     spin.rotation.y = Math.PI / 4;
     group.add(spin);
     islandSpin = spin;
-    // Üstünde üç sarkıt lamba
-    [0, 1, 2].forEach(i => {
+    // Üstünde üç sarkıt lamba (ağaçta yok: yıldız ve ışıklar yeter)
+    if (!tree) [0, 1, 2].forEach(i => {
       const a = (i / 3) * Math.PI * 2 + 0.5;
       const lx = I.x + Math.cos(a) * 0.62;
       const lz = I.z + Math.sin(a) * 0.62;
@@ -891,6 +924,7 @@ export function buildDecor(layout, o = {}) {
     led?.step(dt);
     if (belt && !reduced) belt.offset.y += dt * 0.35;
     if (islandSpin && !reduced) islandSpin.rotation.y += dt * 0.45;
+    tree?.update(dt, t);
   };
 
   const dispose = () => {

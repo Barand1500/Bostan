@@ -509,6 +509,32 @@ export function drawLabel(ctx, ox, oy, info) {
 
 /* ---------- Ürün görseli: beyaz zemini kenardan silip ürünü rafa dikme ---------- */
 
+/**
+ * Görselde gösterilecek bir şey var mı? Tamamen saydam ya da tek düz renk (yer tutucu, bozuk yükleme,
+ * boş çerçeve) olan görsel elde ve rafta düz bir dikdörtgen olarak görünürdü; böyleleri ayıklanır.
+ */
+function isBlank(d, N) {
+  let n = 0;
+  let lo = 255;
+  let hi = 0;
+  let sum = 0;
+  let sq = 0;
+  const step = Math.max(1, Math.floor(N / 4096));
+  for (let i = 0; i < N; i += step) {
+    const o = i * 4;
+    if (d[o + 3] < 28) continue;
+    n++;
+    for (let ch = 0; ch < 3; ch++) { const v = d[o + ch]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const l = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+    sum += l;
+    sq += l * l;
+  }
+  if (n < Math.ceil(N / step) * 0.02) return true;
+  const mean = sum / n;
+  const sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+  return hi - lo < 24 && sd < 4;
+}
+
 /*
  * Ürün fotoğrafının arka planını kaldırır; ürünün kendisine dokunmamak önceliklidir.
  *   1. Kenarlar zaten şeffafsa (kesilmiş PNG): görselin kendi şeffaflığı kullanılır.
@@ -518,12 +544,15 @@ export function drawLabel(ctx, ox, oy, info) {
  *      (ürünün çizgisine) gelince durur; beyaz teneke, şişe, poşet yenmez.
  *   4. Doldurma yine de ürünün içine sızdıysa: satırda ve sütunda ürünün iki yanında kalan silinmiş pikseller geri konur.
  *   5. Sonuç şüpheliyse (ürün neredeyse tamamen silindiyse) fotoğraf kesilmeden kart olarak kalır.
- * Dönen: { canvas, w, h, avg } (avg: ürünün ortalama rengi)
+ * Dönen: { canvas, w, h, avg } (avg: ürünün ortalama rengi); görsel boş ya da tek renkse null (raf kolisi kullanılır)
  */
 export function cutout(img, maxDim = 256) {
-  const k = Math.min(1, maxDim / Math.max(img.naturalWidth || img.width || 1, img.naturalHeight || img.height || 1));
-  const w = Math.max(8, Math.round((img.naturalWidth || img.width) * k));
-  const h = Math.max(8, Math.round((img.naturalHeight || img.height) * k));
+  // Boyutu olmayan görsel (ör. width/height'sız SVG) 8 piksele sıkışmasın: kare çizilir
+  const nw = img.naturalWidth || img.width || maxDim;
+  const nh = img.naturalHeight || img.height || maxDim;
+  const k = Math.min(1, maxDim / Math.max(nw, nh));
+  const w = Math.max(8, Math.round(nw * k));
+  const h = Math.max(8, Math.round(nh * k));
   const c = makeCanvas(w, h);
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(img, 0, 0, w, h);
@@ -531,6 +560,7 @@ export function cutout(img, maxDim = 256) {
   try { data = x.getImageData(0, 0, w, h); } catch { return null; }
   const d = data.data;
   const N = w * h;
+  if (isBlank(d, N)) return null;
 
   // Kenar şeridi (2 piksel)
   const ring = [];

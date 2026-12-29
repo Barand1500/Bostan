@@ -9,8 +9,10 @@ import Packshot from '../Packshot';
 import StoreEngine from './engine';
 import { aisleAt, buildLayout, groupAisles } from './layout';
 import { buildStreetLayout } from './street';
-import { buildHighlights } from './highlights';
-import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
+import { buildHighlights, money } from './highlights';
+import { DEFAULT_MAGAZA3D, isYilbasi, resolveTheme } from '../../../utils/magaza3d';
+import { orderChannels, sendOrder } from '../sendOrder';
+import CheckoutShow, { CashierSay } from './CheckoutShow';
 import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
@@ -30,6 +32,8 @@ const trimN = (n) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',
 const HELP_KEY = 's3_help_v2';
 const LIVE_NOTE_KEY = 's3_live_note';
 let feedSeq = 0;
+let saySeq = 0;
+const S = (t, k = '') => ({ t, k }); // kasiyerin sözü: { t: yazı, k: '' düz | 'b' kalın | 'deal' turuncu }
 
 /** Aranan kelimeleri adın içinde vurgular (fold harf sayısını değiştirmez, konumlar birebir tutar) */
 function Hi({ text, toks }) {
@@ -185,6 +189,7 @@ function HandPanel({ p, units, cartQ, fiyatGosterim, flipped, mobile, onAdd, onD
 export default function Store3D({
   products, kids, catById, ozelFiyatlar, listOn, pricing, cart, cartLines, cartSum, cartCount,
   onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, config = DEFAULT_MAGAZA3D, onClose,
+  customer = null, siteSettings = null, kdvOn = true, onSent, // kasa gösterisi: fiş ve Siparişi Gönder
   preview = false, previewStop = null, // Ayarlar > 3D Mağaza önizlemesi: arayüz yok, kamera kendiliğinden gezer
   edit = false, editor = null, onEngine, // Mağaza Stüdyosu: kuşbakışı düzenleme (editor.js); arayüzü Stüdyo çizer
 }) {
@@ -230,6 +235,10 @@ export default function Store3D({
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [whereOf, setWhereOf] = useState({}); // açık panelde: kim nerede, kaç metre
   const [liveNote, setLiveNote] = useState(false); // eski oturum (müşteri çerezi yok): mağaza açılınca bir kez söylenir
+  // Kasa gösterisi: { at, phase: 'go' | 'scan' | 'ready' | 'sending' | 'sent', printed, kanal, err, sent, leaving }
+  const [kasa, setKasa] = useState(null);
+  const [say, setSay] = useState(null); // kasiyerin ekrandaki sözü: { id, segs, h (gösterilen ürün), ms }
+  const sayRef = useRef(null);
 
   const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   // Yapı (ürün kümesi, reyon, stok, görsel) değişince mağaza yeniden kurulur; yalnızca fiyat değişince etiketler yenilenir
@@ -243,7 +252,10 @@ export default function Store3D({
     cold: config.reyon?.soguk, pallets: config.goster?.koli !== false, place, shelf: shelfKey ? Object.fromEntries(JSON.parse(shelfKey)) : null,
   }), [manav, products, kids, catById, config.reyon, config.goster, place, shelfKey]);
   // Reyon düzeni, yerleşim ve sahne öğeleri değişince mağaza yeniden kurulur; renk, zemin ve ışık canlı güncellenir (applyTheme)
-  const buildKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf, manav ? null : config.duzen, manav ? null : config.markaLogo, shelfKey]), [config, manav, shelfKey]);
+  const buildKey = useMemo(() => JSON.stringify([config.tip, config.manav?.tente, config.reyon, config.goster, resolveTheme(config).shelf, manav ? null : config.duzen, manav ? null : config.markaLogo, manav ? null : config.yilbasi || 'oto', shelfKey]), [config, manav, shelfKey]);
+  // Yılbaşı süsü (yalnız market): Stüdyo'da Otomatik / Açık / Kapalı; otomatikte 15 Aralık - 7 Ocak
+  const [today] = useState(() => new Date());
+  const xmas = !manav && isYilbasi(config, today);
   // Etiket biçimi: Stüdyo'da sahne kurulmadan etiketler yeniden çizilir; müşteri ekranında mağaza yeniden kurulur
   const labelKey = useMemo(() => JSON.stringify([config.etiket, Object.entries(config.reyonOzel || {}).map(([k, v]) => [k, v.etiket || null])]), [config]);
   const cfgKey = edit ? 'edit' : `${buildKey}|${labelKey}`;
@@ -301,12 +313,108 @@ export default function Store3D({
     return () => { alive = false; };
   }, [logo]);
 
+  /* ---------- Kasa gösterisi (yalnız market): ürünler banda, bip bip okutma, fiş, Siparişi Gönder ---------- */
+  const okLines = useMemo(() => cartLines.filter(l => !l.missing), [cartLines]);
+  const speak = (s, ms = 5200) => {
+    const text = s.segs.map(x => x.t).join('');
+    setSay({ ...s, id: ++saySeq, ms });
+    engRef.current?.kasaTalk(text.length * 0.055);
+  };
+  // Okuturken: sepette olmayan, başka reyondan indirimli bir ürün (gerçek veri); yoksa yeni gelen
+  const crossSell = () => {
+    const inCart = new Set(okLines.map(l => l.pid));
+    const aisles = new Set(okLines.map(l => layout.where.get(l.pid)?.a).filter(a => a != null));
+    const fits = (h) => !inCart.has(h.id) && layout.where.has(h.id);
+    const deals = highlights.filter(h => h.kind === 'indirim' && fits(h));
+    const h = deals.find(x => !aisles.has(layout.where.get(x.id).a)) || deals[0];
+    if (h) {
+      const a = layout.aisles[layout.where.get(h.id).a];
+      return { h, segs: [S('Bu arada '), S(a.label, 'b'), S(' reyonunda da indirim var, bakınız!')] };
+    }
+    const y = highlights.find(x => x.kind === 'yeni' && fits(x));
+    return y ? { h: y, segs: [S('Yeni gelen ürünlerimize de bakmak ister misiniz?')] } : null;
+  };
+  /** Sepet düğmesi, arabaya ya da kasaya tıklama: sepette ürün varsa kasa gösterisi, yoksa Sepet paneli */
+  const openCart = (via) => {
+    const eng = engRef.current;
+    if (!manav && customer && okLines.length && !kasa && eng?.startCheckout(okLines.map(l => ({ key: l.key, pid: l.pid })))) {
+      setKasa({ at: new Date(), phase: 'go', printed: 0, kanal: null, err: '', sent: null, leaving: false });
+      setSay(null);
+      setSearchOpen(false);
+      setSearch('');
+      setPeopleOpen(false);
+      setExitWarn(null);
+      setBigMap(false);
+      return;
+    }
+    if (via === 'checkout') eng?.walkToCheckout();
+    else onOpenCart();
+  };
+  const cartEv = useEffectEvent((via) => openCart(via));
+  const kasaEv = useEffectEvent((type, d) => {
+    if (type === 'arrive') {
+      setKasa(k => k && { ...k, phase: 'scan' });
+      speak({ segs: [S(xmas ? 'Mutlu yıllar! ' : 'Hoş geldiniz! '), S('Hemen okutuyorum.')] }, 3600);
+    } else if (type === 'line') {
+      setKasa(k => k && { ...k, printed: Math.max(k.printed, d + 1) });
+      if (d + 1 === Math.max(1, Math.ceil(okLines.length * 0.45))) {
+        const c = crossSell();
+        if (c) speak(c, 9000);
+      }
+    } else if (type === 'ready') {
+      setKasa(k => k && { ...k, phase: 'ready', printed: okLines.length });
+      if (!say?.h) {
+        speak(cartSum.saving > 0.004
+          ? { segs: [S('Bugün '), S(money(cartSum.saving), 'deal'), S(' kazandınız!')] }
+          : { segs: [S('Hepsi bu kadar. '), S('Siparişinizi gönderebilirsiniz.')] });
+      }
+    } else if (type === 'done') {
+      setKasa(null);
+      setSay(null);
+    }
+  });
+  const kasaClose = () => {
+    if (!kasa || kasa.phase === 'sending') return;
+    engRef.current?.endCheckout();
+    setKasa(k => k && { ...k, leaving: true });
+    setSay(null);
+  };
+  const kasaSend = async (kanal, note) => {
+    if (!kasa || kasa.phase !== 'ready') return;
+    const lines = okLines;
+    const sum = cartSum;
+    setKasa(k => k && { ...k, phase: 'sending', kanal, err: '' });
+    const r = await sendOrder({ kanal, customer, siteName: siteName || 'Bostan', siteSettings, lines, sum, note });
+    if (r.error) { setKasa(k => k && { ...k, phase: 'ready', kanal: null, err: r.error }); return; }
+    setKasa(k => k && { ...k, phase: 'sent', sent: { ...r.order, lines, sum } });
+    engRef.current?.kasaSent();
+    speak({ segs: [S(xmas ? 'Teşekkürler, mutlu yıllar!' : 'Teşekkürler, yine bekleriz!')] }, 4200);
+    onSent?.(r.order, { quiet: true });
+  };
+  const kasaGo = (pid) => {
+    kasaClose();
+    setTimeout(() => engRef.current?.routeTo(pid), 700);
+  };
+  // Sepet düzenlenirken boşaldıysa gösteri biter
+  useEffect(() => {
+    if (kasa && !kasa.sent && !kasa.leaving && !okLines.length) engRef.current?.endCheckout();
+  }, [kasa, okLines.length]);
+  // Konuşma balonu kasiyerin başının üstüne bağlanır (konumu motor her karede verir)
+  const kasaOn = !!kasa;
+  useEffect(() => { engRef.current?.kasaSay(kasaOn ? sayRef.current : null); }, [kasaOn, ready]);
+  useEffect(() => {
+    if (!say) return undefined;
+    const t = setTimeout(() => setSay(s => (s?.id === say.id ? null : s)), say.ms || 5200);
+    return () => clearTimeout(t);
+  }, [say]);
+  const kasaShift = useCallback((x, y) => engRef.current?.setViewShift(x, y), []);
+
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
     layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit ? null : sound, config, highlights, preview, previewStop,
     edit, editor, tipEl: tipRef.current, start: poseRef.current, room: liveOn ? room : null,
     on: {
-      ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); },
+      ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); setKasa(null); setSay(null); },
       introDone: () => {
         setIntro(false);
         let seen = false;
@@ -317,7 +425,8 @@ export default function Store3D({
       handOpen: (pid) => { setHand(pid); setFlipped(false); },
       handClosed: () => { setHand(null); setFlipped(false); },
       flip: (v) => setFlipped(v),
-      cart: () => onOpenCart(),
+      cart: (via) => cartEv(via),
+      kasa: (type, d) => kasaEv(type, d),
       aisle: (i) => setAisleIdx(i),
       route: (r) => setRoute(r),
       lock: (v) => { setLocked(v); if (v) setLockedOnce(true); },
@@ -529,7 +638,8 @@ export default function Store3D({
     if (e.key !== 'Escape' || document.querySelector('.cp-layer, .cp-pdp, .cp-umenu')) return;
     // Bu Esc fare kilidini bıraktıysa başka bir şey kapatmaz
     if (engRef.current?.justUnlocked()) return;
-    if (hand) engRef.current?.dropHand();
+    if (kasa) kasaClose();
+    else if (hand) engRef.current?.dropHand();
     else if (panelOpen) setPeopleOpen(false);
     else if (bigMap) setBigMap(false);
     else if (help) closeHelp();
@@ -665,7 +775,7 @@ export default function Store3D({
   }
 
   return (
-    <div className={`s3-root${mobile ? ' is-touch' : ''}${hand ? ' has-hand' : ''}`} role="dialog" aria-label="3D Mağaza">
+    <div className={`s3-root${mobile ? ' is-touch' : ''}${hand ? ' has-hand' : ''}${kasa ? ' is-kasa' : ''}`} role="dialog" aria-label="3D Mağaza">
       <canvas ref={canvasRef} className="s3-canvas" tabIndex={-1} />
 
       {/* Üst bant: geri, reyonlar, arama, ses, yardım, sepet */}
@@ -744,7 +854,7 @@ export default function Store3D({
         </div>
         <button type="button" className={`s3-ibtn s3-glass${soundOn ? ' is-on' : ''}`} onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Sesi kapat' : 'Sesi aç'} title={soundOn ? 'Sesi kapat' : 'Sesi aç'}><I.sound on={soundOn} /></button>
         <button type="button" className="s3-ibtn s3-glass s3-help-btn" onClick={() => setHelp(true)} aria-label="Nasıl gezilir" title="Nasıl gezilir"><I.help /></button>
-        <button type="button" className={`s3-cart s3-glass${cartCount ? ' has-items' : ''}`} onClick={onOpenCart} aria-label={`Sepet, ${cartCount} kalem`}>
+        <button type="button" className={`s3-cart s3-glass${cartCount ? ' has-items' : ''}`} onClick={() => openCart('btn')} aria-label={`Sepet, ${cartCount} kalem`}>
           <Ico.basket size={19} />
           <span>{cartCount ? <Money key={Math.round(cartSum.total * 100)} n={cartSum.total} className="cp-roll" /> : 'Sepet'}</span>
           {cartCount > 0 && <i className="cp-badge">{cartCount}</i>}
@@ -752,7 +862,7 @@ export default function Store3D({
       </div>
 
       {/* Bulunduğun reyon */}
-      {ready && !intro && cur && !hand && (
+      {ready && !intro && cur && !hand && !kasa && (
         <div className="s3-here s3-glass" key={cur.idx}>
           <i>{cur.num}</i><span>{cur.label}</span><small>{cur.products.length} ürün</small>
         </div>
@@ -865,7 +975,7 @@ export default function Store3D({
       {ready && (
         <Announcer
           enabled={!intro && config?.goster?.anons !== false}
-          busy={covered || help || bigMap || searchOpen || hand != null || !!exitWarn || !!route || !!toast}
+          busy={covered || help || bigMap || searchOpen || hand != null || !!exitWarn || !!route || !!toast || !!kasa}
           highlights={highlights} layout={layout} siteName={siteName} cartCount={cartCount} sound={sound} reduced={reduced}
           onShow={(pid) => engRef.current?.routeTo(pid)}
         />
@@ -909,10 +1019,10 @@ export default function Store3D({
       )}
 
       {/* Telefon: yürüme çubuğu */}
-      {mobile && ready && !intro && !hand && <Joystick onMove={(x, y) => engRef.current?.setStick(x, y)} />}
+      {mobile && ready && !intro && !hand && !kasa && <Joystick onMove={(x, y) => engRef.current?.setStick(x, y)} />}
 
       {/* Bilgisayar: kısa ipucu */}
-      {!mobile && ready && !intro && !hand && (
+      {!mobile && ready && !intro && !hand && !kasa && (
         <div className="s3-keys" aria-hidden="true">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / oklar yürü</span>
           <span><kbd>Shift</kbd> koş</span>
@@ -925,7 +1035,7 @@ export default function Store3D({
 
       {/* Bilgisayar: fare kilitliyken ortada nişangâh; kilit hiç açılmadıysa nasıl açılacağı */}
       {!mobile && ready && !intro && !hand && locked && <div className="s3-cross" aria-hidden="true" />}
-      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && !exitWarn && (
+      {!mobile && ready && !intro && !hand && !locked && !lockedOnce && !help && !route && !covered && !bigMap && !exitWarn && !kasa && (
         <div className="s3-lockhint" aria-hidden="true"><I.mouse size={16} /> Fareyle etrafa bakmak için boş bir yere tıklayın</div>
       )}
 
@@ -977,7 +1087,7 @@ export default function Store3D({
                 </>
               )}
               <li><span className="s3-k"><I.pin size={16} /></span><span><b>Ara</b> yerde yol tarifi çıkar</span></li>
-              <li><span className="s3-k"><Ico.basket size={16} /></span><span><b>Arabaya ya da kasaya</b> {mobile ? 'dokun' : 'tıkla'}, sepeti aç</span></li>
+              <li><span className="s3-k"><Ico.basket size={16} /></span><span><b>Arabaya ya da kasaya</b> {mobile ? 'dokun' : 'tıkla'}, {manav ? 'sepeti aç' : 'kasada ürünlerin okutulsun'}</span></li>
             </ul>
             <button type="button" className="cp-cta" onClick={closeHelp} autoFocus>Alışverişe başla</button>
           </div>
@@ -995,6 +1105,16 @@ export default function Store3D({
 
       {toast && <div className="s3-toast" key={toast.id} role="status"><Ico.check size={15} /> {toast.text}</div>}
 
+      {/* Kasa: yürüyen bant, bip bip okutma, fiş, Siparişi Gönder */}
+      {kasa && <CashierSay elRef={sayRef} say={kasa.leaving ? null : say} dv={dv} onGo={kasaGo} />}
+      {kasa && !kasa.leaving && (kasa.sent || okLines.length > 0) && (
+        <CheckoutShow
+          kasa={kasa} lines={kasa.sent ? kasa.sent.lines : okLines} sum={kasa.sent ? kasa.sent.sum : cartSum}
+          siteName={siteName} customer={customer} kdvOn={kdvOn} channels={orderChannels(siteSettings)} mobile={mobile}
+          onSkip={() => engRef.current?.kasaSkip()} onSend={kasaSend} onEdit={onOpenCart} onClose={kasaClose} onShift={kasaShift}
+        />
+      )}
+
       {/* Ödemeden çıkış denemesi */}
       {exitWarn && !hand && (() => {
         const m = EXIT_MSG[exitWarn.n % EXIT_MSG.length];
@@ -1004,7 +1124,7 @@ export default function Store3D({
             <span className="s3-exit-txt"><b>{m.t}</b><small>{m.s(cartCount)}</small></span>
             <button type="button" className="s3-x" onClick={() => setExitWarn(null)} aria-label="Kapat"><Ico.x size={15} /></button>
             <div className="s3-exit-act">
-              <button type="button" className="cp-cta" onClick={() => { setExitWarn(null); engRef.current?.walkToCheckout(); }}><Ico.basket size={16} /> Kasaya git</button>
+              <button type="button" className="cp-cta" onClick={() => { setExitWarn(null); openCart('checkout'); }}><Ico.basket size={16} /> Kasaya git</button>
               <button type="button" className="s3-exit-ghost" onClick={() => { setExitWarn(null); onOpenCart(); }}>Sepeti aç</button>
             </div>
           </div>

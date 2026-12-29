@@ -3,6 +3,7 @@ import { rayFree } from './nav';
 import { canvasTex } from './world';
 import * as art from './art';
 import { buildFigure, poseFigure } from './crowdFigures';
+import { peerWear } from './xmas';
 import { MESAJ, renkOf } from './canli';
 
 /*
@@ -80,7 +81,8 @@ export function buildPeers(engine, room) {
   let hoverId = null;
 
   function make(q) {
-    const f = buildFigure(specOf(q.g), mat);
+    const sp = specOf(q.g);
+    const f = buildFigure(engine.xmas ? { ...sp, wear: peerWear(sp.hair, q.g) } : sp, mat);
     f.mesh.visible = false;
     f.mesh.raycast = () => {}; // seçim görünmez vekil kutuyla (ucuz)
     group.add(f.mesh);

@@ -292,7 +292,8 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   const lawn = new THREE.PlaneGeometry(400, 400);
   lawn.rotateX(-Math.PI / 2);
   lawn.translate(0, -0.01, 0);
-  root.add(new THREE.Mesh(lawn, std({ color: 0xe4ebdf, roughness: 1 })));
+  const lawnMesh = new THREE.Mesh(lawn, std({ color: 0xe4ebdf, roughness: 1 }));
+  root.add(lawnMesh);
   layout.solids.filter(s => s.kind === 'planter').forEach(s => {
     add('pot', box(s.x1 - s.x0, 0.46, s.z1 - s.z0, (s.x0 + s.x1) / 2, 0.23, (s.z0 + s.z1) / 2));
     const len = Math.max(s.x1 - s.x0, s.z1 - s.z0);
@@ -322,7 +323,17 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   scr.translate(1.0, 1.12, 0.12);
   kG.dark.push(scr);
   kG.metal.push(cyl(0.015, 0.16, 1.0, 1.0, 0.1));
+  // Barkod okuyucu: kasiyerin önünde tezgâha gömülü cam ve dik pencere; okutunca ışığı parlar (kasa.js)
+  const SC = { x: 0.6, z: 0.27 };
+  kG.dark.push(box(0.25, 0.05, 0.19, SC.x, 0.926, SC.z));
+  kG.dark.push(box(0.25, 0.15, 0.035, SC.x, 1.0, SC.z + 0.11));
+  kG.metal.push(box(0.27, 0.012, 0.21, SC.x, 0.9, SC.z));
   Object.entries(kG).forEach(([m, list]) => { if (list.length) k.add(new THREE.Mesh(mergeAll(list), M[m])); });
+  const glowM = new THREE.MeshBasicMaterial({ color: 0x8fa0ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const glowG = mergeAll([flatQuad(SC.x, 0.9525, SC.z - 0.005, 0, 1, 0.15, 0.2), quad(SC.x, 1.0, SC.z + 0.0915, 0, -1, 0.2, 0.1)]);
+  const scanGlow = new THREE.Mesh(glowG, glowM);
+  scanGlow.raycast = () => {};
+  k.add(scanGlow);
   const kT = canvasTex(art.bandCanvas('Kasa', { sub: 'Siparişi tamamla', w: 1024, h: 300, logo: false }), { aniso, once: true });
   const kMat = new THREE.MeshBasicMaterial({ map: kT, toneMapped: false });
   k.add(new THREE.Mesh(quad(0, 2.55, 0.025, 0, 1, 2.0, 0.586), kMat));
@@ -355,7 +366,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(parts[key]);
   });
 
-  return { root, doors, checkout: k, cashier, floor, sky, materials: M, signs, shelves, parts, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
+  return { root, doors, checkout: k, cashier, scanGlow, floor, sky, lawn: lawnMesh, materials: M, signs, shelves, parts, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
 }
 
 /**

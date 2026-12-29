@@ -623,7 +623,11 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
   const st = {
     t: Math.random() * 10, bodyYaw: 0, headYaw: 0, headPitch: 0, blinkIn: 2.5, blink: 0, brow: 0, relax: 0,
     wave: 0, waveCd: 0, waveNew: false, waveArm: 1, say: 0, talk: 0, hello: false, prevD: Infinity, scan: 0, scanCd: 4,
+    lean: 0, handW: 0,
   };
+  // Kasa gösterisi (kasa.js): sağ el verilen noktaya uzanır, baş bakılan şeye döner, gövde tezgâha eğilir
+  const show = { on: false, hand: null, w: 0, look: null };
+  const _hw = new THREE.Vector3();
   const v = new THREE.Vector3();
   const qA = new THREE.Quaternion();
   const qB = new THREE.Quaternion();
@@ -660,9 +664,10 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
     let headTo = seen ? clamp(total - st.bodyYaw, -0.75, 0.75) : (calm ? 0 : Math.sin(st.t * 0.31) * 0.25);
     let pitchTo = seen ? clamp(-Math.atan2(v.y - EYE_Y, Math.max(0.6, d)) * 0.7, -0.2, 0.12) : 0.05;
 
-    // Selam: ilk yaklaşmada "Hoş geldiniz", sonra arada bir el sallama
+    // Selam: ilk yaklaşmada "Hoş geldiniz", sonra arada bir el sallama (kasa gösterisinde sözler ekranda yazılır)
     st.waveCd = Math.max(0, st.waveCd - dt);
-    if (d < 6.5 && st.prevD >= 6.5) {
+    if (show.on) st.hello = true;
+    else if (d < 6.5 && st.prevD >= 6.5) {
       if (!st.hello) { st.hello = true; greet('Hoş geldiniz!'); }
       else if (!st.waveCd) greet(p.items > 0 ? 'Kasa burada, buyurun' : '', { wave: true });
     }
@@ -670,7 +675,7 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
 
     // Ürün okutma: arabada ürün varken, müşteri yakındayken arada bir; selam gelirse yarıda bırakır
     st.scanCd = Math.max(0, st.scanCd - dt);
-    if (!calm && p.items > 0 && d < 4.2 && !st.scan && !st.scanCd && !st.say && !st.wave) {
+    if (!calm && !show.on && p.items > 0 && d < 4.2 && !st.scan && !st.scanCd && !st.say && !st.wave) {
       st.scan = SCAN;
       st.scanCd = 7 + Math.random() * 5;
     }
@@ -683,11 +688,20 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
       headTo = lerp(headTo, lerp(-0.12, -0.42, glance), ws);
       pitchTo = lerp(pitchTo, lerp(0.4, 0.06, glance), ws);
     }
+    if (show.on && show.look) {
+      _hw.copy(show.look);
+      root.worldToLocal(_hw);
+      headTo = clamp(Math.atan2(_hw.x, _hw.z) - st.bodyYaw, -0.8, 0.8);
+      pitchTo = clamp(-Math.atan2(_hw.y - EYE_Y, Math.max(0.3, Math.hypot(_hw.x, _hw.z))) * 0.6, -0.2, 0.26); // yüzü görünsün
+    }
 
-    st.bodyYaw += (bodyTo - st.bodyYaw) * Math.min(1, dt * 1.6);
-    st.headYaw += (headTo - st.headYaw) * Math.min(1, dt * (calm ? 3 : 4.5));
-    st.headPitch += (pitchTo - st.headPitch) * Math.min(1, dt * 4);
+    st.bodyYaw += ((show.on ? clamp(bodyTo, -0.35, 0.35) : bodyTo) - st.bodyYaw) * Math.min(1, dt * 1.6);
+    st.headYaw += (headTo - st.headYaw) * Math.min(1, dt * (calm ? 3 : show.on ? 8 : 4.5));
+    st.headPitch += (pitchTo - st.headPitch) * Math.min(1, dt * (show.on ? 7 : 4));
     body.rotation.y = st.bodyYaw;
+    // Okuturken tezgâha doğru hafifçe eğilir (kol uzanabilsin)
+    st.lean += ((show.on && show.w > 0 ? 0.13 * show.w : 0) - st.lean) * Math.min(1, dt * 5);
+    body.rotation.x = st.lean;
 
     // El sallama: müşteriye yakın taraftaki üst kol yana açılır, ön kol dik kalkıp sallanır; baş o yana eğilir
     if (st.waveNew) { st.waveNew = false; st.waveArm = total < -0.35 ? 0 : 1; }
@@ -725,6 +739,19 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
     }
     item.visible = ws > 0.05 && !(w && W === Rt);
     item.scale.setScalar(Math.max(0.01, ws));
+    // Kasa gösterisi: sağ el ürüne uzanır, onu okuyucunun üstünden geçirir
+    st.handW += ((show.on && show.hand ? show.w : 0) - st.handW) * Math.min(1, dt * 12);
+    if (st.handW > 0.002 && !(w && W === Rt)) {
+      if (show.hand) {
+        body.updateMatrixWorld(true);
+        _hw.copy(show.hand);
+        torso.worldToLocal(_hw);
+        tgt.copy(_hw).sub(Rt.sh.position);
+      }
+      reach(tgt, pole, qA, qB);
+      Rt.sh.quaternion.slerpQuaternions(Rt.baseSh, qA, st.handW);
+      Rt.el.quaternion.slerpQuaternions(Rt.baseEl, qB, st.handW);
+    }
 
     // Nefes ve göz kırpma
     torso.scale.set(1, 1 + (calm ? 0 : Math.sin(st.t * 1.7) * 0.009), 1);
@@ -739,7 +766,7 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
     mouth.visible = open > 0;
     smile.visible = !mouth.visible;
     mouth.scale.y = Math.max(0.3, open);
-    st.brow += ((st.say > 0 || w > 0 ? 1 : 0) - st.brow) * Math.min(1, dt * 6);
+    st.brow += ((st.say > 0 || w > 0 || (show.on && st.talk > 0) ? 1 : 0) - st.brow) * Math.min(1, dt * 6);
     brows.position.y = HC + BROW_DY + st.brow * 0.008;
 
     // Konuşma balonu: hafif büyüyerek açılır, süresi bitince söner
@@ -756,5 +783,22 @@ export function buildCashier({ name = 'Bostan', aniso = 4 } = {}) {
 
   const dispose = () => { bubbles.forEach(t => t.dispose()); bubbles.clear(); };
 
-  return { root, update, greet, dispose };
+  /** Kasa gösterisini aç/kapa: balon söner, rastgele okutma durur */
+  const setShow = (on) => {
+    show.on = on;
+    show.hand = null;
+    show.look = null;
+    show.w = 0;
+    if (on) { st.scan = 0; st.say = Math.min(st.say, 0.2); }
+  };
+  /** Sağ el bu noktaya uzansın (dünya konumu; null: dinlenir), w: ağırlık 0-1 */
+  const reachTo = (pos, wgt = 1) => { show.hand = pos; show.w = pos ? wgt : 0; };
+  /** Baş bu noktaya baksın (dünya konumu; null: müşteriye) */
+  const lookAt = (pos) => { show.look = pos; };
+  /** Balonsuz konuşma: ağız sec saniye oynar (söz ekranda yazılı) */
+  const speak = (sec) => { st.talk = clamp(sec, 0.5, 2.4); };
+  /** Başın üstü (dünya): ekrandaki konuşma balonu buraya bağlanır */
+  const headTop = (out) => head.localToWorld(out.set(0, HC + HR + 0.12, 0));
+
+  return { root, update, greet, dispose, setShow, reachTo, lookAt, speak, headTop };
 }

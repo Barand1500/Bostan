@@ -22,7 +22,7 @@ export default function Minimap({ layout, engRef, big = false, hiRef, onPick, on
 
   useEffect(() => {
     const c = ref.current;
-    if (!c || !box) return undefined;
+    if (!c || !box || !c.clientWidth || !c.clientHeight) return undefined; // gizliyken (kasada) çizilmez
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = c.clientWidth;
     const H = c.clientHeight;

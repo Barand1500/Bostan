@@ -51,16 +51,27 @@ export default class Sound {
     return f;
   }
 
-  tone(freq, dur, { type = 'sine', gain = 0.2, at = 0, to = null } = {}) {
+  tone(freq, dur, { type = 'sine', gain = 0.2, at = 0, to = null, flat = false, vib = 0 } = {}) {
     const c = this.ctx;
     const t = c.currentTime + at;
     const o = c.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    // vib: perde titremesi (düdük); flat: ses sonuna dek düz kalır (okuyucu bibi gibi), sonra kesilir
+    if (vib) {
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 7;
+      const lg = c.createGain();
+      lg.gain.value = vib;
+      lfo.connect(lg).connect(o.frequency);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
+    }
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+    if (flat) g.gain.setValueAtTime(gain, t + dur - 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.master);
     o.start(t);
@@ -141,6 +152,44 @@ export default class Sound {
       case 'blip':
         // anons yazısı: çok kısa, kısık tık; perde hafifçe oynar
         this.tone(560 + Math.random() * 90, 0.045, { type: 'triangle', gain: 0.03 });
+        break;
+      case 'beep':
+        // kasa okuyucusu: kısa, temiz "bip"
+        this.tone(1870, 0.09, { type: 'square', gain: 0.035, flat: true });
+        this.tone(1870, 0.09, { gain: 0.05, flat: true });
+        break;
+      case 'tick':
+        // hızlı okutma: kısık, kısa bip
+        this.tone(1870, 0.045, { type: 'square', gain: 0.018, flat: true });
+        break;
+      case 'print':
+        // fiş yazıcısı: kısa vızıltılar
+        for (let i = 0; i < 6; i++) this.noise(0.05, { type: 'bandpass', freq: 3200, q: 2.2, gain: 0.05, attack: 0.005, at: i * 0.06 });
+        this.tone(220, 0.36, { type: 'sawtooth', gain: 0.012 });
+        break;
+      case 'total':
+        // toplam: iki bip, ardından fiş yazıcısı
+        this.tone(1870, 0.08, { gain: 0.05, flat: true });
+        this.tone(2350, 0.12, { gain: 0.05, flat: true, at: 0.13 });
+        for (let i = 0; i < 9; i++) this.noise(0.05, { type: 'bandpass', freq: 3200, q: 2.2, gain: 0.05, attack: 0.005, at: 0.32 + i * 0.06 });
+        break;
+      case 'stamp':
+        // kaşe: tok bir vuruş
+        this.tone(130, 0.2, { gain: 0.32, to: 60 });
+        this.noise(0.09, { freq: 900, gain: 0.2 });
+        break;
+      case 'horn':
+        // yılbaşı düdüğü (kaynana zırlağı): vızıltılı, perdesi titreyen kısa üfleme
+        this.tone(430, 0.55, { type: 'sawtooth', gain: 0.03, to: 470, vib: 14 });
+        this.tone(860, 0.5, { type: 'square', gain: 0.008, to: 940, vib: 28 });
+        break;
+      case 'bells':
+        // yılbaşı kapı zili: çıngıraklar
+        for (let i = 0; i < 7; i++) {
+          const f = 2200 + Math.random() * 1400;
+          this.tone(f, 0.32, { gain: 0.03, at: i * 0.07 + Math.random() * 0.03 });
+          this.tone(f * 1.5, 0.18, { gain: 0.012, at: i * 0.07 });
+        }
         break;
       default:
     }
