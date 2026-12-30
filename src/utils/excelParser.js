@@ -564,6 +564,8 @@ function parseMultiSheetCatalog(wb, sheetMeta) {
       if (kdvOrani !== null) kdvSet.add(kdvOrani);
 
       items.push({
+        _sheetName: sheetName,
+        _rowIdx: i,
         stok_kodu: stokKodu,
         urun_adi: urunAdi,
         barkod,
@@ -657,6 +659,8 @@ function parseSingleSheet(wb) {
       if (fp.value === 0) zeroPriceCount++;
       unitSet.add('Kg');
       items.push({
+        _sheetName: wb.SheetNames[0],
+        _rowIdx: i,
         stok_kodu: null,
         urun_adi: nameClip.value,
         barkod: null,
@@ -773,6 +777,8 @@ function parseSingleSheet(wb) {
     if (kdvOrani !== null) kdvSet.add(kdvOrani);
 
     items.push({
+      _sheetName: wb.SheetNames[0],
+      _rowIdx: i,
       stok_kodu: stokKodu,
       urun_adi: urunAdi,
       barkod,
@@ -825,4 +831,98 @@ export function downloadSampleTemplate() {
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Urunler');
   XLSX.writeFile(wb, 'ornek_urun_sablonu.xlsx');
+}
+
+function bytesToBase64(bytes) {
+  const Buf = globalThis.Buffer;
+  if (Buf && typeof Buf.from === 'function') {
+    return Buf.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function normalizeImageMime(ext) {
+  const e = String(ext || '').toLowerCase().replace(/^\./, '');
+  if (e === 'png') return 'image/png';
+  if (e === 'webp') return 'image/webp';
+  if (e === 'gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
+// .xlsx içindeki gömülü görselleri (sayfa + satır indeksine göre) çıkarır
+async function extractXlsxImages(arrayBuffer) {
+  const map = new Map();
+  const u8 = new Uint8Array(arrayBuffer);
+  // ZIP (XLSX) başlığı yoksa (.xls / .csv) görsel çıkarma atlanır
+  if (u8.length < 4 || u8[0] !== 0x50 || u8[1] !== 0x4b || u8[2] !== 0x03 || u8[3] !== 0x04) {
+    return map;
+  }
+
+  try {
+    const { default: ExcelJS } = await import('exceljs');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(arrayBuffer);
+
+    const dataUrlCache = new Map();
+    const getMediaDataUrl = (imageId) => {
+      if (dataUrlCache.has(imageId)) return dataUrlCache.get(imageId);
+      const media = wb.getImage(imageId);
+      if (!media || !media.buffer) {
+        dataUrlCache.set(imageId, null);
+        return null;
+      }
+      const bytes = media.buffer instanceof Uint8Array ? media.buffer : new Uint8Array(media.buffer);
+      if (!bytes.length || bytes.length > 5 * 1024 * 1024) {
+        dataUrlCache.set(imageId, null);
+        return null;
+      }
+      const mime = normalizeImageMime(media.extension);
+      const url = `data:${mime};base64,${bytesToBase64(bytes)}`;
+      dataUrlCache.set(imageId, url);
+      return url;
+    };
+
+    wb.eachSheet((ws) => {
+      const imgs = typeof ws.getImages === 'function' ? ws.getImages() : [];
+      for (const img of imgs) {
+        const rawRow = img?.range?.tl?.nativeRow ?? img?.range?.tl?.row;
+        if (rawRow == null || !Number.isFinite(Number(rawRow))) continue;
+        const rowIdx = Math.floor(Number(rawRow));
+        const key = `${ws.name}::${rowIdx}`;
+        if (map.has(key)) continue;
+        const dataUrl = getMediaDataUrl(img.imageId);
+        if (dataUrl) map.set(key, dataUrl);
+      }
+    });
+  } catch {
+    // Görsel okunamazsa normal metin/fiyat aktarımı bozulmadan devam eder
+  }
+
+  return map;
+}
+
+export async function parseExcelWithImages(arrayBuffer) {
+  const parsed = parseExcelArrayBuffer(arrayBuffer);
+  const imgMap = await extractXlsxImages(arrayBuffer);
+  let imageCount = 0;
+
+  const items = parsed.items.map((item) => {
+    const key = item._sheetName != null && item._rowIdx != null
+      ? `${item._sheetName}::${item._rowIdx}`
+      : null;
+    const gorsel_data_url = key && imgMap.has(key) ? imgMap.get(key) : null;
+    if (gorsel_data_url) imageCount++;
+    const clean = { ...item };
+    delete clean._sheetName;
+    delete clean._rowIdx;
+    if (gorsel_data_url) clean.gorsel_data_url = gorsel_data_url;
+    return clean;
+  });
+
+  return { ...parsed, items, imageCount };
 }

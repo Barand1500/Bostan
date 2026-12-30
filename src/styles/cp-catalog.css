@@ -16,10 +16,11 @@
 
 /* ---------- Reyon ağacı ---------- */
 .cp-tree { padding: 18px 12px 28px 14px; }
+.cp-tree:has(.cp-find-bar) { padding-top: 0; }
 .cp-find { display: flex; align-items: center; gap: 8px; height: 38px; margin: 0 0 12px 6px; padding: 0 6px 0 11px; border-radius: 11px; background: #fff; border: 1px solid var(--line); color: var(--mute-2); transition: border-color .15s, box-shadow .15s; }
 .cp-find:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
 /* Reyon Ara yapışık: kayan menünün tepesinde durur, alt kenarında yumuşak bir geçiş */
-.cp-find-bar { --bar-bg: var(--wall); position: sticky; top: 0; z-index: 5; margin: -18px -12px 6px -14px; padding: 18px 12px 6px 14px; background: var(--bar-bg); }
+.cp-find-bar { --bar-bg: var(--wall); position: sticky; top: 0; z-index: 5; margin: 0 -12px 6px -14px; padding: 14px 12px 6px 14px; background: var(--bar-bg); }
 .cp-find-bar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(var(--bar-bg), rgb(244 246 252 / 0)); pointer-events: none; }
 .cp-find-bar .cp-find { margin-bottom: 0; }
 .cp-find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; font-size: 13.5px; color: var(--ink); }
@@ -596,9 +597,10 @@ button.cp-twist:hover { color: var(--ink); }
   .cp-sub-name { font-size: 13px; }
   .cp-brand { width: 112px; height: 62px; }
 
+  .cp-sheet-body:has(.cp-tree) { padding-top: 0; }
   .cp-tree { padding: 0 2px 6px; }
   .cp-find { margin-left: 0; height: 42px; }
-  .cp-sheet .cp-find-bar { --bar-bg: #fff; margin: -4px -2px 4px; padding: 10px 2px 8px; }
+  .cp-sheet .cp-find-bar { --bar-bg: #fff; margin: 0 -2px 4px; padding: 6px 2px 8px; }
   .cp-sheet .cp-find-bar::after { background: linear-gradient(#fff, rgb(255 255 255 / 0)); }
   .cp-node-btn { padding-top: 7px; padding-bottom: 7px; }
   .cp-node-name { font-size: 15px; }

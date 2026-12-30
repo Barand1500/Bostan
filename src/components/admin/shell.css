@@ -58,7 +58,8 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
     0 1px 2px rgb(20 24 36 / .12), 0 14px 30px -12px rgb(20 24 36 / .34), 0 0 0 1px rgb(20 24 36 / .05);
   animation: adm-drop .9s var(--bx-spring) .15s both;
 }
-.adm-brand { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 5px; border-radius: 99px; color: var(--bx-ink); }
+.adm-brand { position: relative; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 5px; border-radius: 99px; color: var(--bx-ink); transition: color .25s; }
+.adm-brand.is-on { color: var(--bx-accent); }
 .adm-logo { width: 40px; height: 40px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--adm-puck-bg); box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(20 24 36 / .14), 0 6px 12px -6px rgb(20 24 36 / .3), 0 0 0 1px rgb(20 24 36 / .05); font-weight: 800; font-size: 17px; transition: transform .5s var(--adm-spring); }
 .adm-brand:hover .adm-logo { transform: rotate(-8deg) scale(1.06); }
 .adm-logo img { width: 74%; height: 74%; object-fit: contain; }
@@ -92,6 +93,7 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
 .adm-link:active svg { transform: scale(.9); }
 .adm-badge { position: absolute; top: -2px; right: -2px; min-width: 19px; height: 19px; padding: 0 5px; display: grid; place-items: center; border-radius: 99px; background: var(--bx-accent); color: var(--bx-on-accent); font-size: 11px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2.5px #eceef3, 0 4px 10px -2px var(--bx-accent-glow); animation: adm-badge-in .5s var(--adm-spring) both; }
 .adm-link span { max-width: 120px; overflow: hidden; transition: max-width .5s var(--bx-ease), opacity .3s; }
+.adm-link.adm-link-home { display: none; }
 
 /* Dar masaüstü (5 sayfa sığsın): site adı gizlenir, düğmeler biraz sıklaşır */
 @media (min-width: 861px) and (max-width: 1140px) {
@@ -265,7 +267,8 @@ html:has(.adm-root), html:has(.adm-root) body { background: var(--bx-paper); }
   /* 5 eşit hücre: 4 sayfa + hesap. Düğme (puck) dairesel, simge yukarı kalkıp vurgu rengine ışır */
   .adm-island { width: min(420px, calc(100vw - 24px)); height: 68px; padding: 0 10px; gap: 0; display: flex; border-radius: 34px; animation: adm-dock .8s var(--bx-spring) .2s both; }
   .adm-brand, .adm-sep, .adm-help { display: none; }
-  .adm-links { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); flex: var(--n, 4) 1 0; min-width: 0; gap: 0; }
+  .adm-link.adm-link-home { display: inline-flex; }
+  .adm-links { display: grid; grid-template-columns: repeat(var(--nm, var(--n, 4)), minmax(0, 1fr)); flex: var(--nm, var(--n, 4)) 1 0; min-width: 0; gap: 0; }
   .adm-bubble { top: 6px; height: 56px; width: 56px; margin: 0 0 0 calc((var(--bw, 56px) - 56px) / 2); }
   .adm-link { height: 68px; justify-content: center; padding: 0 !important; border-radius: 28px; }
   .adm-link svg { width: 24px; height: 24px; }

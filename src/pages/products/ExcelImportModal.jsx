@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { parseExcelArrayBuffer, downloadSampleTemplate } from '../../utils/excelParser';
+import { parseExcelWithImages, downloadSampleTemplate } from '../../utils/excelParser';
 import ClampText from '../../components/ClampText';
 import Layer from './Layer';
 import { I } from './icons';
@@ -15,6 +15,7 @@ export default function ExcelImportModal({ onClose }) {
   const [skipZero, setSkipZero] = useState(false);
   const [syncStock, setSyncStock] = useState(true);
   const [useKoliAsCarpan, setUseKoliAsCarpan] = useState(true);
+  const [overwriteImages, setOverwriteImages] = useState(false);
   const [progress, setProgress] = useState('');
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
@@ -28,9 +29,9 @@ export default function ExcelImportModal({ onClose }) {
     if (!file) return;
     setError('');
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
-        const parsed = parseExcelArrayBuffer(ev.target.result);
+        const parsed = await parseExcelWithImages(ev.target.result);
         if (!parsed.items || parsed.items.length === 0) { setError('Dosyada geçerli ürün satırı bulunamadı.'); return; }
         const byCode = new Map();
         const byName = new Map();
@@ -58,6 +59,7 @@ export default function ExcelImportModal({ onClose }) {
           categoriesCount: parsed.categories.length,
           unitsCount: parsed.units.length,
           kdvRates: parsed.kdvRates,
+          imageCount: parsed.imageCount || 0,
           warnings: parsed.warnings || [],
         });
         setStep('preview');
@@ -73,12 +75,16 @@ export default function ExcelImportModal({ onClose }) {
   const runImport = async () => {
     setLoading(true);
     setError('');
-    const CHUNK = 400;
-    const totals = { added: 0, updated: 0, skipped: 0, createdUnits: 0, createdBrands: 0, createdCategories: 0, createdKdv: 0 };
+    const hasImages = effectiveRows.some((r) => r.gorsel_data_url);
+    const CHUNK = hasImages ? 10 : 400;
+    const totals = { added: 0, updated: 0, skipped: 0, savedImages: 0, createdUnits: 0, createdBrands: 0, createdCategories: 0, createdKdv: 0 };
     try {
       for (let start = 0; start < effectiveRows.length; start += CHUNK) {
         const chunk = effectiveRows.slice(start, start + CHUNK).map((row) => {
           const item = { ...row };
+          if (item.gorsel_data_url && !overwriteImages && row.existing?.image) {
+            delete item.gorsel_data_url;
+          }
           delete item.existing;
           return item;
         });
@@ -86,7 +92,7 @@ export default function ExcelImportModal({ onClose }) {
         const res = await fetch('/api/urunler/toplu-import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, syncStockStatus: syncStock, useKoliAsCarpan } }),
+          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, syncStockStatus: syncStock, useKoliAsCarpan, overwriteImages } }),
         });
         const rawText = await res.text();
         let data = null;
@@ -163,9 +169,9 @@ export default function ExcelImportModal({ onClose }) {
           <div className="pr-stat is-upd"><b>{updCount}</b><span>Güncelleme</span></div>
           {meta && <div className="pr-stat is-info"><b>{meta.sheetCount}</b><span>Sayfa · {MODE_TEXT[meta.mode] || 'Basit'}</span></div>}
         </div>
-        {meta && (meta.brandsCount > 0 || meta.categoriesCount > 0 || meta.unitsCount > 0 || meta.duplicateCount > 0) && (
+        {meta && (meta.brandsCount > 0 || meta.categoriesCount > 0 || meta.unitsCount > 0 || meta.duplicateCount > 0 || meta.imageCount > 0) && (
           <p className="pr-xl-line">
-            {[meta.brandsCount > 0 && `${meta.brandsCount} marka`, meta.categoriesCount > 0 && `${meta.categoriesCount} kategori`, meta.unitsCount > 0 && `${meta.unitsCount} birim`, meta.duplicateCount > 0 && `${meta.duplicateCount} mükerrer atlandı`].filter(Boolean).join(' · ')}
+            {[meta.brandsCount > 0 && `${meta.brandsCount} marka`, meta.categoriesCount > 0 && `${meta.categoriesCount} kategori`, meta.unitsCount > 0 && `${meta.unitsCount} birim`, meta.imageCount > 0 && `${meta.imageCount} gömülü görsel`, meta.duplicateCount > 0 && `${meta.duplicateCount} mükerrer atlandı`].filter(Boolean).join(' · ')}
           </p>
         )}
 
@@ -176,6 +182,9 @@ export default function ExcelImportModal({ onClose }) {
           <label className="pr-check-opt"><input type="checkbox" checked={skipZero} onChange={(e) => setSkipZero(e.target.checked)} /><span className="pr-check" /> <em>Fiyatı 0 olanları atla{meta?.zeroPriceCount ? ` (${meta.zeroPriceCount})` : ''}</em></label>
           <label className="pr-check-opt"><input type="checkbox" checked={syncStock} onChange={(e) => setSyncStock(e.target.checked)} /><span className="pr-check" /> <em>Stok miktarı 0 veya altı olanları &ldquo;Yok&rdquo; yap</em></label>
           <label className="pr-check-opt"><input type="checkbox" checked={useKoliAsCarpan} onChange={(e) => setUseKoliAsCarpan(e.target.checked)} /><span className="pr-check" /> <em>Adet biriminde koli içi adedi &gt; 1 olanları Koli (çarpanlı) olarak aktar</em></label>
+          {meta?.imageCount > 0 && (
+            <label className="pr-check-opt"><input type="checkbox" checked={overwriteImages} onChange={(e) => setOverwriteImages(e.target.checked)} /><span className="pr-check" /> <em>Mevcut ürün görsellerinin üzerine yaz (kapalıysa yalnızca görselsiz/yeni ürünlere eklenir)</em></label>
+          )}
         </div>
 
         <div className="pr-xl-table">
@@ -191,8 +200,13 @@ export default function ExcelImportModal({ onClose }) {
                     <td className="mute">{i + 1}</td>
                     <td className="code">{r.stok_kodu || '—'}</td>
                     <td className="nm">
-                      <div>{r.urun_adi}</div>
-                      {r.aciklama && <ClampText text={r.aciklama} lines={2} style={{ fontSize: 11, color: 'var(--bx-mute)', fontWeight: 400, marginTop: 2, maxWidth: 220, lineHeight: 1.3 }} />}
+                      <div className="pr-xl-prodcell">
+                        {r.gorsel_data_url && <img className="pr-xl-thumb" src={r.gorsel_data_url} alt="" />}
+                        <div>
+                          <div>{r.urun_adi}</div>
+                          {r.aciklama && <ClampText text={r.aciklama} lines={2} style={{ fontSize: 11, color: 'var(--bx-mute)', fontWeight: 400, marginTop: 2, maxWidth: 220, lineHeight: 1.3 }} />}
+                        </div>
+                      </div>
                     </td>
                     <td className="code">{r.barkod || '—'}</td>
                     <td className="mute nw">{r.koli_ici_adet != null ? `K:${r.koli_ici_adet}` : ''}{r.koli_ici_adet != null && r.adet_gr != null ? ' • ' : ''}{r.adet_gr != null ? `${r.adet_gr}gr` : ''}{r.koli_ici_adet == null && r.adet_gr == null ? '—' : ''}</td>
@@ -230,6 +244,7 @@ export default function ExcelImportModal({ onClose }) {
         <div className="pr-xl-stats is-center">
           <div className="pr-stat is-new"><b>{summary?.added ?? 0}</b><span>Yeni Eklendi</span></div>
           <div className="pr-stat is-upd"><b>{summary?.updated ?? 0}</b><span>Güncellendi</span></div>
+          {summary?.savedImages > 0 && <div className="pr-stat is-info"><b>{summary.savedImages}</b><span>Görsel Kaydedildi</span></div>}
           {summary?.skipped > 0 && <div className="pr-stat is-info"><b>{summary.skipped}</b><span>Atlandı</span></div>}
         </div>
         {(summary?.createdBrands > 0 || summary?.createdCategories > 0 || summary?.createdUnits > 0 || summary?.createdKdv > 0) && (

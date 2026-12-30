@@ -12,6 +12,7 @@ import usePriceList from './products/usePriceList';
 import ProductDrawer from './products/ProductDrawer';
 import ManageModal from './products/ManageModal';
 import ExcelImportModal from './products/ExcelImportModal';
+import ExcelExportModal from './products/ExcelExportModal';
 import { ConfirmDialog, NewPriceListDialog, Lightbox, Toast } from './products/dialogs';
 import { buildCategoryIndex, foldTr } from './products/helpers';
 import './products/products.css';
@@ -26,7 +27,7 @@ const focusAddRow = () => {
 
 const DEFAULT_CURRENCY = [{ id: 1, ad: 'Türk Lirası', kisa_ad: 'TRY', sembol: '₺' }];
 
-export default function Products() {
+export default function Products({ initialFilter = null } = {}) {
   const {
     categories, products, units, markalar, kdvOranlari, siteSettings,
     updateProduct, deleteProduct, refetchProducts, uploadingImage,
@@ -36,9 +37,9 @@ export default function Products() {
   const [priceLists, setPriceLists] = useState([]);
   const [activeTab, setActiveTab] = useState('standart');
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialFilter?.search || '');
   const [catFilter, setCatFilter] = useState(null);
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(initialFilter?.status || 'all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => {
     const saved = parseInt(localStorage.getItem('products_pageSize'), 10);
@@ -48,6 +49,7 @@ export default function Products() {
   const [drawer, setDrawer] = useState(null); // null kapalı · { product: null } yeni · { product } düzenle
   const [manage, setManage] = useState(null); // 'categories' | 'units' | 'markalar' | 'kdv'
   const [excelOpen, setExcelOpen] = useState(false);
+  const [excelExportOpen, setExcelExportOpen] = useState(false);
   const [newListOpen, setNewListOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [zoom, setZoom] = useState(null);
@@ -216,6 +218,7 @@ export default function Products() {
         counts={{ categories: categories.length, units: units.length, markalar: markalar.length, kdv: kdvOranlari.length }}
         onAdd={addNew}
         onImport={() => setExcelOpen(true)}
+        onExport={() => setExcelExportOpen(true)}
         onManage={setManage}
       />
 
@@ -296,6 +299,18 @@ export default function Products() {
       )}
       {manage && <ManageModal type={manage} catIndex={catIndex} onClose={() => setManage(null)} askConfirm={askConfirm} />}
       {excelOpen && <ExcelImportModal onClose={() => setExcelOpen(false)} />}
+      {excelExportOpen && (
+        <ExcelExportModal
+          allProducts={products}
+          catIndex={catIndex}
+          markalar={markalar}
+          priceLists={customLists}
+          activeTab={isStandard ? 'standart' : activeTab}
+          activePriceMap={isStandard ? null : priceList.map}
+          onClose={() => setExcelExportOpen(false)}
+          notify={notify}
+        />
+      )}
       {newListOpen && (
         <NewPriceListDialog
           onClose={() => setNewListOpen(false)}

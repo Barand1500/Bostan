@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { getSections } from './utils/helpRegistry';
 import Login from './pages/login/Login';
+import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
 import Orders from './pages/Orders';
 import Customers from './pages/Customers';
@@ -47,8 +48,15 @@ const setStoredSession = (session) => {
 export default function App() {
   const { loading, apiError, clearApiError, siteSettings, fetchData } = useData();
   const [session, setSessionState] = useState(getStoredSession);
-  const [page, setPage] = useState('products');
+  const [page, setPage] = useState('dashboard');
+  const [navState, setNavState] = useState(null);
   const [showF1Help, setShowF1Help] = useState(false);
+
+  const navigate = (nextPage, payload = null) => {
+    setNavState(payload);
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [f1Sections, setF1Sections] = useState([]);
 
   // F1 → tüm bölümlerin yardımını toplu göster
@@ -143,7 +151,8 @@ export default function App() {
   // STAFF VIEW
   const isSysAdmin = session.role === 'admin';
   const allowed = session.allowedPages || [];
-  const activePage = (!isSysAdmin && allowed.length > 0 && !allowed.includes(page)) ? allowed[0] : page;
+  const defaultPage = (isSysAdmin || allowed.includes('dashboard')) ? 'dashboard' : (allowed[0] || 'products');
+  const activePage = (!isSysAdmin && allowed.length > 0 && !allowed.includes(page)) ? defaultPage : page;
 
   const renderPage = () => {
     if (!isSysAdmin && allowed.length === 0) {
@@ -151,8 +160,9 @@ export default function App() {
     }
 
     switch (activePage) {
-      case 'products': return <Products />;
-      case 'orders': return <Orders />;
+      case 'dashboard': return <Dashboard session={session} onNavigate={navigate} />;
+      case 'products': return <Products initialFilter={navState?.page === 'products' ? navState : null} />;
+      case 'orders': return <Orders initialOrderId={navState?.page === 'orders' ? navState.orderId : null} />;
       case 'customers': return <Customers />;
       case 'users': return <Users />;
       case 'settings': return (isSysAdmin || allowed.includes('settings')) ? <Settings session={session} /> : <div style={{ padding: '40px', textAlign: 'center' }}><h2>Yetkiniz Bulunmuyor</h2></div>;
@@ -203,7 +213,7 @@ export default function App() {
       <div className="app-container adm-root">
         <Navbar
           active={activePage}
-          onNav={setPage}
+          onNav={(next) => navigate(next, null)}
           onLogout={handleLogout}
           session={session}
           onSessionUpdate={setSession}

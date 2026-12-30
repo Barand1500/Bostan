@@ -22,15 +22,15 @@ function inRange(o, range) {
   return new Date(o.tarih).getTime() >= from;
 }
 
-export default function Orders() {
+export default function Orders({ initialOrderId = null } = {}) {
   const { products, siteSettings } = useData();
   const { orders, state, message, busy, loadedAt, fresh, arrived, clearArrived, refresh, markRead, isNew, wasNew } = useOrders();
   const wide = !useIsMobile(1079);
 
-  const [range, setRange] = useState('30');
+  const [range, setRange] = useState(initialOrderId ? 'all' : '30');
   const [day, setDay] = useState(null);
   const [q, setQ] = useState('');
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(initialOrderId);
   const [printTick, setPrintTick] = useState(0);
   const searchRef = useRef(null);
   const listRef = useRef(null);

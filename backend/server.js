@@ -59,6 +59,7 @@ const jwt = require('jsonwebtoken');
 const { createLicenseService } = require('./services/licenseService');
 const { kdvAl, kalemKdvli, siparisToplamlari, oranYaz } = require('./services/siparisKdv');
 const { createCanliMagaza } = require('./services/canliMagaza');
+const { calcOrderStockDeductions } = require('./services/orderStock');
 
 const JWT_ADMIN_SECRET = process.env.JWT_SECRET || 'bostan_local_admin_secret_fallback';
 const ADMIN_COOKIE_NAME = 'bostan_admin_token';
@@ -123,6 +124,43 @@ function requireOrdersAccess(req, res, next) {
     });
   }
   return res.status(403).json({ error: 'Siparişleri görme yetkiniz yok.' });
+}
+
+// İşlem geçmişi (log): isteği yapan kullanıcıyı çerezden okur
+function getActor(req) {
+  if (!req) return { id: null, name: 'Sistem', role: 'sistem' };
+  const adminToken = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (adminToken) {
+    try {
+      const d = jwt.verify(adminToken, JWT_ADMIN_SECRET);
+      if (d?.role === 'admin' || d?.role === 'staff') {
+        return {
+          id: d.id || null,
+          name: String(d.ad_soyad || d.kullanici_adi || (d.role === 'admin' ? 'Yönetici' : 'Personel')).slice(0, 150),
+          role: d.role,
+        };
+      }
+    } catch { /* geçersiz çerez */ }
+  }
+  return { id: null, name: 'Sistem', role: 'sistem' };
+}
+
+function logIslem(reqOrActor, { modul, islem, hedefId = null, hedefAd = null, ozet, detay = null }) {
+  try {
+    const actor = reqOrActor && typeof reqOrActor === 'object' && 'cookies' in reqOrActor
+      ? getActor(reqOrActor)
+      : (reqOrActor || { id: null, name: 'Sistem', role: 'sistem' });
+    const text = String(ozet || '').slice(0, 500);
+    if (!text || !modul || !islem) return;
+    const detayStr = detay != null ? JSON.stringify(detay) : null;
+    db.query(
+      'INSERT INTO islem_loglari (kullanici_id, kullanici_adi, rol, modul, islem, hedef_id, hedef_ad, ozet, detay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [actor.id || null, String(actor.name || 'Sistem').slice(0, 150), String(actor.role || 'sistem').slice(0, 30), String(modul).slice(0, 40), String(islem).slice(0, 40), hedefId != null ? Number(hedefId) || null : null, hedefAd ? String(hedefAd).slice(0, 255) : null, text, detayStr],
+      (err) => { if (err) console.warn('[LOG] yazma hatası:', err.message); }
+    );
+  } catch (err) {
+    console.warn('[LOG] hata:', err.message);
+  }
 }
 
 const app = express();
@@ -213,7 +251,14 @@ app.get('/api/veri-surumu', (_req, res) => {
   res.json({ v: `${VERI_ONEK}.${veriSayac}`, degisti: veriDegisti });
 });
 
-app.post('/api/logout', (_req, res) => {
+app.post('/api/logout', (req, res) => {
+  const actor = getActor(req);
+  if (actor.role === 'admin' || actor.role === 'staff') {
+    logIslem(actor, {
+      modul: 'oturum', islem: 'cikis', hedefId: actor.id, hedefAd: actor.name,
+      ozet: `${actor.name} panelden çıkış yaptı`,
+    });
+  }
   res.clearCookie(ADMIN_COOKIE_NAME, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -320,14 +365,28 @@ function findGorselFileInDir(dir, id, prefix) {
 
 // Multer yapılandırması
 const urunStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsUrunDir),
+  destination: (req, file, cb) => {
+    try {
+      if (!fs.existsSync(uploadsUrunDir)) fs.mkdirSync(uploadsUrunDir, { recursive: true });
+      cb(null, uploadsUrunDir);
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname) || '.jpg';
     cb(null, `urun_${Date.now()}${ext}`);
   }
 });
 const markaStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsMarkaDir),
+  destination: (req, file, cb) => {
+    try {
+      if (!fs.existsSync(uploadsMarkaDir)) fs.mkdirSync(uploadsMarkaDir, { recursive: true });
+      cb(null, uploadsMarkaDir);
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname) || '.jpg';
     cb(null, `marka_${Date.now()}${ext}`);
@@ -406,6 +465,7 @@ const adminLicensePutHandler = async (req, res) => {
       return res.status(result.httpStatus || 400).json(result);
     }
     const [[row]] = await db.promise().query('SELECT COUNT(*) AS cnt FROM personeller');
+    logIslem(req, { modul: 'ayar', islem: 'lisans', ozet: 'Lisans anahtarı güncellendi ve doğrulandı' });
     res.json({
       ok: true,
       fields: result.fields,
@@ -496,6 +556,9 @@ app.put('/api/ayarlar', async (req, res) => {
   if (siparis_eposta !== undefined) updates.push(['siparis_eposta', String(siparis_eposta).trim()]);
   if (siparis_whatsapp !== undefined) updates.push(['siparis_whatsapp', String(siparis_whatsapp).trim()]);
   if (siparis_notu !== undefined) updates.push(['siparis_notu', String(siparis_notu).slice(0, 300)]);
+  for (const k of ['siparis_stok_dus', 'stok_sifir_pasif']) {
+    if (req.body[k] !== undefined) updates.push([k, String(req.body[k]) === '1' ? '1' : '0']);
+  }
   // Firma kartı (herkese açık sayfa + QR)
   const kartMetin = { kart_site_adresi: 200, kart_tanitim: 300, kart_telefon: 40, kart_adres: 240 };
   for (const [k, max] of Object.entries(kartMetin)) {
@@ -526,7 +589,39 @@ app.put('/api/ayarlar', async (req, res) => {
   
   if (updates.length === 0) return res.json({ success: true });
 
+  const AYAR_LABELS = {
+    site_adi: 'Site Adı',
+    logo: 'Logo',
+    favicon: 'Favicon',
+    gorsel_kayit_tipi: 'Görsel Saklama',
+    iskonto_sirasi: 'İndirim Öncelik Sırası',
+    varsayilan_urun_resmi: 'Varsayılan Ürün Görseli',
+    varsayilan_gorsel_tipi: 'Varsayılan Görsel Tipi',
+    varsayilan_gorsel_url: 'Varsayılan Görsel',
+    musteri_gorunum_ayarlari: 'Müşteri Ekranı Görünümü',
+    magaza3d_ayarlari: '3D Mağaza Ayarları',
+    siparis_eposta: 'Sipariş E-postası',
+    siparis_whatsapp: 'WhatsApp Numarası',
+    siparis_notu: 'Sepet Notu',
+    siparis_stok_dus: 'Siparişten Otomatik Stok Düşümü',
+    stok_sifir_pasif: 'Stok 0 Olunca Stokta Yok Yap',
+    kart_acik: 'Firma Kartı',
+    kart_stok_gizle: 'Firma Kartında Stoksuzları Gizle',
+    kart_fiyat_goster: 'Firma Kartında Fiyat Göster',
+    kart_site_adresi: 'Firma Kartı Site Adresi',
+    kart_tanitim: 'Firma Kartı Tanıtım Yazısı',
+    kart_telefon: 'Firma Kartı Telefonu',
+    kart_adres: 'Firma Kartı Adresi',
+  };
+  const BOOL_KEYS = new Set(['siparis_stok_dus', 'stok_sifir_pasif', 'kart_acik', 'kart_stok_gizle', 'kart_fiyat_goster']);
+  const HIDDEN_VAL_KEYS = new Set(['logo', 'favicon', 'varsayilan_urun_resmi', 'varsayilan_gorsel_url', 'magaza3d_ayarlari', 'musteri_gorunum_ayarlari', 'iskonto_sirasi']);
+  const fmtBool = (val) => (String(val) === '1' ? 'Açık' : 'Kapalı');
+
   try {
+    const reqKeys = updates.map(([k]) => k);
+    const [existingRows] = await db.promise().query('SELECT `key`, `value` FROM site_settings WHERE `key` IN (?)', [reqKeys]);
+    const oldMap = Object.fromEntries(existingRows.map(r => [r.key, r.value]));
+
     const promises = updates.map(([k, v]) => {
       return db.promise().query(
         'INSERT INTO site_settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = ?', 
@@ -534,6 +629,51 @@ app.put('/api/ayarlar', async (req, res) => {
       );
     });
     await Promise.all(promises);
+
+    const degisimler = [];
+    for (const [k, v] of updates) {
+      const oldVal = oldMap[k];
+      if (String(oldVal ?? '') === String(v ?? '')) continue;
+      const label = AYAR_LABELS[k] || k;
+      if (BOOL_KEYS.has(k)) {
+        const defaultOld = k === 'stok_sifir_pasif' ? '1' : '0';
+        degisimler.push(`${label}: ${fmtBool(oldVal ?? defaultOld)} → ${fmtBool(v)}`);
+      } else if (k === 'gorsel_kayit_tipi') {
+        const fmtStore = (s) => (s === 'filesystem' ? 'Dosya Sistemi' : 'Veritabanı');
+        degisimler.push(`${label}: ${fmtStore(oldVal)} → ${fmtStore(v)}`);
+      } else if (k === 'musteri_gorunum_ayarlari') {
+        try {
+          const o = oldVal ? JSON.parse(oldVal) : {};
+          const n = v ? JSON.parse(v) : {};
+          const sub = [];
+          if (o.fiyat_gosterim !== n.fiyat_gosterim) sub.push(`Fiyat Gösterimi: ${n.fiyat_gosterim === 'birim' ? 'Adet' : n.fiyat_gosterim}`);
+          if (o.stoksuz !== n.stoksuz) sub.push(`Stokta Olmayanlar: ${n.stoksuz === 'gizle' ? 'Gizle' : 'Göster'}`);
+          if (o.magaza3d !== n.magaza3d) sub.push(`3D Mağaza: ${n.magaza3d ? 'Açık' : 'Kapalı'}`);
+          if (sub.length) degisimler.push(...sub);
+          else degisimler.push(`${label} güncellendi`);
+        } catch {
+          degisimler.push(`${label} güncellendi`);
+        }
+      } else if (HIDDEN_VAL_KEYS.has(k)) {
+        degisimler.push(`${label} güncellendi`);
+      } else {
+        const oldTxt = String(oldVal || '').trim() || 'Boş';
+        const newTxt = String(v || '').trim() || 'Boş';
+        degisimler.push(`${label}: ${oldTxt.slice(0, 40)} → ${newTxt.slice(0, 40)}`);
+      }
+    }
+
+    if (degisimler.length > 0) {
+      const ozet = degisimler.length === 1
+        ? degisimler[0]
+        : `Ayarlar güncellendi (${degisimler.length} değişiklik)`;
+      logIslem(req, {
+        modul: 'ayar',
+        islem: 'guncelle',
+        ozet,
+        detay: degisimler.length > 1 ? { degisimler } : null,
+      });
+    }
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -612,21 +752,23 @@ app.post('/api/siparis', async (req, res) => {
     if (mRows.length === 0) return res.status(404).json({ error: 'Müşteri bulunamadı.' });
     const m = mRows[0];
 
-    // Ürün adları ve stok kodları veritabanından
+    // Ürün adları, stok kodları ve mevcut stok bilgileri veritabanından
     const ids = [...new Set(kalemler.map(k => Number(k.urunId)).filter(Boolean))];
-    const [uRows] = ids.length ? await db.promise().query('SELECT id, urun_adi, stok_kodu FROM urunler WHERE id IN (?)', [ids]) : [[]];
+    const [uRows] = ids.length ? await db.promise().query('SELECT id, urun_adi, stok_kodu, stok_miktari, stok_durumu FROM urunler WHERE id IN (?)', [ids]) : [[]];
     const urunMap = new Map(uRows.map(u => [u.id, u]));
 
     const temiz = [];
     for (const k of kalemler) {
       const u = urunMap.get(Number(k.urunId));
       const miktar = Number(k.miktar);
+      const carpan = Number(k.carpan) > 0 && Number(k.carpan) <= 1e6 ? Number(k.carpan) : 1;
       const birimFiyat = Number(k.birimFiyat);
       const listeFiyat = Math.max(Number(k.listeFiyat) || birimFiyat, birimFiyat);
       const kur = Number(k.kur) > 0 ? Number(k.kur) : 1;
       if (!u || !(miktar > 0) || miktar > 1e6 || !(birimFiyat >= 0)) continue;
       const kalem = {
         urunId: u.id, ad: u.urun_adi, stokKodu: u.stok_kodu || '', birim: String(k.birim || 'adet').slice(0, 30),
+        carpan,
         sembol: String(k.sembol || '₺').slice(0, 6), kur, miktar, birimFiyat, listeFiyat,
         tutar: miktar * birimFiyat, listeTutar: miktar * listeFiyat, kazanc: miktar * (listeFiyat - birimFiyat),
         ...kdvAl(k), // fiyat satırının KDV oranı ve "fiyat KDV dahil mi"
@@ -640,7 +782,7 @@ app.post('/api/siparis', async (req, res) => {
     const { toplam, kazanc, kdvVar, haric, kdv } = siparisToplamlari(temiz);
     const not = notlar ? String(notlar).slice(0, 1000) : null;
 
-    const [ayar] = await db.promise().query("SELECT `key`, `value` FROM site_settings WHERE `key` IN ('site_adi','siparis_eposta','siparis_whatsapp')");
+    const [ayar] = await db.promise().query("SELECT `key`, `value` FROM site_settings WHERE `key` IN ('site_adi','siparis_eposta','siparis_whatsapp','siparis_stok_dus','stok_sifir_pasif')");
     const a = Object.fromEntries(ayar.map(r => [r.key, r.value]));
     if (kanal === 'eposta' && !a.siparis_eposta) return res.status(400).json({ error: 'Sipariş e-postası ayarlanmamış.' });
     if (kanal === 'whatsapp' && !a.siparis_whatsapp) return res.status(400).json({ error: 'Sipariş WhatsApp numarası ayarlanmamış.' });
@@ -676,6 +818,38 @@ app.post('/api/siparis', async (req, res) => {
         return res.status(502).json({ error: 'Sipariş e-postası gönderilemedi. Lütfen tekrar deneyin.' });
       }
     }
+
+    // Ayar açıksa sipariş kalemlerini stok miktarından düş (0'ın altına inmez; 0 olunca otomatik Stokta Yok yapar)
+    const stokDusumleri = [];
+    if (a.siparis_stok_dus === '1') {
+      const plan = calcOrderStockDeductions(temiz, uRows, { zeroToOutOfStock: true });
+      for (const item of plan) {
+        try {
+          await db.promise().query(
+            'UPDATE urunler SET stok_miktari = ?, stok_durumu = ? WHERE id = ?',
+            [item.yeniStok, item.yeniDurum, item.urunId]
+          );
+          stokDusumleri.push({
+            urun: item.ad,
+            dusulen: item.dusulen,
+            eski: item.eskiStok,
+            yeni: item.yeniStok,
+            ...(item.pasifOldu ? { stokYokYapildi: true } : {}),
+          });
+        } catch (stErr) {
+          console.warn('[SİPARİŞ STOK] güncelleme hatası:', stErr.message);
+        }
+      }
+    }
+
+    logIslem({ id: m.id, name: m.ad_soyad || 'Müşteri', role: 'musteri' }, {
+      modul: 'siparis',
+      islem: 'yeni',
+      hedefId: ins.insertId,
+      hedefAd: `#${no}`,
+      ozet: `Yeni sipariş #${no} — ${m.ad_soyad} (${tl(toplam)} ₺)${stokDusumleri.length ? ` · ${stokDusumleri.length} ürün stoktan düştü` : ''}`,
+      detay: { kanal, toplam: Number(toplam.toFixed(2)), kalemSayisi: temiz.length, ...(stokDusumleri.length ? { stokDusumleri } : {}) },
+    });
 
     res.json({ success: true, no, toplam: Number(toplam.toFixed(2)), kazanc: Number(kazanc.toFixed(2)) });
   } catch (err) {
@@ -716,6 +890,236 @@ app.get('/api/siparisler/yeni', requireOrdersAccess, (req, res) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ son: Number(rows[0].son) || 0, yeni: Number(rows[0].yeni) || 0 });
   });
+});
+
+// Özet Dashboard: kullanıcının sahip olduğu sayfa yetkilerine göre filtrelenmiş özet veriler
+app.get('/api/dashboard', async (req, res) => {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (!token) return res.status(401).json({ error: 'Oturum bulunamadı. Çıkış yapıp yeniden giriş yapın.', code: 'NO_SESSION' });
+  let decoded;
+  try { decoded = jwt.verify(token, JWT_ADMIN_SECRET); }
+  catch { return res.status(401).json({ error: 'Oturum süresi dolmuş. Çıkış yapıp yeniden giriş yapın.', code: 'NO_SESSION' }); }
+
+  const isAdmin = decoded?.role === 'admin';
+  let allowedSet = new Set();
+  if (isAdmin) {
+    allowedSet = new Set(['dashboard', 'products', 'orders', 'customers', 'users', 'settings']);
+  } else if (decoded?.role === 'staff') {
+    try {
+      const [permRows] = await db.promise().query(
+        'SELECT sayfa_adi FROM personel_yetkileri WHERE personel_id = ?',
+        [decoded.id]
+      );
+      permRows.forEach((r) => allowedSet.add(r.sayfa_adi));
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (!allowedSet.has('dashboard')) {
+      return res.status(403).json({ error: 'Özet ekranını görme yetkiniz yok.' });
+    }
+  } else {
+    return res.status(403).json({ error: 'Bu işlem için yetkiniz yok.' });
+  }
+
+  const canOrders = isAdmin || allowedSet.has('orders');
+  const canProducts = isAdmin || allowedSet.has('products');
+  const canCustomers = isAdmin || allowedSet.has('customers');
+  const canLogs = isAdmin;
+
+  const period = ['month', '30d', 'all'].includes(req.query.period) ? req.query.period : 'month';
+
+  try {
+    let liveVisitors = 0;
+    for (const k of canliMagaza.kisiler.values()) {
+      if (k.gorunur && k.akislar && k.akislar.size > 0) liveVisitors++;
+    }
+
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      period,
+      permissions: { isAdmin, orders: canOrders, products: canProducts, customers: canCustomers, logs: canLogs },
+      liveStore: { visitors: liveVisitors },
+      orders: null,
+      recentLogs: null,
+    };
+
+    if (canOrders) {
+      const [
+        [[summaryRow]],
+        [dailyRows],
+        [channelRows],
+        [recentRows],
+      ] = await Promise.all([
+        db.promise().query(`
+          SELECT
+            SUM(DATE(olusturma_tarihi) = CURDATE()) AS today_cnt,
+            COALESCE(SUM(CASE WHEN DATE(olusturma_tarihi) = CURDATE() THEN toplam_tl ELSE 0 END), 0) AS today_sum,
+            SUM(DATE(olusturma_tarihi) = CURDATE() - INTERVAL 1 DAY) AS yest_cnt,
+            COALESCE(SUM(CASE WHEN DATE(olusturma_tarihi) = CURDATE() - INTERVAL 1 DAY THEN toplam_tl ELSE 0 END), 0) AS yest_sum,
+            SUM(olusturma_tarihi >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS month_cnt,
+            COALESCE(SUM(CASE WHEN olusturma_tarihi >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN toplam_tl ELSE 0 END), 0) AS month_sum,
+            COUNT(DISTINCT CASE WHEN olusturma_tarihi >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN musteri_id END) AS month_cust,
+            SUM(olusturma_tarihi >= DATE_FORMAT(CURDATE() - INTERVAL 1 MONTH, '%Y-%m-01')
+                AND olusturma_tarihi < DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS prev_month_cnt,
+            COALESCE(SUM(CASE WHEN olusturma_tarihi >= DATE_FORMAT(CURDATE() - INTERVAL 1 MONTH, '%Y-%m-01')
+                AND olusturma_tarihi < DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN toplam_tl ELSE 0 END), 0) AS prev_month_sum
+          FROM siparisler
+        `),
+        db.promise().query(`
+          SELECT DATE_FORMAT(olusturma_tarihi, '%Y-%m-%d') AS gun,
+                 COUNT(*) AS cnt,
+                 COALESCE(SUM(toplam_tl), 0) AS total
+          FROM siparisler
+          WHERE olusturma_tarihi >= CURDATE() - INTERVAL 13 DAY
+          GROUP BY gun
+          ORDER BY gun ASC
+        `),
+        db.promise().query(`
+          SELECT kanal, COUNT(*) AS cnt, COALESCE(SUM(toplam_tl), 0) AS total
+          FROM siparisler
+          WHERE olusturma_tarihi >= CURDATE() - INTERVAL 29 DAY
+          GROUP BY kanal
+        `),
+        db.promise().query(`
+          SELECT s.id, s.musteri_id, s.kanal, s.toplam_tl, s.kazanc_tl, s.kalemler, s.olusturma_tarihi,
+                 m.ad_soyad
+          FROM siparisler s
+          LEFT JOIN musteriler m ON m.id = s.musteri_id
+          ORDER BY s.id DESC
+          LIMIT 8
+        `),
+      ]);
+
+      const periodWhere = period === 'month'
+        ? "s.olusturma_tarihi >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
+        : period === '30d'
+          ? 's.olusturma_tarihi >= CURDATE() - INTERVAL 29 DAY'
+          : '1=1';
+
+      const [[topCustomerRows], [periodItemRows]] = await Promise.all([
+        db.promise().query(`
+          SELECT s.musteri_id,
+                 COALESCE(m.ad_soyad, CONCAT('Müşteri #', s.musteri_id)) AS ad,
+                 COUNT(*) AS cnt,
+                 COALESCE(SUM(s.toplam_tl), 0) AS total
+          FROM siparisler s
+          LEFT JOIN musteriler m ON m.id = s.musteri_id
+          WHERE ${periodWhere}
+          GROUP BY s.musteri_id, m.ad_soyad
+          ORDER BY total DESC, cnt DESC
+          LIMIT 8
+        `),
+        db.promise().query(`
+          SELECT s.kalemler
+          FROM siparisler s
+          WHERE ${periodWhere}
+          ORDER BY s.id DESC
+          LIMIT 1000
+        `),
+      ]);
+
+      // Son 14 gün dizisini eksiksiz oluştur
+      const dailyMap = new Map(dailyRows.map((r) => [r.gun, { count: Number(r.cnt) || 0, total: Number(r.total) || 0 }]));
+      const daily = [];
+      const now = new Date();
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const hit = dailyMap.get(key) || { count: 0, total: 0 };
+        daily.push({ date: key, count: hit.count, total: Math.round(hit.total * 100) / 100 });
+      }
+
+      // Kanal dağılımı (son 30 gün)
+      const channels = { whatsapp: { count: 0, total: 0 }, eposta: { count: 0, total: 0 } };
+      channelRows.forEach((r) => {
+        const k = r.kanal === 'whatsapp' ? 'whatsapp' : 'eposta';
+        channels[k].count += Number(r.cnt) || 0;
+        channels[k].total = Math.round((channels[k].total + (Number(r.total) || 0)) * 100) / 100;
+      });
+
+      // En çok satan ürünler (kalemler JSON'undan)
+      const prodMap = new Map();
+      periodItemRows.forEach((r) => {
+        let items = [];
+        try { items = JSON.parse(r.kalemler) || []; } catch { items = []; }
+        const seenInOrder = new Set();
+        items.forEach((k) => {
+          const uid = Number(k.urunId) || 0;
+          const key = uid ? `id:${uid}` : `ad:${String(k.ad || '').trim().toLowerCase()}`;
+          if (!key || key === 'ad:') return;
+          const cur = prodMap.get(key) || { urunId: uid || null, ad: k.ad || `#${uid}`, qty: 0, total: 0, orders: 0 };
+          const miktar = Number(k.miktar) || 0;
+          const carpan = Number(k.carpan) > 0 ? Number(k.carpan) : 1;
+          const kur = Number(k.kur) > 0 ? Number(k.kur) : 1;
+          const tutar = (Number(k.tutar) || 0) * kur;
+          cur.qty += miktar * carpan;
+          cur.total += tutar;
+          if (!seenInOrder.has(key)) {
+            seenInOrder.add(key);
+            cur.orders += 1;
+          }
+          prodMap.set(key, cur);
+        });
+      });
+      const topProducts = [...prodMap.values()]
+        .sort((a, b) => b.total - a.total || b.qty - a.qty)
+        .slice(0, 8)
+        .map((x) => ({
+          urunId: x.urunId,
+          ad: x.ad,
+          qty: Math.round(x.qty * 100) / 100,
+          total: Math.round(x.total * 100) / 100,
+          orders: x.orders,
+        }));
+
+      payload.orders = {
+        today: { count: Number(summaryRow?.today_cnt) || 0, total: Math.round((Number(summaryRow?.today_sum) || 0) * 100) / 100 },
+        yesterday: { count: Number(summaryRow?.yest_cnt) || 0, total: Math.round((Number(summaryRow?.yest_sum) || 0) * 100) / 100 },
+        thisMonth: {
+          count: Number(summaryRow?.month_cnt) || 0,
+          total: Math.round((Number(summaryRow?.month_sum) || 0) * 100) / 100,
+          activeCustomers: Number(summaryRow?.month_cust) || 0,
+        },
+        lastMonth: { count: Number(summaryRow?.prev_month_cnt) || 0, total: Math.round((Number(summaryRow?.prev_month_sum) || 0) * 100) / 100 },
+        daily,
+        channels,
+        recent: recentRows.map((r) => {
+          let kalemSayisi = 0;
+          try { const arr = JSON.parse(r.kalemler); if (Array.isArray(arr)) kalemSayisi = arr.length; } catch { /* */ }
+          return {
+            id: r.id,
+            no: String(r.id).padStart(6, '0'),
+            musteriId: r.musteri_id,
+            musteriAd: r.ad_soyad || 'Silinmiş müşteri',
+            kanal: r.kanal,
+            toplam: Number(r.toplam_tl) || 0,
+            kazanc: Number(r.kazanc_tl) || 0,
+            kalemSayisi,
+            tarih: r.olusturma_tarihi,
+          };
+        }),
+        topCustomers: topCustomerRows.map((r) => ({
+          musteriId: r.musteri_id,
+          ad: r.ad,
+          count: Number(r.cnt) || 0,
+          total: Math.round((Number(r.total) || 0) * 100) / 100,
+        })),
+        topProducts,
+      };
+    }
+
+    if (canLogs) {
+      const [logRows] = await db.promise().query(
+        'SELECT id, tarih, kullanici_adi, rol, modul, islem, hedef_ad, ozet FROM islem_loglari ORDER BY id DESC LIMIT 8'
+      );
+      payload.recentLogs = logRows;
+    }
+
+    res.json(payload);
+  } catch (err) {
+    console.error('[DASHBOARD] hata:', err.message);
+    res.status(500).json({ error: 'Özet verileri getirilemedi.' });
+  }
 });
 
 // Cleanup migration: fiyat_guncelleme_tarihi kolonu artik gerekmiyor, fiyat_gecmisi tablosu kullaniliyor
@@ -780,6 +1184,95 @@ db.query('ALTER TABLE fiyat_gecmisi ADD COLUMN fiyat_id INT NULL DEFAULT NULL', 
 db.query('ALTER TABLE fiyat_gecmisi ADD COLUMN fiyat_tanimi_id INT NULL DEFAULT NULL', (err) => {
   if (err && err.code !== 'ER_DUP_FIELDNAME') console.warn('Migration (fiyat_gecmisi.fiyat_tanimi_id):', err.message);
   else if (!err) console.log('✅ Migration: fiyat_gecmisi.fiyat_tanimi_id kolonu eklendi');
+});
+
+// Startup migration: islem_loglari tablosu yoksa olustur
+db.query(`CREATE TABLE IF NOT EXISTS islem_loglari (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  tarih TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  kullanici_id INT NULL,
+  kullanici_adi VARCHAR(150) NOT NULL DEFAULT 'Sistem',
+  rol VARCHAR(30) NOT NULL DEFAULT 'sistem',
+  modul VARCHAR(40) NOT NULL,
+  islem VARCHAR(40) NOT NULL,
+  hedef_id INT NULL,
+  hedef_ad VARCHAR(255) NULL,
+  ozet VARCHAR(500) NOT NULL,
+  detay JSON NULL,
+  INDEX idx_tarih (tarih),
+  INDEX idx_modul (modul)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`, (err) => {
+  if (err) console.warn('islem_loglari tablo olusturma hatasi:', err.message);
+  else console.log('✅ Migration: islem_loglari tablosu hazir');
+});
+
+// Yönetici işlem geçmişi (yalnızca admin)
+app.get('/api/loglar', requireAdmin, async (req, res) => {
+  try {
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const modul = String(req.query.modul || 'all').trim();
+    const q = String(req.query.q || '').trim();
+
+    const where = [];
+    const params = [];
+    if (modul && modul !== 'all') {
+      where.push('modul = ?');
+      params.push(modul);
+    }
+    if (q) {
+      const like = `%${q}%`;
+      where.push('(ozet LIKE ? OR kullanici_adi LIKE ? OR hedef_ad LIKE ?)');
+      params.push(like, like, like);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [[countRow]] = await db.promise().query(`SELECT COUNT(*) AS total FROM islem_loglari ${whereSql}`, params);
+    const total = Number(countRow?.total || 0);
+    const [rows] = await db.promise().query(
+      `SELECT id, tarih, kullanici_id, kullanici_adi, rol, modul, islem, hedef_id, hedef_ad, ozet, detay
+       FROM islem_loglari ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    const items = rows.map(r => {
+      let detay = null;
+      if (r.detay != null) {
+        if (typeof r.detay === 'string') { try { detay = JSON.parse(r.detay); } catch { detay = null; } }
+        else detay = r.detay;
+      }
+      return {
+        id: r.id,
+        tarih: r.tarih,
+        kullaniciId: r.kullanici_id,
+        kullaniciAdi: r.kullanici_adi,
+        rol: r.rol,
+        modul: r.modul,
+        islem: r.islem,
+        hedefId: r.hedef_id,
+        hedefAd: r.hedef_ad,
+        ozet: r.ozet,
+        detay,
+      };
+    });
+    res.json({ items, total, hasMore: offset + items.length < total });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/loglar', requireAdmin, async (req, res) => {
+  try {
+    const gun = parseInt(req.query.gun, 10);
+    if (Number.isFinite(gun) && gun > 0) {
+      const [result] = await db.promise().query('DELETE FROM islem_loglari WHERE tarih < DATE_SUB(NOW(), INTERVAL ? DAY)', [gun]);
+      logIslem(req, { modul: 'ayar', islem: 'temizle', ozet: `${gun} günden eski ${result.affectedRows} işlem kaydı temizlendi` });
+      return res.json({ success: true, deleted: result.affectedRows });
+    }
+    const [result] = await db.promise().query('DELETE FROM islem_loglari');
+    logIslem(req, { modul: 'ayar', islem: 'temizle', ozet: `Tüm işlem geçmişi temizlendi (${result.affectedRows} kayıt)` });
+    return res.json({ success: true, deleted: result.affectedRows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Startup migration: markalar tablosu
@@ -1300,6 +1793,7 @@ app.post('/api/fiyat-tanimlari', (req, res) => {
       [trimmed, baslangic_tarihi || null, bitis_tarihi || null],
       (err, result) => {
         if (err) return res.status(500).json({ error: err.message });
+        logIslem(req, { modul: 'ayar', islem: 'fiyat_tanimi_ekle', hedefId: result.insertId, hedefAd: trimmed, ozet: `Yeni fiyat tanımı eklendi: ${trimmed}` });
         res.json({ id: result.insertId, ad: trimmed, varsayilan: 0, baslangic_tarihi: baslangic_tarihi || null, bitis_tarihi: bitis_tarihi || null });
       }
     );
@@ -1325,6 +1819,11 @@ app.put('/api/fiyat-tanimlari/:id', (req, res) => {
         [trimmed, baslangic_tarihi || null, bitis_tarihi || null, req.params.id],
         (err2) => {
           if (err2) return res.status(500).json({ error: err2.message });
+          const oldAd = curRows[0].ad;
+          logIslem(req, {
+            modul: 'ayar', islem: 'fiyat_tanimi_guncelle', hedefId: req.params.id, hedefAd: trimmed,
+            ozet: oldAd !== trimmed ? `Fiyat tanımı güncellendi: ${oldAd} → ${trimmed}` : `Fiyat tanımı güncellendi: ${trimmed}`,
+          });
           res.json({ success: true });
         }
       );
@@ -1336,10 +1835,11 @@ app.delete('/api/fiyat-tanimlari/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!id) return res.status(400).json({ error: 'Geçersiz fiyat tanımı.' });
 
-  db.query('SELECT id, varsayilan FROM fiyat_tanimlari WHERE id = ?', [id], (err, rows) => {
+  db.query('SELECT id, ad, varsayilan FROM fiyat_tanimlari WHERE id = ?', [id], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!rows.length) return res.status(404).json({ error: 'Fiyat tanımı bulunamadı.' });
     if (rows[0].varsayilan === 1) return res.status(400).json({ error: 'Varsayılan fiyat tanımı silinemez.' });
+    const silinenAd = rows[0].ad || `#${id}`;
 
     db.query('DELETE FROM fiyat_gecmisi WHERE fiyat_tanimi_id = ?', [id], (errHist) => {
       if (errHist) return res.status(500).json({ error: errHist.message });
@@ -1352,6 +1852,7 @@ app.delete('/api/fiyat-tanimlari/:id', (req, res) => {
 
           db.query('DELETE FROM fiyat_tanimlari WHERE id = ?', [id], (errDel) => {
             if (errDel) return res.status(500).json({ error: errDel.message });
+            logIslem(req, { modul: 'ayar', islem: 'fiyat_tanimi_sil', hedefId: id, hedefAd: silinenAd, ozet: `Fiyat tanımı silindi: ${silinenAd}` });
             res.json({
               success: true,
               silinenFiyatSayisi: fiyatResult.affectedRows || 0,
@@ -1377,6 +1878,7 @@ app.post('/api/markalar', (req, res) => {
   if (!ad || !ad.trim()) return res.status(400).json({ error: 'Marka adı zorunludur.' });
   db.query('INSERT INTO markalar (ad, gorsel) VALUES (?, ?)', [ad.trim(), gorsel || null], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'ayar', islem: 'marka_ekle', hedefId: result.insertId, hedefAd: ad.trim(), ozet: `Yeni marka eklendi: ${ad.trim()}` });
     db.query('SELECT * FROM markalar WHERE id = ?', [result.insertId], (err2, rows) => {
       if (err2 || !rows.length) return res.json({ id: result.insertId, ad: ad.trim(), gorsel: gorsel || null, sira: 0 });
       res.json(rows[0]);
@@ -1387,28 +1889,43 @@ app.post('/api/markalar', (req, res) => {
 app.put('/api/markalar/:id', (req, res) => {
   const { ad, gorsel, iskonto_orani, iskonto_tipi, sira } = req.body;
   if (!ad || !ad.trim()) return res.status(400).json({ error: 'Marka adı zorunludur.' });
-  const iskontoO = iskonto_orani !== undefined ? (iskonto_orani !== null && iskonto_orani !== '' ? String(iskonto_orani).trim() : null) : undefined;
-  const iskontoT = iskonto_tipi !== undefined ? (iskonto_tipi || null) : undefined;
-  let sql = 'UPDATE markalar SET ad=?, gorsel=?';
-  const params = [ad.trim(), gorsel || null];
-  if (iskontoO !== undefined) { sql += ', iskonto_orani=?'; params.push(iskontoO); }
-  if (iskontoT !== undefined) { sql += ', iskonto_tipi=?'; params.push(iskontoT); }
-  if (sira !== undefined) { sql += ', sira=?'; params.push(sira); }
-  sql += ' WHERE id=?';
-  params.push(req.params.id);
-  db.query(sql, params, (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true, ad: ad.trim(), gorsel: gorsel || null });
+  db.query('SELECT ad, iskonto_orani, sira FROM markalar WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldM = oldRows?.[0];
+    const iskontoO = iskonto_orani !== undefined ? (iskonto_orani !== null && iskonto_orani !== '' ? String(iskonto_orani).trim() : null) : undefined;
+    const iskontoT = iskonto_tipi !== undefined ? (iskonto_tipi || null) : undefined;
+    let sql = 'UPDATE markalar SET ad=?, gorsel=?';
+    const params = [ad.trim(), gorsel || null];
+    if (iskontoO !== undefined) { sql += ', iskonto_orani=?'; params.push(iskontoO); }
+    if (iskontoT !== undefined) { sql += ', iskonto_tipi=?'; params.push(iskontoT); }
+    if (sira !== undefined) { sql += ', sira=?'; params.push(sira); }
+    sql += ' WHERE id=?';
+    params.push(req.params.id);
+    db.query(sql, params, (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const diffs = [];
+      if (oldM && oldM.ad !== ad.trim()) diffs.push(`Ad: ${oldM.ad} → ${ad.trim()}`);
+      if (iskontoO !== undefined && String(oldM?.iskonto_orani ?? '') !== String(iskontoO ?? '')) diffs.push(`İskonto: ${oldM?.iskonto_orani || 'Yok'} → ${iskontoO || 'Yok'}`);
+      if (sira !== undefined && Number(oldM?.sira) !== Number(sira)) diffs.push(`Sıra: ${oldM?.sira ?? 0} → ${sira}`);
+      logIslem(req, {
+        modul: 'ayar', islem: 'marka_guncelle', hedefId: req.params.id, hedefAd: ad.trim(),
+        ozet: `Marka güncellendi: ${ad.trim()}${diffs.length ? ` (${diffs.join(' · ')})` : ''}`,
+      });
+      res.json({ success: true, ad: ad.trim(), gorsel: gorsel || null });
+    });
   });
 });
 
 app.delete('/api/markalar/:id', (req, res) => {
   const markaId = req.params.id;
-  db.query('UPDATE urunler SET marka_id = NULL WHERE marka_id = ?', [markaId], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    db.query('DELETE FROM markalar WHERE id = ?', [markaId], (err2) => {
-      if (err2) return res.status(500).json({ error: err2.message });
-      res.json({ success: true });
+  db.query('SELECT ad FROM markalar WHERE id = ? LIMIT 1', [markaId], (_eOld, oldRows) => {
+    const ad = oldRows?.[0]?.ad || `#${markaId}`;
+    db.query('UPDATE urunler SET marka_id = NULL WHERE marka_id = ?', [markaId], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      db.query('DELETE FROM markalar WHERE id = ?', [markaId], (err2) => {
+        if (err2) return res.status(500).json({ error: err2.message });
+        logIslem(req, { modul: 'ayar', islem: 'marka_sil', hedefId: markaId, hedefAd: ad, ozet: `Marka silindi: ${ad}` });
+        res.json({ success: true });
+      });
     });
   });
 });
@@ -1427,6 +1944,7 @@ app.post('/api/kdv-oranlari', (req, res) => {
   if (isNaN(oranVal) || oranVal < 0) return res.status(400).json({ error: 'Geçerli bir oran giriniz.' });
   db.query('INSERT INTO kdv_oranlari (oran, dahil) VALUES (?, NULL)', [oranVal], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'ayar', islem: 'kdv_ekle', hedefId: result.insertId, hedefAd: `%${oranVal}`, ozet: `Yeni KDV oranı eklendi: %${oranVal}` });
     res.json({ id: result.insertId, oran: oranVal, dahil: null });
   });
 });
@@ -1435,16 +1953,27 @@ app.put('/api/kdv-oranlari/:id', (req, res) => {
   const { oran } = req.body;
   const oranVal = parseFloat(oran);
   if (isNaN(oranVal) || oranVal < 0) return res.status(400).json({ error: 'Geçerli bir oran giriniz.' });
-  db.query('UPDATE kdv_oranlari SET oran = ?, dahil = NULL WHERE id = ?', [oranVal, req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ id: parseInt(req.params.id), oran: oranVal, dahil: null });
+  db.query('SELECT oran FROM kdv_oranlari WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldOran = oldRows?.[0]?.oran;
+    db.query('UPDATE kdv_oranlari SET oran = ?, dahil = NULL WHERE id = ?', [oranVal, req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, {
+        modul: 'ayar', islem: 'kdv_guncelle', hedefId: req.params.id, hedefAd: `%${oranVal}`,
+        ozet: oldOran != null ? `KDV oranı güncellendi: %${parseFloat(oldOran)} → %${oranVal}` : `KDV oranı güncellendi: %${oranVal}`,
+      });
+      res.json({ id: parseInt(req.params.id), oran: oranVal, dahil: null });
+    });
   });
 });
 
 app.delete('/api/kdv-oranlari/:id', (req, res) => {
-  db.query('DELETE FROM kdv_oranlari WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT oran FROM kdv_oranlari WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldOran = oldRows?.[0]?.oran;
+    db.query('DELETE FROM kdv_oranlari WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'ayar', islem: 'kdv_sil', hedefId: req.params.id, ozet: oldOran != null ? `KDV oranı silindi: %${parseFloat(oldOran)}` : `KDV oranı silindi (#${req.params.id})` });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -1566,6 +2095,11 @@ app.post('/api/fiyatlar', async (req, res) => {
       [resolvedTanimiId, resolvedAdi, urunId, birimId, rawCarpan, fiyatVal, pbId, resolvedKdvId || null, kdvDahilVal, iskTip, iskStr, barkodVal, adetGrVal]
     );
     const row = await fetchJoinedPriceRow(pdb, result.insertId);
+    logIslem(req, {
+      modul: 'urun', islem: 'fiyat_ekle', hedefId: urunId,
+      ozet: `Ürün #${urunId} için yeni birim/fiyat satırı eklendi (${fiyatVal} · ×${rawCarpan})`,
+      detay: { fiyatId: result.insertId, fiyat: fiyatVal, carpan: rawCarpan },
+    });
     res.json(row || { id: result.insertId, ...req.body });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1627,6 +2161,19 @@ app.put('/api/fiyatlar/:id', async (req, res) => {
     }
 
     const row = await fetchJoinedPriceRow(pdb, fiyatId);
+    const fDiffs = [];
+    if (parseFloat(current.fiyat) !== newFiyat) fDiffs.push(`Fiyat: ${parseFloat(current.fiyat)} → ${newFiyat}`);
+    if (parseFloat(current.carpan) !== newCarpan) fDiffs.push(`Çarpan: ×${parseFloat(current.carpan)} → ×${newCarpan}`);
+    if (String(current.iskonto_orani ?? '') !== String(iskStr ?? '')) fDiffs.push(`İskonto: ${current.iskonto_orani || 'Yok'} → ${iskStr || 'Yok'}`);
+    if (String(current.barkod ?? '') !== String(barkodVal ?? '')) fDiffs.push(`Barkod: ${current.barkod || 'Yok'} → ${barkodVal || 'Yok'}`);
+    if (Number(current.kdv_oran_id || 0) !== Number(finalKdvId || 0) || Number(current.kdv_dahil ?? -1) !== Number(kdvDahilVal ?? -1)) fDiffs.push('KDV güncellendi');
+    if (fDiffs.length > 0) {
+      logIslem(req, {
+        modul: 'urun', islem: 'fiyat_guncelle', hedefId: current.urun_id,
+        ozet: `Fiyat satırı güncellendi (Ürün #${current.urun_id}: ${fDiffs.join(' · ')})`,
+        detay: { fiyatId, degisimler: fDiffs },
+      });
+    }
     res.json({ success: true, row });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1636,6 +2183,7 @@ app.put('/api/fiyatlar/:id', async (req, res) => {
 app.delete('/api/fiyatlar/:id', (req, res) => {
   db.query('DELETE FROM fiyatlar WHERE id = ?', [req.params.id], (err) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'urun', islem: 'fiyat_sil', hedefId: req.params.id, ozet: `Fiyat satırı silindi (#${req.params.id})` });
     res.json({ success: true });
   });
 });
@@ -1697,20 +2245,32 @@ const createBirimHandler = (req, res) => {
   const { birim_adi } = req.body;
   db.query('INSERT INTO birim_tanimlari (birim_adi) VALUES (?)', [birim_adi], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'ayar', islem: 'birim_ekle', hedefId: result.insertId, hedefAd: birim_adi, ozet: `Yeni birim eklendi: ${birim_adi}` });
     res.json({ id: result.insertId, birim_adi });
   });
 };
 const updateBirimHandler = (req, res) => {
   const { birim_adi } = req.body;
-  db.query('UPDATE birim_tanimlari SET birim_adi = ? WHERE id = ?', [birim_adi, req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true, birim_adi });
+  db.query('SELECT birim_adi FROM birim_tanimlari WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldAd = oldRows?.[0]?.birim_adi;
+    db.query('UPDATE birim_tanimlari SET birim_adi = ? WHERE id = ?', [birim_adi, req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, {
+        modul: 'ayar', islem: 'birim_guncelle', hedefId: req.params.id, hedefAd: birim_adi,
+        ozet: oldAd && oldAd !== birim_adi ? `Birim güncellendi: ${oldAd} → ${birim_adi}` : `Birim güncellendi: ${birim_adi}`,
+      });
+      res.json({ success: true, birim_adi });
+    });
   });
 };
 const deleteBirimHandler = (req, res) => {
-  db.query('DELETE FROM birim_tanimlari WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT birim_adi FROM birim_tanimlari WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldAd = oldRows?.[0]?.birim_adi || `#${req.params.id}`;
+    db.query('DELETE FROM birim_tanimlari WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'ayar', islem: 'birim_sil', hedefId: req.params.id, hedefAd: oldAd, ozet: `Birim silindi: ${oldAd}` });
+      res.json({ success: true });
+    });
   });
 };
 app.get('/api/birimler', getBirimlerHandler);
@@ -1735,6 +2295,7 @@ app.post('/api/kategoriler', (req, res) => {
   db.query('INSERT INTO kategoriler (kategori_adi, ust_kategori_id) VALUES (?, ?)', 
     [kategori_adi, ust_kategori_id || null], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'ayar', islem: 'kategori_ekle', hedefId: result.insertId, hedefAd: kategori_adi, ozet: `Yeni kategori eklendi: ${kategori_adi}` });
     db.query('SELECT * FROM kategoriler WHERE id = ?', [result.insertId], (err2, rows) => {
       if (err2 || !rows.length) return res.json({ id: result.insertId, kategori_adi, ust_kategori_id, sira: 0 });
       res.json(rows[0]);
@@ -1744,25 +2305,40 @@ app.post('/api/kategoriler', (req, res) => {
 
 app.put('/api/kategoriler/:id', (req, res) => {
   const { kategori_adi, ust_kategori_id, iskonto_orani, iskonto_tipi, sira } = req.body;
-  const iskontoO = iskonto_orani !== undefined ? (iskonto_orani !== null && iskonto_orani !== '' ? String(iskonto_orani).trim() : null) : undefined;
-  const iskontoT = iskonto_tipi !== undefined ? (iskonto_tipi || null) : undefined;
-  let sql = 'UPDATE kategoriler SET kategori_adi = ?, ust_kategori_id = ?';
-  const params = [kategori_adi, ust_kategori_id ?? null];
-  if (iskontoO !== undefined) { sql += ', iskonto_orani = ?'; params.push(iskontoO); }
-  if (iskontoT !== undefined) { sql += ', iskonto_tipi = ?'; params.push(iskontoT); }
-  if (sira !== undefined) { sql += ', sira = ?'; params.push(sira); }
-  sql += ' WHERE id = ?';
-  params.push(req.params.id);
-  db.query(sql, params, (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT kategori_adi, iskonto_orani, sira FROM kategoriler WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldK = oldRows?.[0];
+    const iskontoO = iskonto_orani !== undefined ? (iskonto_orani !== null && iskonto_orani !== '' ? String(iskonto_orani).trim() : null) : undefined;
+    const iskontoT = iskonto_tipi !== undefined ? (iskonto_tipi || null) : undefined;
+    let sql = 'UPDATE kategoriler SET kategori_adi = ?, ust_kategori_id = ?';
+    const params = [kategori_adi, ust_kategori_id ?? null];
+    if (iskontoO !== undefined) { sql += ', iskonto_orani = ?'; params.push(iskontoO); }
+    if (iskontoT !== undefined) { sql += ', iskonto_tipi = ?'; params.push(iskontoT); }
+    if (sira !== undefined) { sql += ', sira = ?'; params.push(sira); }
+    sql += ' WHERE id = ?';
+    params.push(req.params.id);
+    db.query(sql, params, (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      const diffs = [];
+      if (oldK && oldK.kategori_adi !== kategori_adi) diffs.push(`Ad: ${oldK.kategori_adi} → ${kategori_adi}`);
+      if (iskontoO !== undefined && String(oldK?.iskonto_orani ?? '') !== String(iskontoO ?? '')) diffs.push(`İskonto: ${oldK?.iskonto_orani || 'Yok'} → ${iskontoO || 'Yok'}`);
+      if (sira !== undefined && Number(oldK?.sira) !== Number(sira)) diffs.push(`Sıra: ${oldK?.sira ?? 0} → ${sira}`);
+      logIslem(req, {
+        modul: 'ayar', islem: 'kategori_guncelle', hedefId: req.params.id, hedefAd: kategori_adi,
+        ozet: `Kategori güncellendi: ${kategori_adi}${diffs.length ? ` (${diffs.join(' · ')})` : ''}`,
+      });
+      res.json({ success: true });
+    });
   });
 });
 
 app.delete('/api/kategoriler/:id', (req, res) => {
-  db.query('DELETE FROM kategoriler WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT kategori_adi FROM kategoriler WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const ad = oldRows?.[0]?.kategori_adi || `#${req.params.id}`;
+    db.query('DELETE FROM kategoriler WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'ayar', islem: 'kategori_sil', hedefId: req.params.id, hedefAd: ad, ozet: `Kategori silindi: ${ad}` });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -1862,6 +2438,11 @@ app.post('/api/urunler', async (req, res) => {
       LEFT JOIN markalar m ON u.marka_id = m.id
       WHERE u.id = ? LIMIT 1`, [urunId]);
     const [enriched] = await enrichProductRows(pdb, createdRows, defFtId);
+    logIslem(req, {
+      modul: 'urun', islem: 'ekle', hedefId: urunId, hedefAd: urun_adi.trim(),
+      ozet: `Yeni ürün eklendi: ${urun_adi.trim()} (${price})`,
+      detay: { fiyat: price, stokMiktari, stokDurumu: stok ? 'Var' : 'Yok' },
+    });
     res.json(enriched || { id: urunId, urun_adi: urun_adi.trim(), fiyat: price, birim_id: resolvedBirimId, carpan: carpanVal, gorsel_yolu, kategori_ids: kategori_ids || [], stok_durumu: stok, para_birimi_id: pbId, stok_kodu: stokKodu, barkod: barkodVal, adet_gr: adetGr, stok_miktari: stokMiktari, aciklama: aciklamaVal });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Bu stok kodu zaten kullanılıyor.' });
@@ -1915,11 +2496,13 @@ app.put('/api/urunler/:id', async (req, res) => {
       [newName, newImg, newStok, newMarka, newKod, newMiktar, newAciklama, urunId]
     );
 
+    let catChanged = false;
     if (Array.isArray(kategori_ids)) {
       const [catRows] = await pdb.query('SELECT kategori_id FROM urun_kategori_iliskisi WHERE urun_id = ? ORDER BY kategori_id', [urunId]);
       const mevcutCatIds = catRows.map((r) => r.kategori_id).sort((a, b) => a - b);
       const yeniCatIds = [...kategori_ids].map(Number).sort((a, b) => a - b);
-      if (!metaChanged && JSON.stringify(mevcutCatIds) !== JSON.stringify(yeniCatIds)) {
+      catChanged = JSON.stringify(mevcutCatIds) !== JSON.stringify(yeniCatIds);
+      if (!metaChanged && catChanged) {
         await pdb.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id = ?', [urunId]);
       }
       await pdb.query('DELETE FROM urun_kategori_iliskisi WHERE urun_id = ?', [urunId]);
@@ -1934,6 +2517,7 @@ app.put('/api/urunler/:id', async (req, res) => {
       fiyat, birim_id, birim_adi, carpan, para_birimi_id, kdv_oran_id, kdv_orani, kdv_dahil, barkod, adet_gr, iskonto_orani, iskonto_tipi
     ].some((v) => v !== undefined);
 
+    const priceDiffs = [];
     if (hasPriceUpdate) {
       const defFtId = await getDefaultFiyatTanimiId(pdb);
       let targetRow = null;
@@ -2000,13 +2584,40 @@ app.put('/api/urunler/:id', async (req, res) => {
         if (!metaChanged && priceInfoDiff) {
           await pdb.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id = ?', [urunId]);
         }
+        if (parseFloat(targetRow.fiyat) !== newFiyat) priceDiffs.push(`Fiyat: ${parseFloat(targetRow.fiyat)} → ${newFiyat}`);
+        if (numDiff(targetRow.carpan, newCarpan)) priceDiffs.push(`Çarpan: ×${parseFloat(targetRow.carpan)} → ×${newCarpan}`);
+        if (targetRow.birim_id !== resolvedBirimId) priceDiffs.push('Birim değişti');
+        if (String(targetRow.iskonto_orani ?? '') !== String(newIskStr ?? '')) priceDiffs.push(`İskonto: ${targetRow.iskonto_orani || 'Yok'} → ${newIskStr || 'Yok'}`);
+        if (String(targetRow.barkod || '') !== String(newBarkod || '')) priceDiffs.push(`Barkod: ${targetRow.barkod || 'Yok'} → ${newBarkod || 'Yok'}`);
+        if (numDiff(targetRow.adet_gr, newAdetGr)) priceDiffs.push(`Gramaj: ${targetRow.adet_gr ?? '—'} → ${newAdetGr ?? '—'}`);
+        if (Number(targetRow.kdv_oran_id || 0) !== Number(finalKdvId || 0) || Number(targetRow.kdv_dahil ?? -1) !== Number(newKdvDahil ?? -1)) priceDiffs.push('KDV güncellendi');
       } else {
         await pdb.query(
           `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
            VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [defFtId, urunId, resolvedBirimId, newCarpan, newFiyat, newPbId, finalKdvId || null, newKdvDahil, newIskTip, newIskStr, newBarkod, newAdetGr]
         );
+        priceDiffs.push(`Fiyat: ${newFiyat}`);
       }
+    }
+
+    const degisimler = [];
+    if (current.urun_adi !== newName) degisimler.push(`Ad: ${current.urun_adi} → ${newName}`);
+    if (Number(current.stok_durumu) !== Number(newStok)) degisimler.push(`Stok: ${current.stok_durumu ? 'Var' : 'Yok'} → ${newStok ? 'Var' : 'Yok'}`);
+    if (numDiff(current.stok_miktari, newMiktar)) degisimler.push(`Miktar: ${current.stok_miktari ?? '—'} → ${newMiktar ?? '—'}`);
+    if (String(current.stok_kodu || '') !== String(newKod || '')) degisimler.push(`Stok Kodu: ${current.stok_kodu || 'Yok'} → ${newKod || 'Yok'}`);
+    if (numDiff(current.marka_id, newMarka)) degisimler.push('Marka değişti');
+    if (catChanged) degisimler.push('Kategoriler değişti');
+    if (String(current.aciklama || '') !== String(newAciklama || '')) degisimler.push('Açıklama güncellendi');
+    if (String(current.gorsel_yolu || '') !== String(newImg || '')) degisimler.push('Görsel güncellendi');
+    degisimler.push(...priceDiffs);
+
+    if (degisimler.length > 0) {
+      logIslem(req, {
+        modul: 'urun', islem: 'guncelle', hedefId: urunId, hedefAd: newName,
+        ozet: `Ürün güncellendi: ${newName}`,
+        detay: { degisimler },
+      });
     }
 
     res.json({ success: true });
@@ -2017,9 +2628,13 @@ app.put('/api/urunler/:id', async (req, res) => {
 });
 
 app.delete('/api/urunler/:id', (req, res) => {
-  db.query('DELETE FROM urunler WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT urun_adi FROM urunler WHERE id = ? LIMIT 1', [req.params.id], (_e, rows) => {
+    const ad = rows?.[0]?.urun_adi || `#${req.params.id}`;
+    db.query('DELETE FROM urunler WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'urun', islem: 'sil', hedefId: req.params.id, hedefAd: ad, ozet: `Ürün silindi: ${ad}` });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -2040,7 +2655,7 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
     const [brandRows] = await pdb.query('SELECT id, ad FROM markalar');
     const [catRows] = await pdb.query('SELECT id, kategori_adi, ust_kategori_id FROM kategoriler');
     const [kdvRows] = await pdb.query('SELECT id, oran FROM kdv_oranlari');
-    const [prodRows] = await pdb.query('SELECT id, urun_adi, stok_kodu FROM urunler');
+    const [prodRows] = await pdb.query('SELECT id, urun_adi, stok_kodu, gorsel_yolu FROM urunler');
     const [defaultPriceRows] = await pdb.query(
       'SELECT id, urun_id, birim_id, carpan, fiyat FROM fiyatlar WHERE fiyat_tanimi_id = ? ORDER BY carpan ASC, id ASC',
       [defFtId]
@@ -2069,8 +2684,25 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       }
     }
 
-    let added = 0, updated = 0, skipped = 0;
+    let added = 0, updated = 0, skipped = 0, savedImages = 0;
     let createdUnits = 0, createdBrands = 0, createdCategories = 0, createdKdv = 0;
+    let imgSeq = 0;
+
+    const saveImportImage = (dataUrl) => {
+      if (!dataUrl || typeof dataUrl !== 'string') return null;
+      const m = dataUrl.match(/^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return null;
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+      const buf = Buffer.from(m[2], 'base64');
+      if (!buf.length || buf.length > 5 * 1024 * 1024) return null;
+      if (!fs.existsSync(uploadsUrunDir)) fs.mkdirSync(uploadsUrunDir, { recursive: true });
+      const filename = `urun_imp_${Date.now()}_${++imgSeq}.${ext}`;
+      const filepath = path.join(uploadsUrunDir, filename);
+      fs.writeFileSync(filepath, buf);
+      try { fs.chmodSync(filepath, 0o644); } catch {}
+      savedImages++;
+      return `/uploads/urunler/${filename}`;
+    };
 
     const ensureUnit = async (birimAdi) => {
       const clean = String(birimAdi || '').trim();
@@ -2198,12 +2830,18 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       }
 
       if (existing) {
+        let newGorsel = null;
+        if (item.gorsel_data_url && (options.overwriteImages === true || !existing.gorsel_yolu)) {
+          newGorsel = saveImportImage(item.gorsel_data_url);
+        }
         await pdb.query(
           `UPDATE urunler SET urun_adi=?, stok_durumu=?, marka_id=COALESCE(?, marka_id),
-           stok_kodu=COALESCE(?, stok_kodu), stok_miktari=?, aciklama=?, bilgi_guncelleme_tarihi=NOW()
+           stok_kodu=COALESCE(?, stok_kodu), stok_miktari=?, aciklama=?,
+           gorsel_yolu=COALESCE(?, gorsel_yolu), bilgi_guncelleme_tarihi=NOW()
            WHERE id=?`,
-          [urunAdi, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal, existing.id]
+          [urunAdi, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal, newGorsel, existing.id]
         );
+        if (newGorsel) existing.gorsel_yolu = newGorsel;
         const rowsForProd = priceByProd.get(existing.id) || [];
         const matchRow = rowsForProd.find((r) => Number(r.birim_id) === Number(birimId)) || rowsForProd[0] || null;
         if (matchRow) {
@@ -2239,17 +2877,18 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
         }
         updated++;
       } else {
+        const newGorsel = item.gorsel_data_url ? saveImportImage(item.gorsel_data_url) : null;
         const [ins] = await pdb.query(
           `INSERT INTO urunler (urun_adi, gorsel_yolu, stok_durumu, marka_id, stok_kodu, stok_miktari, aciklama)
-           VALUES (?, NULL, ?, ?, ?, ?, ?)`,
-          [urunAdi, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal]
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [urunAdi, newGorsel, stokDurumu, markaId, stokKodu, stokMiktari, aciklamaVal]
         );
         const [fIns] = await pdb.query(
           `INSERT INTO fiyatlar (fiyat_tanimi_id, fiyat_adi, urun_id, birim_id, carpan, fiyat, para_birimi_id, kdv_oran_id, kdv_dahil, iskonto_tipi, iskonto_orani, barkod, adet_gr)
            VALUES (?, 'Varsayılan', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [defFtId, ins.insertId, birimId, carpanVal, fiyat, pbId, kdvOranId, kdvDahil, iskontoTipi, iskontoOrani, barkodVal, adetGr]
         );
-        const newProd = { id: ins.insertId, urun_adi: urunAdi, stok_kodu: stokKodu };
+        const newProd = { id: ins.insertId, urun_adi: urunAdi, stok_kodu: stokKodu, gorsel_yolu: newGorsel };
         if (codeKey) existingByCode.set(codeKey, newProd);
         existingByName.set(nameKey, newProd);
         priceByProd.set(ins.insertId, [{ id: fIns.insertId, urun_id: ins.insertId, birim_id: birimId, carpan: carpanVal, fiyat }]);
@@ -2260,7 +2899,12 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       }
     }
 
-    res.json({ ok: true, added, updated, skipped, createdUnits, createdBrands, createdCategories, createdKdv });
+    logIslem(req, {
+      modul: 'urun', islem: 'toplu_import',
+      ozet: `Excel toplu aktarım: ${added} eklendi, ${updated} güncellendi${savedImages ? `, ${savedImages} görsel` : ''}${skipped ? `, ${skipped} atlandı` : ''}`,
+      detay: { added, updated, skipped, savedImages },
+    });
+    res.json({ ok: true, added, updated, skipped, savedImages, createdUnits, createdBrands, createdCategories, createdKdv });
   } catch (err) {
     console.error('Toplu import hatasi:', err);
     res.status(500).json({ error: err.message || 'Toplu aktarım sırasında hata oluştu.' });
@@ -2330,6 +2974,10 @@ app.post('/api/musteriler', (req, res) => {
       }
       return res.status(500).json({ error: err.message });
     }
+    logIslem(req, {
+      modul: 'musteri', islem: 'ekle', hedefId: result.insertId, hedefAd: ad_soyad.trim(),
+      ozet: `Yeni müşteri eklendi: ${ad_soyad.trim()}${iskonto && iskonto !== '0' ? ` (İskonto: %${iskonto})` : ''}`,
+    });
     res.json({ id: result.insertId, kayit_tarihi: new Date().toISOString(), ...req.body });
   });
 });
@@ -2342,25 +2990,49 @@ app.put('/api/musteriler/:id', (req, res) => {
     }
     return res.status(500).json({ error: err.message });
   };
-  if (sifre) {
-    db.query('UPDATE musteriler SET ad_soyad=?, vkn_tc=?, telefon=?, eposta=?, sifre=?, iskonto_orani=?, adres=?, fiyat_tanimlari_id=? WHERE id=?',
-      [ad_soyad, vkn_tc, telefon, eposta, sifre, iskonto_orani, adres, fiyat_tanimlari_id ? parseInt(fiyat_tanimlari_id) : null, req.params.id], (err) => {
+  const nextFtId = fiyat_tanimlari_id ? parseInt(fiyat_tanimlari_id, 10) : null;
+  db.query('SELECT ad_soyad, vkn_tc, telefon, eposta, iskonto_orani, adres, fiyat_tanimlari_id FROM musteriler WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldM = oldRows?.[0];
+    const onDone = (err) => {
       if (err) return handleDbErr(err, res);
+      const degisimler = [];
+      if (oldM) {
+        if (String(oldM.ad_soyad || '') !== String(ad_soyad || '')) degisimler.push(`Ad: ${oldM.ad_soyad || '—'} → ${ad_soyad || '—'}`);
+        if (String(oldM.iskonto_orani || '0') !== String(iskonto_orani || '0')) degisimler.push(`İskonto: %${oldM.iskonto_orani || 0} → %${iskonto_orani || 0}`);
+        if (Number(oldM.fiyat_tanimlari_id || 0) !== Number(nextFtId || 0)) degisimler.push('Fiyat tipi değişti');
+        if (String(oldM.telefon || '') !== String(telefon || '')) degisimler.push('Telefon güncellendi');
+        if (String(oldM.eposta || '') !== String(eposta || '')) degisimler.push('E-posta güncellendi');
+        if (String(oldM.vkn_tc || '') !== String(vkn_tc || '')) degisimler.push('TC/VKN güncellendi');
+        if (String(oldM.adres || '') !== String(adres || '')) degisimler.push('Adres güncellendi');
+      }
+      if (sifre) degisimler.push('Şifre güncellendi');
+      if (degisimler.length > 0 || !oldM) {
+        logIslem(req, {
+          modul: 'musteri', islem: 'guncelle', hedefId: req.params.id, hedefAd: ad_soyad,
+          ozet: `Müşteri güncellendi: ${ad_soyad || `#${req.params.id}`}`,
+          detay: degisimler.length ? { degisimler } : null,
+        });
+      }
       res.json({ success: true });
-    });
-  } else {
-    db.query('UPDATE musteriler SET ad_soyad=?, vkn_tc=?, telefon=?, eposta=?, iskonto_orani=?, adres=?, fiyat_tanimlari_id=? WHERE id=?',
-      [ad_soyad, vkn_tc, telefon, eposta, iskonto_orani, adres, fiyat_tanimlari_id ? parseInt(fiyat_tanimlari_id) : null, req.params.id], (err) => {
-      if (err) return handleDbErr(err, res);
-      res.json({ success: true });
-    });
-  }
+    };
+    if (sifre) {
+      db.query('UPDATE musteriler SET ad_soyad=?, vkn_tc=?, telefon=?, eposta=?, sifre=?, iskonto_orani=?, adres=?, fiyat_tanimlari_id=? WHERE id=?',
+        [ad_soyad, vkn_tc, telefon, eposta, sifre, iskonto_orani, adres, nextFtId, req.params.id], onDone);
+    } else {
+      db.query('UPDATE musteriler SET ad_soyad=?, vkn_tc=?, telefon=?, eposta=?, iskonto_orani=?, adres=?, fiyat_tanimlari_id=? WHERE id=?',
+        [ad_soyad, vkn_tc, telefon, eposta, iskonto_orani, adres, nextFtId, req.params.id], onDone);
+    }
+  });
 });
 
 app.delete('/api/musteriler/:id', (req, res) => {
-  db.query('DELETE FROM musteriler WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT ad_soyad FROM musteriler WHERE id = ? LIMIT 1', [req.params.id], (_e, rows) => {
+    const ad = rows?.[0]?.ad_soyad || `#${req.params.id}`;
+    db.query('DELETE FROM musteriler WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'musteri', islem: 'sil', hedefId: req.params.id, hedefAd: ad, ozet: `Müşteri silindi: ${ad}` });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -2415,6 +3087,11 @@ app.post('/api/personeller', async (req, res) => {
         if (err2) console.error('Yetki ekleme hatasi:', err2);
       });
     }
+    logIslem(req, {
+      modul: 'kullanici', islem: 'ekle', hedefId: personelId, hedefAd: ad_soyad.trim(),
+      ozet: `Yeni kullanıcı eklendi: ${ad_soyad.trim()} (@${kullanici_adi.trim()})`,
+      detay: { yetkiler: yetkiler || [] },
+    });
     res.json({ id: personelId, ...req.body });
   });
 });
@@ -2441,6 +3118,11 @@ app.put('/api/personeller/:id', (req, res) => {
         }
       });
     }
+    logIslem(req, {
+      modul: 'kullanici', islem: 'guncelle', hedefId: req.params.id, hedefAd: ad_soyad.trim(),
+      ozet: `Kullanıcı güncellendi: ${ad_soyad.trim()} (@${kullanici_adi.trim()})${sifre ? ' · Şifre değişti' : ''}${Array.isArray(yetkiler) ? ` · ${yetkiler.length} sayfa yetkisi` : ''}`,
+      detay: Array.isArray(yetkiler) ? { yetkiler } : null,
+    });
     res.json({ success: true });
   });
 });
@@ -2451,6 +3133,7 @@ app.patch('/api/personeller/:id/profil', (req, res) => {
   db.query('UPDATE personeller SET ad_soyad=?, eposta=? WHERE id=?',
     [ad_soyad.trim(), eposta ? eposta.trim() : null, req.params.id], (err) => {
     if (err) return res.status(500).json({ error: err.message });
+    logIslem(req, { modul: 'kullanici', islem: 'profil', hedefId: req.params.id, hedefAd: ad_soyad.trim(), ozet: `Profil bilgileri güncellendi: ${ad_soyad.trim()}` });
     res.json({ success: true });
   });
 });
@@ -2458,11 +3141,12 @@ app.patch('/api/personeller/:id/profil', (req, res) => {
 app.post('/api/personeller/:id/sifre-degistir', (req, res) => {
   const { currentPassword, newPassword } = req.body;
   if (!newPassword) return res.status(400).json({ error: 'Yeni şifre zorunludur.' });
-  db.query('SELECT id FROM personeller WHERE id=? AND sifre=?', [req.params.id, currentPassword], (err, rows) => {
+  db.query('SELECT id, ad_soyad FROM personeller WHERE id=? AND sifre=?', [req.params.id, currentPassword], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     if (!rows || rows.length === 0) return res.status(400).json({ error: 'Mevcut şifre yanlış.' });
     db.query('UPDATE personeller SET sifre=? WHERE id=?', [newPassword, req.params.id], (err2) => {
       if (err2) return res.status(500).json({ error: err2.message });
+      logIslem(req, { modul: 'oturum', islem: 'sifre_degistir', hedefId: req.params.id, hedefAd: rows[0].ad_soyad, ozet: `${rows[0].ad_soyad || 'Kullanıcı'} şifresini değiştirdi` });
       res.json({ success: true });
     });
   });
@@ -2513,9 +3197,13 @@ app.post('/api/personeller-reset/reset-password', (req, res) => {
 
 app.delete('/api/personeller/:id', (req, res) => {
   if (req.params.id === '1') return res.status(403).json({ error: 'Admin silinemez' });
-  db.query('DELETE FROM personeller WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true });
+  db.query('SELECT ad_soyad, kullanici_adi FROM personeller WHERE id = ? LIMIT 1', [req.params.id], (_e, rows) => {
+    const ad = rows?.[0]?.ad_soyad || rows?.[0]?.kullanici_adi || `#${req.params.id}`;
+    db.query('DELETE FROM personeller WHERE id = ?', [req.params.id], (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      logIslem(req, { modul: 'kullanici', islem: 'sil', hedefId: req.params.id, hedefAd: ad, ozet: `Kullanıcı silindi: ${ad}` });
+      res.json({ success: true });
+    });
   });
 });
 
@@ -2546,24 +3234,18 @@ app.post('/api/login', (req, res) => {
       res.clearCookie(MUSTERI_COOKIE_NAME, COOKIE_OPTS);
       const pId = staff[0].id;
       const isAdmin = staff[0].kullanici_adi === 'admin';
-      if (isAdmin) {
-        const token = jwt.sign({ id: pId, kullanici_adi: staff[0].kullanici_adi, role: 'admin' }, JWT_ADMIN_SECRET, { expiresIn: '7d' });
-        res.cookie(ADMIN_COOKIE_NAME, token, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          maxAge: 7 * 24 * 60 * 60 * 1000,
-        });
-      } else {
-        // Personel: yalnızca sipariş listesi gibi yetkiye bağlı uçlar için oturum çerezi (admin yetkisi vermez)
-        const token = jwt.sign({ id: pId, kullanici_adi: staff[0].kullanici_adi, role: 'staff' }, JWT_ADMIN_SECRET, { expiresIn: '7d' });
-        res.cookie(ADMIN_COOKIE_NAME, token, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          maxAge: 7 * 24 * 60 * 60 * 1000,
-        });
-      }
+      const tokenPayload = { id: pId, kullanici_adi: staff[0].kullanici_adi, ad_soyad: staff[0].ad_soyad, role: isAdmin ? 'admin' : 'staff' };
+      const token = jwt.sign(tokenPayload, JWT_ADMIN_SECRET, { expiresIn: '7d' });
+      res.cookie(ADMIN_COOKIE_NAME, token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+      logIslem({ id: pId, name: staff[0].ad_soyad || staff[0].kullanici_adi, role: isAdmin ? 'admin' : 'staff' }, {
+        modul: 'oturum', islem: 'giris', hedefId: pId, hedefAd: staff[0].kullanici_adi,
+        ozet: `${staff[0].ad_soyad || staff[0].kullanici_adi} (@${staff[0].kullanici_adi}) panele giriş yaptı`,
+      });
       db.query('SELECT sayfa_adi FROM personel_yetkileri WHERE personel_id = ?', [pId], (err3, perms) => {
         const yetkiler = perms ? perms.map(p => p.sayfa_adi) : [];
         return res.json({ user: { ...staff[0], yetkiler }, role: isAdmin ? 'admin' : 'staff' });
@@ -3120,6 +3802,7 @@ app.post('/api/restore-sql', (req, res) => {
   const runNext = () => {
     if (idx >= allStatements.length) {
       console.log(`[SQL Restore] Tamamlandı: ${executed}/${allStatements.length} komut çalıştırıldı.`);
+      logIslem(req, { modul: 'ayar', islem: 'yedek_geri_yukle', ozet: `SQL yedeği geri yüklendi (${executed} komut)` });
       return res.json({ success: true, executed });
     }
     const stmt = allStatements[idx++];
@@ -3221,6 +3904,7 @@ app.post('/api/restore', async (req, res) => {
       await insertRows('personel_yetkileri', personel_yetkileri, ['personel_id', 'sayfa_adi']);
       await insertRows('urun_kategori_iliskisi', urun_kategori_iliskisi, ['urun_id', 'kategori_id']);
       await getDefaultFiyatTanimiId(pdb);
+      logIslem(req, { modul: 'ayar', islem: 'yedek_geri_yukle', ozet: 'JSON yedeği geri yüklendi' });
       res.json({ success: true, message: 'Veriler başarıyla geri yüklendi.' });
     } finally {
       await pdb.query('SET FOREIGN_KEY_CHECKS=1');
@@ -3298,6 +3982,7 @@ app.post('/api/para-birimleri', (req, res) => {
       [ad.trim(), kisaAdNorm, sembol.trim(), kur_tipi || 'manuel', kurDegeri, validKurTuru],
       (err, result) => {
         if (err) return res.status(500).json({ error: err.message });
+        logIslem(req, { modul: 'ayar', islem: 'para_birimi_ekle', hedefId: result.insertId, hedefAd: kisaAdNorm, ozet: `Yeni para birimi eklendi: ${ad.trim()} (${kisaAdNorm} · Kur: ${kurDegeri})` });
         db.query('SELECT * FROM para_birimleri WHERE id = ?', [result.insertId], (e, rows) => {
           res.json(rows ? rows[0] : { id: result.insertId });
         });
@@ -3311,23 +3996,29 @@ app.put('/api/para-birimleri/:id', (req, res) => {
   if (!ad || !kisa_ad || !sembol) return res.status(400).json({ error: 'Ad, kısa ad ve sembol zorunludur.' });
   const kurDegeri = parseFloat(kur) || 1;
   const validKurTuru = ['doviz_alis','doviz_satis','efektif_alis','efektif_satis'].includes(kur_turu) ? kur_turu : 'doviz_satis';
-  db.query(
-    'UPDATE para_birimleri SET ad=?, kisa_ad=?, sembol=?, kur_tipi=?, kur=?, kur_turu=?, son_guncelleme=NOW() WHERE id=?',
-    [ad.trim(), kisa_ad.trim().toUpperCase(), sembol.trim(), kur_tipi || 'manuel', kurDegeri, validKurTuru, req.params.id],
-    (err) => {
-      if (err) return res.status(500).json({ error: err.message });
-      db.query('SELECT * FROM para_birimleri WHERE id = ?', [req.params.id], (e, rows) => {
-        res.json(rows ? rows[0] : { success: true });
-      });
-    }
-  );
+  db.query('SELECT ad, kisa_ad, kur FROM para_birimleri WHERE id = ? LIMIT 1', [req.params.id], (_eOld, oldRows) => {
+    const oldPb = oldRows?.[0];
+    db.query(
+      'UPDATE para_birimleri SET ad=?, kisa_ad=?, sembol=?, kur_tipi=?, kur=?, kur_turu=?, son_guncelleme=NOW() WHERE id=?',
+      [ad.trim(), kisa_ad.trim().toUpperCase(), sembol.trim(), kur_tipi || 'manuel', kurDegeri, validKurTuru, req.params.id],
+      (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const kurTxt = oldPb && parseFloat(oldPb.kur) !== kurDegeri ? ` (Kur: ${parseFloat(oldPb.kur)} → ${kurDegeri})` : '';
+        logIslem(req, { modul: 'ayar', islem: 'para_birimi_guncelle', hedefId: req.params.id, hedefAd: kisa_ad.trim().toUpperCase(), ozet: `Para birimi güncellendi: ${ad.trim()}${kurTxt}` });
+        db.query('SELECT * FROM para_birimleri WHERE id = ?', [req.params.id], (e, rows) => {
+          res.json(rows ? rows[0] : { success: true });
+        });
+      }
+    );
+  });
 });
 
 app.delete('/api/para-birimleri/:id', (req, res) => {
   if (req.params.id === '1') return res.status(403).json({ error: 'Varsayılan Türk Lirası silinemez.' });
-  db.query('SELECT kur FROM para_birimleri WHERE id = ?', [req.params.id], (err, rows) => {
+  db.query('SELECT ad, kisa_ad, kur FROM para_birimleri WHERE id = ?', [req.params.id], (err, rows) => {
     if (err || !rows.length) return res.status(404).json({ error: 'Para birimi bulunamadı.' });
-    const kur = parseFloat(rows[0].kur) || 1;
+    const pb = rows[0];
+    const kur = parseFloat(pb.kur) || 1;
     db.query(
       'UPDATE fiyatlar SET fiyat = ROUND(fiyat * ?, 2), para_birimi_id = 1 WHERE para_birimi_id = ?',
       [kur, req.params.id],
@@ -3335,6 +4026,7 @@ app.delete('/api/para-birimleri/:id', (req, res) => {
         if (err2) return res.status(500).json({ error: err2.message });
         db.query('DELETE FROM para_birimleri WHERE id = ?', [req.params.id], (err3) => {
           if (err3) return res.status(500).json({ error: err3.message });
+          logIslem(req, { modul: 'ayar', islem: 'para_birimi_sil', hedefId: req.params.id, hedefAd: pb.kisa_ad, ozet: `Para birimi silindi: ${pb.ad} (${pb.kisa_ad})` });
           res.json({ success: true });
         });
       }
@@ -3355,6 +4047,7 @@ app.put('/api/para-birimleri/:id/guncelle-api', (req, res) => {
       if (!yeniKur) return res.status(404).json({ error: `${pb.kisa_ad} için TCMB ${kurTuru} kuru bulunamadı.` });
       db.query('UPDATE para_birimleri SET kur=?, son_guncelleme=NOW() WHERE id=?', [yeniKur, req.params.id], (e) => {
         if (e) return res.status(500).json({ error: e.message });
+        logIslem(req, { modul: 'ayar', islem: 'kur_guncelle', hedefId: req.params.id, hedefAd: pb.kisa_ad, ozet: `TCMB kuru güncellendi: ${pb.kisa_ad} (${parseFloat(pb.kur)} → ${yeniKur})` });
         db.query('SELECT * FROM para_birimleri WHERE id = ?', [req.params.id], (e2, r2) => {
           res.json(r2 ? r2[0] : { success: true });
         });
@@ -3434,6 +4127,7 @@ app.post('/api/migrate-gorsel-geri', async (req, res) => {
       } catch (e) { hata++; }
     }
 
+    logIslem(req, { modul: 'ayar', islem: 'gorsel_tasi', ozet: `Görseller veritabanına taşındı (${urunSayisi} ürün, ${markaSayisi} marka)` });
     res.json({ ok: true, urunSayisi, markaSayisi, hata });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
@@ -3532,6 +4226,7 @@ app.post('/api/migrate-gorsel', async (req, res) => {
       }
     }
 
+    logIslem(req, { modul: 'ayar', islem: 'gorsel_tasi', ozet: `Görseller dosya sistemine taşındı (${urunSayisi} ürün, ${markaSayisi} marka)` });
     res.json({ ok: true, urunSayisi, markaSayisi, hata });
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });

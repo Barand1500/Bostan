@@ -221,7 +221,7 @@ export default function Toolbar({
   priceLists, activeTab, onTab, onNewList,
   catIndex, catCounts, catFilter, onCat,
   status, onStatus,
-  counts, onAdd, onImport, onManage,
+  counts, onAdd, onImport, onExport, onManage,
 }) {
   const activeCat = catFilter != null ? catIndex.byId.get(catFilter) : null;
   return (
@@ -242,7 +242,10 @@ export default function Toolbar({
           )}
           <EditMenu counts={counts} onManage={onManage} />
           <button type="button" className="adm-btn is-ghost pr-btn pr-btn-excel" onClick={onImport} title="Excel'den Yükle">
-            <I.upload size={17} /> <span>{isMobile ? 'Excel' : "Excel'den Yükle"}</span>
+            <I.upload size={17} /> <span>Excel&apos;den Yükle</span>
+          </button>
+          <button type="button" className="adm-btn is-ghost pr-btn pr-btn-excel" onClick={onExport} title="Excel'e Aktar">
+            <I.download size={17} /> <span>Excel&apos;e Aktar</span>
           </button>
         </div>
         <HelpSheet isMobile={isMobile} />

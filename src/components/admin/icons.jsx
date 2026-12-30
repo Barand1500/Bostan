@@ -7,6 +7,7 @@ const S = ({ size = 20, stroke = 1.9, children, ...p }) => (
 );
 
 export const A = {
+  dashboard: (p) => <S {...p}><rect x="3.5" y="3.5" width="7" height="8" rx="2" /><rect x="13.5" y="3.5" width="7" height="5" rx="2" /><rect x="13.5" y="11.5" width="7" height="9" rx="2" /><rect x="3.5" y="14.5" width="7" height="6" rx="2" /></S>,
   box: (p) => <S {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></S>,
   users: (p) => <S {...p}><circle cx="9" cy="8" r="3.4" /><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" /><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4M18 14.6c2 .6 3.2 2.4 3.5 5" /></S>,
   shield: (p) => <S {...p}><path d="M12 3 4.5 6v5.5c0 4.5 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5 7.5-9.5V6L12 3Z" /><path d="m9 12 2.2 2.2L15.5 10" /></S>,

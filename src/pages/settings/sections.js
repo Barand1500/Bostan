@@ -32,6 +32,8 @@ export const SECTIONS = [
     words: ['görsel', 'resim', 'fotoğraf', 'saklama', 'depolama', 'dosya', 'veritabanı', 'taşı', 'migrasyon'] },
   { id: 'yedek',    group: 'sistem',  icon: 'database', title: 'Yedekleme',               desc: 'SQL yedeği al / geri yükle',
     words: ['yedek', 'yedekle', 'geri yükle', 'sql', 'indir', 'restore', 'backup'] },
+  { id: 'log',      group: 'sistem',  icon: 'clock',    title: 'İşlem Geçmişi',           desc: 'Kim, ne zaman, ne yaptı', adminOnly: true, lazy: true,
+    words: ['log', 'kayıt', 'geçmiş', 'işlem', 'denetim', 'audit', 'kim', 'tarihçe', 'stok düşüm'] },
   { id: 'lisans',   group: 'sistem',  icon: 'shield',   title: 'Lisans',                  desc: 'Durum ve anahtar', adminOnly: true, lazy: true,
     words: ['lisans', 'anahtar', 'key', 'süre', 'demo', 'güvenlik', 'kullanıcı limiti'] },
 ];
@@ -70,6 +72,7 @@ export const FIELD_INDEX = [
   { section: 'siparis', label: 'Sipariş E-postası', anchor: 'st-f-eposta' },
   { section: 'siparis', label: 'WhatsApp Numarası', anchor: 'st-f-whatsapp' },
   { section: 'siparis', label: 'Sepet Notu', anchor: 'st-f-not' },
+  { section: 'siparis', label: 'Sipariş Gelince Stoktan Düş', anchor: 'st-f-stokdus' },
   { section: 'kart', label: 'Firma Sayfası Açık / Kapalı', anchor: 'st-f-kartacik' },
   { section: 'kart', label: 'Site Adresi (QR için)', anchor: 'st-f-kartadres' },
   { section: 'kart', label: 'Tanıtım Yazısı', anchor: 'st-f-karttanitim' },
@@ -84,6 +87,7 @@ export const FIELD_INDEX = [
   { section: 'gorsel', label: 'Görsel Saklama Yöntemi', anchor: 'st-f-saklama' },
   { section: 'yedek', label: 'SQL Yedeği İndir', anchor: 'st-f-yedekindir' },
   { section: 'yedek', label: 'Yedekten Geri Yükle', anchor: 'st-f-yedekyukle' },
+  { section: 'log', label: 'İşlem Geçmişi (Log)', anchor: 'st-f-loglar' },
   { section: 'lisans', label: 'Lisans Anahtarı', anchor: 'st-f-lisansanahtar' },
 ];
 
@@ -109,6 +113,7 @@ export const HELP = {
     { ico: 'mail', t: 'E-posta', d: 'Sipariş tablo halinde bu adres(ler)e gelir. Birden fazla adresi virgülle ayırabilirsiniz; e-postayı yanıtlarsanız cevap müşteriye gider.' },
     { ico: 'phone', t: 'WhatsApp', d: 'Müşterinin WhatsApp\'ında sipariş listesi bu numaraya hazır mesaj olarak açılır. Boş bırakırsanız seçenek gösterilmez.' },
     { ico: 'note', t: 'Sepet notu', d: 'Sepette müşteriye gösterilen kısa bilgi (örn. teslimat saati). İsteğe bağlıdır.' },
+    { ico: 'stock', t: 'Otomatik stok düşümü', d: 'Açık olduğunda müşteri siparişindeki ürünlerin (miktar × çarpan) toplamı stok miktarından düşülür; 0\'ın altına inmez ve stok 0 olunca ürün otomatik Stokta Yok yapılır.' },
   ],
   kart: [
     { ico: 'qr', t: 'Firma kartı nedir?', d: 'Herkese açık, giriş istemeyen sade bir sayfadır: firma bilgileriniz ve güncel fiyat listesi. QR kodu okutan ya da bağlantıyı açan herkes görür.' },
@@ -150,6 +155,11 @@ export const HELP = {
   yedek: [
     { ico: 'download', t: 'SQL yedeği', d: 'Tüm tablolar, görseller ve veriler tek bir .sql dosyasına indirilir. Düzenli almanız önerilir.' },
     { ico: 'upload', t: 'Geri yükleme', d: 'Daha önce aldığınız yedeği yükleyebilirsiniz. Mevcut veriler silinip yedekle değiştirilir; geri alınamaz, yönetici hesabı korunur.' },
+  ],
+  log: [
+    { ico: 'clock', t: 'Neler kaydedilir?', d: 'Ürün ekleme/fiyat/stok değişiklikleri, gelen siparişler ve otomatik stok düşümleri, müşteri ve kullanıcı güncellemeleri, ayar değişiklikleri ile panel girişleri otomatik kaydedilir.' },
+    { ico: 'search', t: 'Arama ve filtre', d: 'Üstteki modül çipleri ve arama kutusuyla belirli bir kullanıcıyı, ürünü veya müşteriyi hızla süzebilirsiniz.' },
+    { ico: 'shield', t: 'Yalnızca yönetici', d: 'İşlem geçmişi sadece yönetici hesabına görünür; dilerseniz 90 günden eski kayıtları temizleyebilirsiniz.' },
   ],
   lisans: [
     { ico: 'shield', t: 'Lisans durumu', d: 'Lisansın geçerlilik, süre ve paket bilgileri burada görünür. "Durumu yenile" lisans sunucusundan güncel durumu çeker.' },

@@ -26,6 +26,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
   const { siteSettings } = useData();
   const isSysAdmin = session?.role === 'admin';
   const allowed = session?.allowedPages || [];
+  const canDashboard = isSysAdmin || allowed.includes('dashboard');
   const pages = PAGES.filter(p => isSysAdmin || allowed.includes(p.id));
   const orderBadge = useOrderBadge(pages.some(p => p.id === 'orders'), active);
 
@@ -57,9 +58,10 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
     if (!wrap) return undefined;
     const measure = () => {
       const el = wrap.querySelector('.adm-link.is-on');
-      wrap.style.setProperty('--bw', el ? `${el.offsetWidth}px` : '0px');
-      wrap.style.setProperty('--bx', el ? `${el.offsetLeft}px` : '0px');
-      wrap.style.setProperty('--bo', el ? '1' : '0');
+      const visible = el && el.offsetWidth > 0;
+      wrap.style.setProperty('--bw', visible ? `${el.offsetWidth}px` : '0px');
+      wrap.style.setProperty('--bx', visible ? `${el.offsetLeft}px` : '0px');
+      wrap.style.setProperty('--bo', visible ? '1' : '0');
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -72,6 +74,11 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') { setMenuOpen(false); setConfirmOut(false); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '0' && canDashboard) {
+        e.preventDefault();
+        onNav('dashboard');
+        return;
+      }
       if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-5]$/.test(e.key)) {
         const target = pages[Number(e.key) - 1];
         if (target) { e.preventDefault(); onNav(target.id); }
@@ -79,7 +86,7 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [pages, onNav]);
+  }, [pages, onNav, canDashboard]);
 
   const go = (id) => { setMenuOpen(false); onNav(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const siteName = siteSettings?.site_adi ?? '';
@@ -90,15 +97,34 @@ export default function Navbar({ active, onNav, onLogout, session, onSessionUpda
     <>
       <header className="adm-top">
         <nav className={`adm-island${compact ? ' is-compact' : ''}`} aria-label="Ana menü">
-          <button type="button" className="adm-brand" onClick={() => pages[0] && go(pages[0].id)} title="Başa Dön">
+          <button
+            type="button"
+            className={`adm-brand${active === 'dashboard' ? ' is-on' : ''}`}
+            onClick={() => (canDashboard ? go('dashboard') : (pages[0] && go(pages[0].id)))}
+            aria-current={active === 'dashboard' ? 'page' : undefined}
+            title={canDashboard ? 'Özet (Ana Ekran · Alt+0)' : 'Başa Dön'}
+          >
             <span className="adm-logo">{logo ? <img src={logo} alt="" /> : (siteName.charAt(0) || 'B')}</span>
             <span className="adm-brand-name">{siteName}</span>
           </button>
 
           <i className="adm-sep" />
 
-          <div className="adm-links" ref={linksRef} style={{ '--n': pages.length }}>
+          <div className="adm-links" ref={linksRef} style={{ '--n': pages.length, '--nm': pages.length + (canDashboard ? 1 : 0) }}>
             <i className="adm-bubble" />
+            {canDashboard && (
+              <button
+                type="button"
+                className={`adm-link adm-link-home${active === 'dashboard' ? ' is-on' : ''}`}
+                onClick={() => go('dashboard')}
+                aria-current={active === 'dashboard' ? 'page' : undefined}
+                aria-label="Özet"
+                title="Özet (Ana Ekran)"
+              >
+                <A.dashboard size={20} />
+                <span>Özet</span>
+              </button>
+            )}
             {pages.map(({ id, label, Icon }, i) => (
               <button key={id} type="button" className={`adm-link${active === id ? ' is-on' : ''}`} onClick={() => go(id)}
                 aria-current={active === id ? 'page' : undefined} aria-label={label} title={`${label} (Alt+${i + 1})`}>

@@ -707,6 +707,37 @@ html:has(.st-page), html:has(.st-page) body { overflow-x: clip; }
 .cp-preview-detail { position: relative; margin-top: 14px; padding: 16px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--line, #e1e6f4); }
 .cp-preview-close { position: absolute; top: 8px; right: 10px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; background: var(--tint, #eef2fe); font-size: 18px; line-height: 1; color: var(--ink, #121a3e); }
 
+/* ---------- İşlem Geçmişi (Log) ---------- */
+.st-log-card { display: flex; flex-direction: column; gap: 16px; }
+.st-log-tools { display: flex; flex-direction: column; gap: 12px; }
+.st-log-search { width: 100%; }
+.st-log-mods { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-log-chip { height: 34px; padding: 0 13px; border-radius: 99px; background: var(--bx-paper); color: var(--bx-mute); font-size: 13px; font-weight: 650; transition: background .2s, color .2s, box-shadow .2s; }
+.st-log-chip:hover { background: var(--bx-paper-2); color: var(--bx-ink); }
+.st-log-chip.is-on { background: var(--bx-accent-tint); color: var(--bx-accent-deep); box-shadow: inset 0 0 0 1.5px var(--bx-accent); }
+.st-log-meta { font-size: 13px; color: var(--bx-mute); }
+.st-log-meta b { color: var(--bx-ink); }
+.st-log-list { display: flex; flex-direction: column; }
+.st-log-row { display: flex; align-items: flex-start; gap: 12px; padding: 13px 4px; }
+.st-log-row + .st-log-row { border-top: 1px solid var(--bx-line); }
+.st-log-ico { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--bx-accent-tint); color: var(--bx-accent-deep); margin-top: 1px; }
+.st-log-ico.is-siparis { background: #e8f5ee; color: #1d7a46; }
+.st-log-ico.is-oturum { background: var(--bx-paper-2); color: var(--bx-mute); }
+.st-log-ico.is-ayar { background: #fdf3e6; color: var(--bx-warn); }
+.st-log-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.st-log-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.st-log-top b { font-size: 14.5px; font-weight: 650; color: var(--bx-ink); overflow-wrap: anywhere; }
+.st-log-top time { flex: none; font-size: 12px; font-weight: 600; color: var(--bx-mute-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-log-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12.5px; color: var(--bx-mute); }
+.st-log-who { font-weight: 650; color: var(--bx-ink-2); }
+.st-log-role { font-size: 11.5px; color: var(--bx-mute-2); }
+.st-log-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.st-log-chips span { padding: 3px 9px; border-radius: 8px; background: var(--bx-paper); font-size: 12px; font-weight: 600; color: var(--bx-ink-2); font-variant-numeric: tabular-nums; }
+.st-log-more { display: flex; justify-content: center; padding-top: 6px; }
+@media (max-width: 860px) {
+  .st-log-top { flex-direction: column; gap: 2px; }
+}
+
 /* =====================================================================
    3D Mağaza: tema kartları, ince ayar, reyon düzeni, canlı 3D önizleme
    ===================================================================== */

@@ -18,6 +18,7 @@ import KategoriSection from './settings/KategoriSection';
 import MarkaSection from './settings/MarkaSection';
 import GorselSection from './settings/GorselSection';
 import YedekSection from './settings/YedekSection';
+import LogSection from './settings/LogSection';
 import LisansSection from './settings/LisansSection';
 import './settings/settings.css';
 
@@ -43,7 +44,7 @@ const PANES = {
   firma: FirmaSection, musteri: MusteriSection, magaza3d: Magaza3DSection, siparis: SiparisSection, kart: KartSection,
   para: ParaBirimiSection, fiyat: FiyatSection, iskonto: IskontoSection,
   kategori: KategoriSection, marka: MarkaSection,
-  gorsel: GorselSection, yedek: YedekSection, lisans: LisansSection,
+  gorsel: GorselSection, yedek: YedekSection, log: LogSection, lisans: LisansSection,
 };
 
 /**

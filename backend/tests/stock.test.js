@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPackInfo, calcStockPackCheck, resolveStockQty } from '../../src/pages/products/helpers.js';
+import orderStock from '../services/orderStock.js';
+const { calcOrderStockDeductions } = orderStock;
 
 test('getPackInfo prefers direct carpan > 1, then fiyatlar row, else 1', () => {
   assert.deepEqual(getPackInfo(20, 'Koli', []), { carpan: 20, unit: 'Koli' });
@@ -40,4 +42,34 @@ test('resolveStockQty multiplies koli mode and keeps adet mode', () => {
 
   assert.equal(resolveStockQty('1408', 'adet', 20), 1408);
   assert.equal(resolveStockQty('', 'koli', 20), null);
+});
+
+test('calcOrderStockDeductions combines multi-unit lines, clamps at 0, and toggles out-of-stock', () => {
+  const urunler = [
+    { id: 1, urun_adi: 'AYRAN', stok_miktari: 50, stok_durumu: 1 },
+    { id: 2, urun_adi: 'SÜT', stok_miktari: 10, stok_durumu: 1 },
+    { id: 3, urun_adi: 'SU', stok_miktari: null, stok_durumu: 1 },
+  ];
+  const kalemler = [
+    { urunId: 1, miktar: 2, carpan: 20 }, // 40
+    { urunId: 1, miktar: 3, carpan: 1 },  // +3 = 43
+    { urunId: 2, miktar: 1, carpan: 12 }, // 12 > 10 -> clamp to 0
+    { urunId: 3, miktar: 5, carpan: 1 },  // null stok -> skip
+  ];
+
+  const plan = calcOrderStockDeductions(kalemler, urunler, { zeroToOutOfStock: true });
+  assert.equal(plan.length, 2);
+  assert.deepEqual(plan[0], {
+    urunId: 1, ad: 'AYRAN', eskiStok: 50, yeniStok: 7, dusulen: 43,
+    eskiDurum: 1, yeniDurum: 1, pasifOldu: false,
+  });
+  assert.deepEqual(plan[1], {
+    urunId: 2, ad: 'SÜT', eskiStok: 10, yeniStok: 0, dusulen: 12,
+    eskiDurum: 1, yeniDurum: 0, pasifOldu: true,
+  });
+
+  const keepActive = calcOrderStockDeductions(kalemler, urunler, { zeroToOutOfStock: false });
+  assert.equal(keepActive[1].yeniStok, 0);
+  assert.equal(keepActive[1].yeniDurum, 1);
+  assert.equal(keepActive[1].pasifOldu, false);
 });

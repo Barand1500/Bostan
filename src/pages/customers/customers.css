@@ -242,6 +242,7 @@ html:has(.cu-root), html:has(.cu-root) body { overflow-x: clip; }
 .cu-dr-head p { margin-top: 3px; font-size: 13.5px; font-weight: 500; color: var(--bx-mute); }
 .cu-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .cu-dr-body { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; padding: 12px 28px 26px; overflow-y: auto; overscroll-behavior: contain; }
+.cu-dr-body > * { flex-shrink: 0; }
 .cu-dr-foot { display: flex; gap: 10px; padding: 16px 28px 24px; border-top: 1px solid var(--bx-line); background: #fff; }
 .cu-grow { flex: 1; }
 .cu-btn-del { color: var(--bx-bad) !important; }

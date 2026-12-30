@@ -19,6 +19,7 @@ function payload({ customer, kanal, note, lines }) {
     notlar: note || undefined,
     kalemler: lines.map(l => ({
       urunId: l.pid, miktar: l.qty, birim: l.unit.toLocaleLowerCase('tr-TR'),
+      carpan: Number(l.pr?.carpan) > 0 ? Number(l.pr.carpan) : (Number(l.p?.carpan) > 0 ? Number(l.p.carpan) : 1),
       birimFiyat: Math.round(l.price * 100) / 100, listeFiyat: Math.round(l.listPrice * 100) / 100,
       sembol: l.pr.sembol, kur: l.kur, kdvOran: l.kdvRate, kdvDahil: l.kdvDahil,
     })),
