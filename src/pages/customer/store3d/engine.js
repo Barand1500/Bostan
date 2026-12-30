@@ -444,16 +444,19 @@ export default class StoreEngine {
     const canvas = art.makeCanvas(cols * CELL.w, rows * CELL.h);
     const ctx = canvas.getContext('2d');
     const cellRect = (pi) => ({ x: (pi % cols) * CELL.w, y: Math.floor(pi / cols) * CELL.h });
+    // Boyut burada sabitlenir: doku ekran kartına yüklenince tuval 1×1'e küçültülür (releaseAfterUpload);
+    // elde tutulan görselsiz ürün UV'sini sonradan ister, o an tuvalin boyutuna bakılırsa atlasın dışını gösterir
+    const [AW, AH] = [canvas.width, canvas.height];
     const uvOf = (pi) => {
       const { x, y } = cellRect(pi);
-      return [x / canvas.width, 1 - (y + CELL.h) / canvas.height, (x + CELL.w) / canvas.width, 1 - y / canvas.height];
+      return [x / AW, 1 - (y + CELL.h) / AH, (x + CELL.w) / AW, 1 - y / AH];
     };
     // dirty: raf (paket gövdeleri) güncellenecek · texDirty: tuval değişti, doku yeniden yüklenecek · pending: yolda olan görsel
     const ph = { canvas, ctx, cellRect, uvOf, alive: true, dirty: true, texDirty: true, pending: 0, lastUp: 0 };
     ph.tex = canvasTex(canvas, { aniso: this.mobile ? 2 : 8 });
     // Ürünler 3B paket (packages.js): fotoğraf önde, arkasında siluetinden gövde, yer varsa 2-3 sıra
     ph.rack = (this.street ? createStall : createRack)({
-      a, tex: ph.tex, cell: CELL, cellXY: (pi) => { const r = cellRect(pi); return [r.x, r.y]; }, size: [canvas.width, canvas.height],
+      a, tex: ph.tex, cell: CELL, cellXY: (pi) => { const r = cellRect(pi); return [r.x, r.y]; }, size: [AW, AH],
       items: a.products.map(pr => itemPlaceholder(pr.p.name, CELL)), mobile: this.mobile, cold: !!a.cold,
     });
     ph.slotQuad = ph.rack.slotQuad;
@@ -956,8 +959,19 @@ export default class StoreEngine {
     this.unlock(); // paneldeki düğmeler için imleç geri gelir
 
     const g = new THREE.Group();
-    const frontMat = new THREE.MeshBasicMaterial({ map: rt.photos.tex, alphaTest: 0.5, toneMapped: false });
-    const front = new THREE.Mesh(quad(0, 0, 0, 0, 1, DIM.ITEM_W, DIM.ITEM_H, rt.photos.uvOf(s.pi)), frontMat);
+    // Görselsiz ürün: koli eldeyken keskin görünsün diye 4 kat büyük çizilir (atlas hücresi büyütülünce bulanık)
+    const dv = this.o.dv || {};
+    let own = null;
+    if (!p.image && !dv.url) {
+      const S = 4;
+      const c = art.makeCanvas(CELL.w * S, CELL.h * S);
+      const cx = c.getContext('2d');
+      cx.scale(S, S);
+      art.drawCarton(cx, 0, 0, CELL.w, CELL.h, p.name, art.nameHue(p.name), dv.kind || 'kutu');
+      own = canvasTex(c);
+    }
+    const frontMat = new THREE.MeshBasicMaterial({ map: own || rt.photos.tex, alphaTest: 0.5, toneMapped: false });
+    const front = new THREE.Mesh(quad(0, 0, 0, 0, 1, DIM.ITEM_W, DIM.ITEM_H, own ? undefined : rt.photos.uvOf(s.pi)), frontMat);
     front.userData.kind = 'hand';
     g.add(front);
     const info = this.o.kunye(p);
@@ -975,10 +989,11 @@ export default class StoreEngine {
     this.world.shelves?.openDoor(a.idx, s); // soğuk reyonda önündeki cam kapı açılır
     this.hand = {
       rt, si, pid: p.id, g, front, back, kt, t: 0, phase: 'in', flip: 0, flipTo: 0,
-      fromPos: g.position.clone(), fromQ: g.quaternion.clone(), owned: [frontMat],
+      fromPos: g.position.clone(), fromQ: g.quaternion.clone(), owned: [frontMat], ownTex: own,
     };
-    if (p.image) {
-      cutOf(p.image, 512).then(c => {
+    const url = p.image || dv.url; // varsayılan görselli ürün de elde büyük görselle görünür
+    if (url) {
+      cutOf(url, 512).then(c => {
         const H = this.hand;
         if (!c || !H || H.pid !== p.id) return;
         const t = canvasTex(c.canvas);

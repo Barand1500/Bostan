@@ -44,17 +44,42 @@ export function fitText(ctx, text, max) {
   return `${s.slice(0, lo).trimEnd()}…`;
 }
 
-/** Kelime kelime satırlara böler; son satır sığmazsa kısaltılır */
+/**
+ * Satıra sığmayan tek kelimeyi parçalar ("AYCA&OZISIK&ERSOZ"): sığan en uzun baştan, mümkünse & / - . gibi
+ * bir işaretin arkasından; yoksa harf sınırından.
+ */
+function splitLong(ctx, w, max) {
+  const out = [];
+  let rest = w;
+  while (rest.length > 1 && ctx.measureText(rest).width > max) {
+    let cut = 1;
+    while (cut < rest.length - 1 && ctx.measureText(rest.slice(0, cut + 1)).width <= max) cut++;
+    const sign = /^.*[&/\-.,+_]/.exec(rest.slice(0, cut));
+    if (sign && sign[0].length >= 3) cut = sign[0].length;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+/** Kelime kelime satırlara böler (sığmayan uzun kelime de bölünür); son satır sığmazsa kısaltılır */
 export function wrapText(ctx, text, max, lines) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
+  // glue: kelimenin devamı (araya boşluk girmez)
+  const toks = [];
+  for (const w of String(text || '').split(/\s+/).filter(Boolean)) {
+    splitLong(ctx, w, max).forEach((t, k) => toks.push({ t, glue: k > 0 }));
+  }
+  const join = (list) => list.map((x, j) => (j && !x.glue ? ' ' : '') + x.t).join('');
   const out = [];
   let cur = '';
-  for (let i = 0; i < words.length; i++) {
-    const next = cur ? `${cur} ${words[i]}` : words[i];
+  for (let i = 0; i < toks.length; i++) {
+    const { t, glue } = toks[i];
+    const next = cur ? (glue ? cur + t : `${cur} ${t}`) : t;
     if (ctx.measureText(next).width <= max || !cur) { cur = next; continue; }
     out.push(cur);
-    cur = words[i];
-    if (out.length === lines - 1) { cur = words.slice(i).join(' '); break; }
+    cur = t;
+    if (out.length === lines - 1) { cur = join(toks.slice(i)); break; }
   }
   if (cur) out.push(cur);
   return out.slice(0, lines).map((l, i, a) => (i === a.length - 1 ? fitText(ctx, l, max) : l));
