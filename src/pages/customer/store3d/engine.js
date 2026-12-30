@@ -69,6 +69,22 @@ function loadImage(url) {
     im.src = url;
   });
 }
+/* Kesimler sıraya girer, her dilimde ~8 ms işlenir: onlarca görsel aynı anda yüklenince sayfa donmasın */
+const CUT_Q = [];
+function pumpCuts() {
+  const t0 = performance.now();
+  while (CUT_Q.length && performance.now() - t0 < 8) {
+    const job = CUT_Q.shift();
+    try { job.res(art.cutout(job.im, job.maxDim)); } catch { job.res(null); }
+  }
+  if (CUT_Q.length) setTimeout(pumpCuts, 0);
+}
+function queueCut(im, maxDim) {
+  return new Promise(res => {
+    CUT_Q.push({ im, maxDim, res });
+    if (CUT_Q.length === 1) setTimeout(pumpCuts, 0);
+  });
+}
 const CUTS = new Map();
 function cutOf(url, maxDim) {
   const key = `${maxDim}|${url}`;
@@ -78,7 +94,7 @@ function cutOf(url, maxDim) {
     CUTS.set(key, v);
     return v;
   }
-  const p = loadImage(url).then(im => (im ? art.cutout(im, maxDim) : null)).catch(() => null);
+  const p = loadImage(url).then(im => (im ? queueCut(im, maxDim) : null)).catch(() => null);
   CUTS.set(key, p);
   if (CUTS.size > 360) CUTS.delete(CUTS.keys().next().value);
   return p;
@@ -233,7 +249,37 @@ export default class StoreEngine {
     if (this.mode === 'intro') {
       this.auto = { path: [{ x: 0, z: 2.2 }, { x: INSIDE.x, z: INSIDE.z }], i: 0, speed: this.reduced ? 6 : 2.7, faceYaw: 0, intro: true, done: () => this.endIntro() };
     }
-    queueMicrotask(() => this.on.ready?.());
+    // Hazır (yükleme ekranı kalkar): gölgelendiriciler derlenince
+    this.warm().then(() => { if (!this.disposed) this.on.ready?.(); });
+  }
+
+  /**
+   * Gölgelendiriciler ekran kartında arka planda (KHR_parallel_shader_compile) derlenir; bitene kadar çizilmez.
+   * İlk çizimde derlenselerdi tarayıcı her birini bekler, sayfa saniyelerce donardı. Derleme bitince her programın
+   * uniform listesi (tarayıcıya eşzamanlı soru) karelere bölünerek alınır: ilk çizim beklemeden gider.
+   */
+  warm() {
+    this.warming = true;
+    const id = (this.warmId = (this.warmId || 0) + 1); // art arda yeniden kurulumda yalnız sonuncusu çizimi açar
+    const r = this.renderer;
+    // Bağlam kaybında derleme hiç bitmeyebilir: en çok 4 sn beklenir, sahne yükleme ekranında takılı kalmaz
+    const compiled = r.compileAsync
+      ? Promise.race([r.compileAsync(this.scene, this.camera).catch(() => null), new Promise(res => setTimeout(res, 4000))])
+      : Promise.resolve();
+    return compiled.then(() => new Promise(resolve => {
+      const queue = [...r.info.programs];
+      const step = () => {
+        const t0 = performance.now();
+        while (queue.length && !this.disposed && performance.now() - t0 < 8) {
+          const p = queue.pop();
+          p.getUniforms();
+          p.getAttributes();
+        }
+        if (queue.length && !this.disposed) requestAnimationFrame(step);
+        else resolve();
+      };
+      step();
+    })).then(() => { if (this.warmId === id) this.warming = false; });
   }
 
   /** Yansıma ortamı (oda ışığı); ekran kartı sıfırlanınca içeriği kaybolur, yeniden üretilir */
@@ -315,6 +361,7 @@ export default class StoreEngine {
     this.initAisles();
     this.tStream = 0;
     this.editor?.onRebuild();
+    this.warm(); // yeni sahnenin gölgelendiricileri: derlenene kadar son kare ekranda kalır
   }
 
   /** Etiket ayarı değişince etiketler yeni biçimle yeniden çizilir (sahne kurulmaz) */
@@ -1575,7 +1622,7 @@ export default class StoreEngine {
 
   loop(now = performance.now()) {
     this.raf = requestAnimationFrame(this.loop);
-    if (document.hidden) { this.clock.getDelta(); return; }
+    if (document.hidden || this.warming) { this.clock.getDelta(); return; }
     // Kare temposu: 120/144 Hz ekranda da en çok 60 kare; bir süredir kimse dokunmuyorsa 30 kare.
     // Çizim zamanı birikerek ilerler (144 Hz'de 2-3 karede bir çizilir, ortalama 60); geride kalan cihaz her karede çizer.
     const calm = this.calm > CALM_AFTER;
@@ -1640,6 +1687,7 @@ export default class StoreEngine {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
     WAKE_EVENTS.forEach(t => window.removeEventListener(t, this.wake));

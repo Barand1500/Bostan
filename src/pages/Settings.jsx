@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createHelpId, registerSection, unregisterSection } from '../utils/helpRegistry';
 import { SettingsCtx, useMedia } from './settings/registry';
 import { SECTIONS } from './settings/sections';
@@ -32,6 +32,12 @@ function Toast({ t, onDone }) {
     </div>
   );
 }
+
+/* Bölüm yalnız kendi durumu değişince çizilir: başka bölüme geçmek, Kaydet çubuğu ya da
+   yazarken değişen özet tüm bölümleri (3D önizleme dahil) baştan çizdirmesin */
+const PaneHost = memo(function PaneHost({ Pane }) {
+  return <Pane />;
+});
 
 const PANES = {
   firma: FirmaSection, musteri: MusteriSection, magaza3d: Magaza3DSection, siparis: SiparisSection, kart: KartSection,
@@ -75,7 +81,7 @@ export default function Settings({ session } = {}) {
   const dismissToast = useCallback((id) => setToasts(t => t.filter(x => x.id !== id)), []);
   const setHandlers = useCallback((id, h) => { handlers.current[id] = h; }, []);
 
-  const openHelp = (id) => setHelp({ section: id || null });
+  const openHelp = useCallback((id) => setHelp({ section: id || null }), [setHelp]);
 
   const select = (id) => {
     setActive(id);
@@ -148,7 +154,7 @@ export default function Settings({ session } = {}) {
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [anyDirty]);
 
-  const ctx = { setMeta: setMetaFor, setHandlers, notify, openHelp };
+  const ctx = useMemo(() => ({ setMeta: setMetaFor, setHandlers, notify, openHelp }), [setMetaFor, setHandlers, notify, openHelp]);
   const view = isMobile ? (current ? 'detail' : 'list') : 'split';
 
   return (
@@ -179,7 +185,7 @@ export default function Settings({ session } = {}) {
               if (s.lazy && !visited.has(s.id)) return null;
               return (
                 <div key={s.id} className={`st-pane${current === s.id ? ' is-on' : ''}`} hidden={current !== s.id} data-section={s.id}>
-                  <Pane />
+                  <PaneHost Pane={Pane} />
                 </div>
               );
             })}
