@@ -205,6 +205,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
 
   return (
     <tr className="pr-addrow pr-editrow" onKeyDown={onKeyDown} aria-label="Ürün düzenleme satırı">
+      <td className="pr-td-chk" />
       <td className="pr-td-img">
         <input ref={fileRef} type="file" hidden accept="image/*" onChange={pickImage} />
         <div className="pr-imgcell">

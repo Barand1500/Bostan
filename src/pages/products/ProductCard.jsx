@@ -7,7 +7,7 @@ import { I } from './icons';
 import { calcStockPackCheck, fmtMoney, fmtWeight, getPackInfo, isDahil, iskontoLabel, leafCategories } from './helpers';
 
 // Telefon: dokununca alttan açılan düzenleme sayfası; stok anahtarı kartın üzerinde
-function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoom }) {
+function ProductCard({ p, index, selected = false, onToggleSelect, catById, settings, onOpen, onToggleStock, onZoom }) {
   const cats = leafCategories(p.categoryIds || [], catById);
   const isk = iskontoLabel(p.iskontoOrani, p.iskontoTipi);
   const hasKdv = p.kdvOrani !== null && p.kdvOrani !== undefined;
@@ -20,7 +20,16 @@ function ProductCard({ p, index, catById, settings, onOpen, onToggleStock, onZoo
   const weightTxt = p.adetGr != null && parseFloat(p.adetGr) > 0 ? fmtWeight(p.adetGr) : '';
 
   return (
-    <div className={`pr-card-row${p.inStock ? '' : ' is-out'}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
+    <div className={`pr-card-row${p.inStock ? '' : ' is-out'}${selected ? ' is-selected' : ''}`} style={{ '--i': Math.min(index, 12) }} onClick={() => onOpen(p)}>
+      <button
+        type="button"
+        className={`pr-chkbtn pr-m-chk${selected ? ' is-on' : ''}`}
+        onClick={(e) => { e.stopPropagation(); onToggleSelect?.(p.id); }}
+        aria-label={`${p.name} seç`}
+        aria-pressed={selected}
+      >
+        {selected && <I.check size={13} stroke={3} />}
+      </button>
       <div className="pr-m-thumb"><Thumb src={p.image} settings={settings} onClick={(e) => { e.stopPropagation(); onZoom(p.image); }} /></div>
       <div className="pr-m-main">
         <button type="button" className="pr-m-name" onClick={() => onOpen(p)}>{p.name}</button>

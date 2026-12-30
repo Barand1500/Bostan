@@ -892,6 +892,28 @@ app.get('/api/siparisler/yeni', requireOrdersAccess, (req, res) => {
   });
 });
 
+// Özet Dashboard: anlık 3D Mağaza canlı ziyaretçi akışı (SSE)
+app.get('/api/dashboard/canli-magaza', async (req, res) => {
+  const token = req.cookies?.[ADMIN_COOKIE_NAME];
+  if (!token) return res.status(401).json({ error: 'Oturum bulunamadı.' });
+  let decoded;
+  try { decoded = jwt.verify(token, JWT_ADMIN_SECRET); }
+  catch { return res.status(401).json({ error: 'Oturum süresi dolmuş.' }); }
+  if (decoded?.role !== 'admin') {
+    if (decoded?.role !== 'staff') return res.status(403).json({ error: 'Yetkiniz yok.' });
+    try {
+      const [rows] = await db.promise().query(
+        "SELECT 1 FROM personel_yetkileri WHERE personel_id = ? AND sayfa_adi = 'dashboard' LIMIT 1",
+        [decoded.id]
+      );
+      if (!rows.length) return res.status(403).json({ error: 'Yetkiniz yok.' });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  return canliMagaza.izle(req, res);
+});
+
 // Özet Dashboard: kullanıcının sahip olduğu sayfa yetkilerine göre filtrelenmiş özet veriler
 app.get('/api/dashboard', async (req, res) => {
   const token = req.cookies?.[ADMIN_COOKIE_NAME];
@@ -2636,6 +2658,177 @@ app.delete('/api/urunler/:id', (req, res) => {
       res.json({ success: true });
     });
   });
+});
+
+// TOPLU İŞLEMLER (Ürünler sayfası: % zam/indirim, stok var/yok, marka, kategori, sil)
+app.post('/api/urunler/toplu-islem', async (req, res) => {
+  const { action, ids, payload = {} } = req.body || {};
+  const cleanIds = [...new Set((Array.isArray(ids) ? ids : []).map((x) => parseInt(x, 10)).filter((n) => Number.isInteger(n) && n > 0))];
+  if (cleanIds.length === 0) {
+    return res.status(400).json({ error: 'En az 1 ürün seçmelisiniz.' });
+  }
+  if (cleanIds.length > 5000) {
+    return res.status(400).json({ error: 'Tek seferde en fazla 5.000 ürün işlenebilir.' });
+  }
+
+  let conn;
+  try {
+    conn = await db.promise().getConnection();
+    await conn.beginTransaction();
+
+    if (action === 'price') {
+      const direction = payload.direction === 'dec' ? 'dec' : 'inc';
+      const type = payload.type === 'amount' ? 'amount' : 'percent';
+      const value = parseFloat(String(payload.value ?? '').replace(',', '.'));
+      const round = payload.round === 'int' ? 'int' : '2dec';
+      const listIdRaw = payload.listId;
+
+      if (!Number.isFinite(value) || value <= 0) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Geçerli bir pozitif değer girin.' });
+      }
+      if (direction === 'dec' && type === 'percent' && value >= 100) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'İndirim oranı %100\'den küçük olmalıdır.' });
+      }
+
+      let whereList = '';
+      const params = [cleanIds];
+      if (listIdRaw === 'all') {
+        whereList = '';
+      } else if (listIdRaw != null && listIdRaw !== '' && listIdRaw !== 'default' && listIdRaw !== 'standart' && Number.isInteger(Number(listIdRaw))) {
+        whereList = ' AND fiyat_tanimi_id = ?';
+        params.push(Number(listIdRaw));
+      } else if (defaultFiyatTanimiId) {
+        whereList = ' AND (fiyat_tanimi_id = ? OR fiyat_tanimi_id IS NULL)';
+        params.push(defaultFiyatTanimiId);
+      }
+
+      const [rows] = await conn.query(
+        `SELECT id, urun_id, fiyat, fiyat_tanimi_id FROM fiyatlar WHERE urun_id IN (?) AND fiyat > 0${whereList}`,
+        params
+      );
+
+      let updatedRows = 0;
+      const touchedProducts = new Set();
+      const historyValues = [];
+
+      for (const row of rows) {
+        const oldVal = Number(row.fiyat) || 0;
+        const delta = type === 'percent' ? oldVal * (value / 100) : value;
+        const raw = direction === 'inc' ? oldVal + delta : Math.max(0, oldVal - delta);
+        const newVal = round === 'int' ? Math.round(raw) : Math.round(raw * 100) / 100;
+        if (Math.abs(newVal - oldVal) < 0.0001) continue;
+
+        await conn.query('UPDATE fiyatlar SET fiyat = ? WHERE id = ?', [newVal, row.id]);
+        historyValues.push([row.urun_id, oldVal, newVal, 'fiyat_satiri', row.id, row.fiyat_tanimi_id || null]);
+        touchedProducts.add(row.urun_id);
+        updatedRows++;
+      }
+
+      if (historyValues.length > 0) {
+        await conn.query(
+          'INSERT INTO fiyat_gecmisi (urun_id, eski_fiyat, yeni_fiyat, degisim_tipi, fiyat_id, fiyat_tanimi_id) VALUES ?',
+          [historyValues]
+        );
+      }
+
+      await conn.commit();
+      const sign = direction === 'inc' ? '+' : '-';
+      const unitTxt = type === 'percent' ? `%${value}` : `${value} ₺`;
+      const actionTxt = direction === 'inc' ? 'zam' : 'indirim';
+      const ozet = `${touchedProducts.size} üründe toplu ${sign}${unitTxt} ${actionTxt} (${updatedRows} fiyat satırı)`;
+      if (updatedRows > 0) {
+        logIslem(req, { modul: 'fiyat', islem: 'toplu_guncelle', ozet, detay: { urunSayisi: touchedProducts.size, satirSayisi: updatedRows, direction, type, value, round } });
+      }
+      return res.json({ ok: true, affectedProducts: touchedProducts.size, affectedRows: updatedRows, message: ozet });
+    }
+
+    if (action === 'stock') {
+      const inStock = payload.inStock ? 1 : 0;
+      const [r] = await conn.query(
+        'UPDATE urunler SET stok_durumu = ?, bilgi_guncelleme_tarihi = NOW() WHERE id IN (?)',
+        [inStock, cleanIds]
+      );
+      await conn.commit();
+      const ozet = `${r.affectedRows} ürün toplu olarak "${inStock ? 'Stokta Var' : 'Stokta Yok'}" yapıldı`;
+      logIslem(req, { modul: 'stok', islem: 'toplu_durum', ozet, detay: { urunSayisi: r.affectedRows, inStock: !!inStock } });
+      return res.json({ ok: true, affectedProducts: r.affectedRows, message: ozet });
+    }
+
+    if (action === 'brand') {
+      const markaId = payload.markaId ? parseInt(payload.markaId, 10) : null;
+      let markaAd = 'Markasız';
+      if (markaId) {
+        const [mRows] = await conn.query('SELECT ad FROM markalar WHERE id = ? LIMIT 1', [markaId]);
+        if (!mRows.length) {
+          await conn.rollback();
+          return res.status(404).json({ error: 'Seçilen marka bulunamadı.' });
+        }
+        markaAd = mRows[0].ad;
+      }
+      const [r] = await conn.query(
+        'UPDATE urunler SET marka_id = ?, bilgi_guncelleme_tarihi = NOW() WHERE id IN (?)',
+        [markaId, cleanIds]
+      );
+      await conn.commit();
+      const ozet = `${r.affectedRows} ürünün markası "${markaAd}" olarak güncellendi`;
+      logIslem(req, { modul: 'urun', islem: 'toplu_marka', ozet, detay: { urunSayisi: r.affectedRows, markaId, markaAd } });
+      return res.json({ ok: true, affectedProducts: r.affectedRows, message: ozet });
+    }
+
+    if (action === 'category') {
+      const mode = payload.mode === 'replace' ? 'replace' : 'add';
+      const rawCatIds = [...new Set((Array.isArray(payload.categoryIds) ? payload.categoryIds : []).map((x) => parseInt(x, 10)).filter((n) => Number.isInteger(n) && n > 0))];
+      if (mode === 'add' && rawCatIds.length === 0) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'En az 1 kategori seçmelisiniz.' });
+      }
+
+      const [allCats] = await conn.query('SELECT id, ust_kategori_id FROM kategoriler');
+      const expanded = new Set();
+      rawCatIds.forEach((cid) => {
+        getAllAncestorIds(cid, allCats).forEach((anc) => expanded.add(anc));
+      });
+      const finalCatIds = [...expanded];
+
+      if (mode === 'replace') {
+        await conn.query('DELETE FROM urun_kategori_iliskisi WHERE urun_id IN (?)', [cleanIds]);
+      }
+      if (finalCatIds.length > 0) {
+        const pairs = [];
+        cleanIds.forEach((uid) => {
+          finalCatIds.forEach((cid) => pairs.push([uid, cid]));
+        });
+        await conn.query('INSERT IGNORE INTO urun_kategori_iliskisi (urun_id, kategori_id) VALUES ?', [pairs]);
+      }
+      await conn.query('UPDATE urunler SET bilgi_guncelleme_tarihi = NOW() WHERE id IN (?)', [cleanIds]);
+      await conn.commit();
+
+      const ozet = mode === 'replace'
+        ? `${cleanIds.length} ürünün kategorileri değiştirildi`
+        : `${cleanIds.length} ürüne kategori eklendi`;
+      logIslem(req, { modul: 'urun', islem: 'toplu_kategori', ozet, detay: { urunSayisi: cleanIds.length, mode, categoryIds: finalCatIds } });
+      return res.json({ ok: true, affectedProducts: cleanIds.length, message: ozet });
+    }
+
+    if (action === 'delete') {
+      const [r] = await conn.query('DELETE FROM urunler WHERE id IN (?)', [cleanIds]);
+      await conn.commit();
+      const ozet = `${r.affectedRows} ürün toplu olarak silindi`;
+      logIslem(req, { modul: 'urun', islem: 'toplu_sil', ozet, detay: { urunSayisi: r.affectedRows } });
+      return res.json({ ok: true, affectedProducts: r.affectedRows, message: ozet });
+    }
+
+    await conn.rollback();
+    return res.status(400).json({ error: 'Geçersiz toplu işlem türü.' });
+  } catch (err) {
+    if (conn) { try { await conn.rollback(); } catch { /* */ } }
+    console.error('[TOPLU İŞLEM] hata:', err.message);
+    return res.status(500).json({ error: err.message || 'Toplu işlem başarısız oldu.' });
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 // Toplu Excel Import Endpoint

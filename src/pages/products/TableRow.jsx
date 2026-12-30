@@ -131,7 +131,7 @@ function StockPanel({ qty, pack, onSave, notify, close }) {
   );
 }
 
-function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
+function TableRow({ p, r, selected = false, onToggleSelect, flash, editing, onStartEdit, onCancelEdit, defaultListId, paraBirimleri, catIndex, kdvOranlari, units, markalar, settings, onUpdate, onToggleStock, onDelete, onZoom, onPickImage, onPriceRowsChanged, onAskDelete, notify }) {
   const [expanded, setExpanded] = useState(false);
   const { addMarka } = useData();
 
@@ -185,7 +185,18 @@ function TableRow({ p, r, flash, editing, onStartEdit, onCancelEdit, defaultList
 
   return (
     <>
-    <tr className={`pr-tr${p.inStock ? '' : ' is-out'}${flash ? ' is-flash' : ''}${expanded ? ' is-expanded' : ''}`}>
+    <tr className={`pr-tr${p.inStock ? '' : ' is-out'}${flash ? ' is-flash' : ''}${expanded ? ' is-expanded' : ''}${selected ? ' is-selected' : ''}`}>
+      <td className="pr-td-chk">
+        <button
+          type="button"
+          className={`pr-chkbtn${selected ? ' is-on' : ''}`}
+          onClick={() => onToggleSelect?.(p.id)}
+          aria-label={`${p.name} seç`}
+          aria-pressed={selected}
+        >
+          {selected && <I.check size={13} stroke={3} />}
+        </button>
+      </td>
       <td className="pr-td-img">
         <div className="pr-imgcell">
           <Thumb src={p.image} settings={settings} onClick={() => onZoom(p.image)} />

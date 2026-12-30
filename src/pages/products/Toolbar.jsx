@@ -215,15 +215,138 @@ function CategoryFilter({ total, catIndex, catCounts, catFilter, onCat }) {
   );
 }
 
+function BrandFilter({ total, markalar, brandCounts, brandFilter, onBrand }) {
+  const [pos, setPos] = useState(null);
+  const [q, setQ] = useState('');
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+  const searchRef = useRef(null);
+  const open = pos !== null;
+
+  const activeBrand = brandFilter === '__none__'
+    ? { id: '__none__', ad: 'Markasız' }
+    : (brandFilter != null ? markalar.find((m) => m.id === brandFilter) : null);
+
+  const rows = useMemo(() => {
+    const base = markalar
+      .filter((m) => (brandCounts.get(m.id) || 0) > 0)
+      .map((m) => ({ id: m.id, label: m.ad || m.name || '', count: brandCounts.get(m.id) || 0 }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+    const unbranded = brandCounts.get('__none__') || 0;
+    if (unbranded > 0) base.push({ id: '__none__', label: 'Markasız', count: unbranded });
+    const s = foldTr(q.trim());
+    const filtered = s ? base.filter((b) => foldTr(b.label).includes(s)) : base;
+    return s ? filtered : [{ id: null, label: 'Tüm Markalar', count: total }, ...filtered];
+  }, [markalar, brandCounts, q, total]);
+
+  const openPop = () => {
+    const rect = btnRef.current.getBoundingClientRect();
+    const w = Math.min(270, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - w - 12));
+    const below = window.innerHeight - rect.bottom;
+    setQ('');
+    setPos(below < 200 && rect.top > below
+      ? { left, width: w, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(340, rect.top - 16) }
+      : { left, width: w, top: rect.bottom + 6, maxHeight: Math.min(340, Math.max(180, below - 16)) });
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = requestAnimationFrame(() => searchRef.current?.focus());
+    const away = (e) => { if (!popRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null); };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPos(null); } };
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      cancelAnimationFrame(t);
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+
+  if (!markalar.length) return null;
+
+  return (
+    <div className="pr-catfilter">
+      <button
+        ref={btnRef}
+        type="button"
+        className={`pr-catbtn${activeBrand ? ' is-on' : ''}${open ? ' is-open' : ''}`}
+        onClick={() => (open ? setPos(null) : openPop())}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={activeBrand ? activeBrand.ad : 'Markaya göre süz'}
+      >
+        <I.tag size={16} />
+        <span className="pr-catbtn-lbl">{activeBrand ? activeBrand.ad : 'Marka'}</span>
+        {activeBrand ? (
+          <span
+            role="button"
+            tabIndex={-1}
+            className="pr-catbtn-x"
+            aria-label="Marka filtresini temizle"
+            onClick={(e) => { e.stopPropagation(); onBrand(null); setPos(null); }}
+          >
+            <I.x size={13} stroke={2.4} />
+          </span>
+        ) : (
+          <I.chevDown size={15} className="pr-caret" />
+        )}
+      </button>
+      {open && createPortal(
+        <div ref={popRef} className="pr-pop" style={pos}>
+          <div className="pr-catpick-search">
+            <I.search size={15} />
+            <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Marka ara…" aria-label="Marka ara" />
+            {q && (
+              <button type="button" className="pr-search-x" style={{ width: 26, height: 26 }} onClick={() => setQ('')} aria-label="Temizle">
+                <I.x size={13} />
+              </button>
+            )}
+          </div>
+          <div className="pr-optlist pr-catfilter-list" role="listbox" aria-label="Marka filtresi">
+            {rows.length === 0 && <div className="pr-optlist-empty">Sonuç yok</div>}
+            {rows.map((row) => {
+              const on = row.id == null ? brandFilter == null : brandFilter === row.id;
+              return (
+                <button
+                  key={row.id == null ? '__all__' : row.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={`pr-opt pr-catfilter-item${on ? ' is-on' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => { onBrand(row.id); setPos(null); }}
+                >
+                  <span>{row.label}</span>
+                  <span className="pr-opt-end">
+                    <small>{row.count}</small>
+                    {on && <I.check size={15} className="pr-opt-chk" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
+
 export default function Toolbar({
   isMobile = false,
   total, outCount, search, onSearch, searchRef,
   priceLists, activeTab, onTab, onNewList,
   catIndex, catCounts, catFilter, onCat,
+  markalar = [], brandCounts, brandFilter, onBrand,
   status, onStatus,
   counts, onAdd, onImport, onExport, onManage,
 }) {
   const activeCat = catFilter != null ? catIndex.byId.get(catFilter) : null;
+  const activeBrand = brandFilter === '__none__'
+    ? { ad: 'Markasız' }
+    : (brandFilter != null ? markalar.find((m) => m.id === brandFilter) : null);
   return (
     <header className="pr-top">
       <div className="pr-head">
@@ -270,14 +393,25 @@ export default function Toolbar({
           </label>
 
           <CategoryFilter total={total} catIndex={catIndex} catCounts={catCounts} catFilter={catFilter} onCat={onCat} />
+          {brandCounts && onBrand && (
+            <BrandFilter total={total} markalar={markalar} brandCounts={brandCounts} brandFilter={brandFilter} onBrand={onBrand} />
+          )}
         </div>
 
-        {activeCat && (
+        {(activeCat || activeBrand) && (
           <div className="pr-m-activecat">
-            <span className="pr-chip is-removable">
-              {activeCat.name}
-              <button type="button" onClick={() => onCat(null)} aria-label="Kategori filtresini temizle"><I.x size={12} stroke={2.4} /></button>
-            </span>
+            {activeCat && (
+              <span className="pr-chip is-removable">
+                {activeCat.name}
+                <button type="button" onClick={() => onCat(null)} aria-label="Kategori filtresini temizle"><I.x size={12} stroke={2.4} /></button>
+              </span>
+            )}
+            {activeBrand && onBrand && (
+              <span className="pr-chip is-removable">
+                {activeBrand.ad}
+                <button type="button" onClick={() => onBrand(null)} aria-label="Marka filtresini temizle"><I.x size={12} stroke={2.4} /></button>
+              </span>
+            )}
           </div>
         )}
 

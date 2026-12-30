@@ -381,6 +381,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], produc
     <>
       {rows.length === 0 && !addingNew && (
         <tr className="pr-exp-row">
+          <td className="pr-td-chk" />
           <td className="pr-exp-indent" />
           <td colSpan={6} className="pr-exp-empty">Henüz fiyat satırı yok.</td>
           <td className="pr-td-act">
@@ -396,7 +397,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], produc
         if (edit?.fiyatId === f.id) {
           return (
             <tr key={f.id} className="pr-exp-form">
-              <td colSpan={8}><PriceRowForm {...formProps} /></td>
+              <td colSpan={9}><PriceRowForm {...formProps} /></td>
             </tr>
           );
         }
@@ -410,6 +411,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], produc
         const canDelete = !(protectLastRow && rows.length <= 1);
         return (
           <tr key={f.id} className="pr-exp-row">
+            <td className="pr-td-chk" />
             <td className="pr-exp-indent" />
             <td>
               {f.barkod
@@ -481,7 +483,7 @@ export function TablePriceRows({ urunId, listId, rowIndex = 0, rows = [], produc
       })}
       {addingNew && (
         <tr className="pr-exp-form">
-          <td colSpan={8}><PriceRowForm {...formProps} /></td>
+          <td colSpan={9}><PriceRowForm {...formProps} /></td>
         </tr>
       )}
     </>

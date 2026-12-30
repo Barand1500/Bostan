@@ -13,6 +13,7 @@ import ProductDrawer from './products/ProductDrawer';
 import ManageModal from './products/ManageModal';
 import ExcelImportModal from './products/ExcelImportModal';
 import ExcelExportModal from './products/ExcelExportModal';
+import BulkActions from './products/BulkActions';
 import { ConfirmDialog, NewPriceListDialog, Lightbox, Toast } from './products/dialogs';
 import { buildCategoryIndex, foldTr } from './products/helpers';
 import './products/products.css';
@@ -39,7 +40,9 @@ export default function Products({ initialFilter = null } = {}) {
 
   const [search, setSearch] = useState(initialFilter?.search || '');
   const [catFilter, setCatFilter] = useState(null);
+  const [brandFilter, setBrandFilter] = useState(null);
   const [status, setStatus] = useState(initialFilter?.status || 'all');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => {
     const saved = parseInt(localStorage.getItem('products_pageSize'), 10);
@@ -117,6 +120,15 @@ export default function Products({ initialFilter = null } = {}) {
     return counts;
   }, [products, catIndex]);
 
+  const brandCounts = useMemo(() => {
+    const counts = new Map();
+    products.forEach((p) => {
+      const k = p.markaId != null ? p.markaId : '__none__';
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    return counts;
+  }, [products]);
+
   const filtered = useMemo(() => {
     const s = foldTr(search.trim());
     const catSet = catFilter != null ? catIndex.descendants(catFilter) : null;
@@ -124,6 +136,10 @@ export default function Products({ initialFilter = null } = {}) {
       .filter((p) => {
         if (status === 'in' && !p.inStock) return false;
         if (status === 'out' && p.inStock) return false;
+        if (brandFilter != null) {
+          const bk = p.markaId != null ? p.markaId : '__none__';
+          if (bk !== brandFilter) return false;
+        }
         if (catSet && !(p.categoryIds || []).some((id) => catSet.has(id))) return false;
         if (!s) return true;
         return foldTr(p.name).includes(s)
@@ -133,7 +149,7 @@ export default function Products({ initialFilter = null } = {}) {
           || foldTr(p.markaAd).includes(s);
       })
       .sort((a, b) => b.id - a.id);
-  }, [products, search, catFilter, status, catIndex]);
+  }, [products, search, catFilter, brandFilter, status, catIndex]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -142,8 +158,45 @@ export default function Products({ initialFilter = null } = {}) {
 
   const onSearch = (v) => { setSearch(v); setPage(1); };
   const onCat = (id) => { setCatFilter(id); setPage(1); };
+  const onBrand = (id) => { setBrandFilter(id); setPage(1); };
   const onStatus = (v) => { setStatus(v); setPage(1); };
-  const clearFilters = () => { setSearch(''); setCatFilter(null); setStatus('all'); setPage(1); };
+  const clearFilters = () => { setSearch(''); setCatFilter(null); setBrandFilter(null); setStatus('all'); setPage(1); };
+
+  const toggleSelect = useCallback((id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleSelectPage = useCallback(() => {
+    setSelectedIds((prev) => {
+      const allOn = paged.length > 0 && paged.every((p) => prev.has(p.id));
+      const next = new Set(prev);
+      if (allOn) paged.forEach((p) => next.delete(p.id));
+      else paged.forEach((p) => next.add(p.id));
+      return next;
+    });
+  }, [paged]);
+
+  const selectAllFiltered = useCallback(() => {
+    setSelectedIds(new Set(filtered.map((p) => p.id)));
+  }, [filtered]);
+
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+
+  const selectedProducts = useMemo(() => {
+    if (selectedIds.size === 0) return [];
+    return products.filter((p) => selectedIds.has(p.id));
+  }, [products, selectedIds]);
+
+  const onBulkDone = useCallback(async (msg) => {
+    await refetchProducts();
+    setSelectedIds(new Set());
+    if (msg) notify(msg);
+  }, [refetchProducts, notify]);
   const onPageSize = (n) => { setPageSize(n); localStorage.setItem('products_pageSize', n); setPage(1); };
   const goPage = (n) => { setPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
@@ -213,6 +266,10 @@ export default function Products({ initialFilter = null } = {}) {
         catCounts={catCounts}
         catFilter={catFilter}
         onCat={onCat}
+        markalar={markalar}
+        brandCounts={brandCounts}
+        brandFilter={brandFilter}
+        onBrand={onBrand}
         status={status}
         onStatus={onStatus}
         counts={{ categories: categories.length, units: units.length, markalar: markalar.length, kdv: kdvOranlari.length }}
@@ -228,16 +285,40 @@ export default function Products({ initialFilter = null } = {}) {
             filtered.length === 0 ? (
               <EmptyState kind={emptyKind} onAdd={addNew} onImport={() => setExcelOpen(true)} onClear={clearFilters} />
             ) : (
-              <div className="pr-cardlist">
-                {paged.map((p, i) => (
-                  <ProductCard key={p.id} p={p} index={i} catById={catIndex.byId} settings={siteSettings} onOpen={openProduct} onToggleStock={toggleStock} onZoom={zoomImg} />
-                ))}
-              </div>
+              <>
+                {selectedIds.size > 0 && (
+                  <div className="pr-m-selbar" role="status">
+                    <span><b>{selectedIds.size}</b> ürün seçili</span>
+                    <div className="pr-m-selbar-acts">
+                      <button type="button" onClick={toggleSelectPage}>
+                        {paged.every((p) => selectedIds.has(p.id)) ? 'Sayfayı Kaldır' : `Sayfayı Seç (${paged.length})`}
+                      </button>
+                      {filtered.length > selectedIds.size && (
+                        <button type="button" onClick={selectAllFiltered}>
+                          Tümünü Seç ({filtered.length})
+                        </button>
+                      )}
+                      <button type="button" className="is-mute" onClick={clearSelection}>Temizle</button>
+                    </div>
+                  </div>
+                )}
+                <div className="pr-cardlist">
+                  {paged.map((p, i) => (
+                    <ProductCard key={p.id} p={p} index={i} selected={selectedIds.has(p.id)} onToggleSelect={toggleSelect} catById={catIndex.byId} settings={siteSettings} onOpen={openProduct} onToggleStock={toggleStock} onZoom={zoomImg} />
+                  ))}
+                </div>
+              </>
             )
           ) : (
             <>
               <ProductTable
                 rows={paged}
+                totalFiltered={filtered.length}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+                onToggleSelectPage={toggleSelectPage}
+                onSelectAllFiltered={selectAllFiltered}
+                onClearSelection={clearSelection}
                 flashId={flashId}
                 showAdd
                 defaultListId={defaultListId}
@@ -334,6 +415,18 @@ export default function Products({ initialFilter = null } = {}) {
       )}
       {zoom && <Lightbox src={zoom} onClose={() => setZoom(null)} />}
       <Toast toast={toast} />
+      {isStandard && (
+        <BulkActions
+          selectedProducts={selectedProducts}
+          priceLists={customLists}
+          activeTab={isStandard ? 'standart' : activeTab}
+          markalar={markalar}
+          catIndex={catIndex}
+          onClear={clearSelection}
+          onDone={onBulkDone}
+          notify={notify}
+        />
+      )}
       {uploadingImage && <div className="pr-uploading" role="status"><i /> Görsel yükleniyor…</div>}
     </div>
   );

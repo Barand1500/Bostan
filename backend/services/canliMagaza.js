@@ -46,11 +46,28 @@ function gorunusOf(mid, kullanilan) {
  */
 function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval, clearInterval, setTimeout, clearTimeout } }) {
   const kisiler = new Map(); // `${mid}.${cihaz}` → kişi
+  const izleyiciler = new Set(); // dashboard canlı sayaç SSE istemcileri
   let akisSayisi = 0;
   let tickT = null;
   let pingT = null;
 
   const ozet = (k) => ({ id: k.id, ad: k.ad, g: k.g, x: k.x, z: k.z, r: k.r, p: k.p });
+
+  function canliDurum() {
+    const names = [];
+    for (const k of kisiler.values()) {
+      if (k.gorunur && k.akislar && k.akislar.size > 0) names.push(k.ad);
+    }
+    return { visitors: names.length, names };
+  }
+
+  function izleyicilereBildir() {
+    if (!izleyiciler.size) return;
+    const satir = `data: ${JSON.stringify(canliDurum())}\n\n`;
+    for (const res of izleyiciler) {
+      try { res.write(satir); } catch { /* kapanmış akış */ }
+    }
+  }
 
   function yaz(res, olay, veri) {
     try { res.write(`event: ${olay}\ndata: ${JSON.stringify(veri)}\n\n`); } catch { /* kapanmış akış: close ile düşer */ }
@@ -77,6 +94,9 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     for (const k of kisiler.values()) {
       for (const res of k.akislar) { try { res.write(': \n\n'); } catch { /* yok say */ } }
     }
+    for (const res of izleyiciler) {
+      try { res.write(': \n\n'); } catch { /* yok say */ }
+    }
   }
 
   function baslat() {
@@ -87,15 +107,41 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
   function durdur() {
     if (kisiler.size) return;
     if (tickT) { zaman.clearInterval(tickT); tickT = null; }
-    if (pingT) { zaman.clearInterval(pingT); pingT = null; }
+    if (!izleyiciler.size && pingT) { zaman.clearInterval(pingT); pingT = null; }
   }
 
   function cik(anahtar) {
     const k = kisiler.get(anahtar);
     if (!k || k.akislar.size) return;
     kisiler.delete(anahtar);
-    if (k.gorunur) yayinla('gitti', { id: k.id });
+    if (k.gorunur) {
+      yayinla('gitti', { id: k.id });
+      izleyicilereBildir();
+    }
     durdur();
+  }
+
+  /** GET /api/dashboard/canli-magaza: yönetici paneli için anlık 3D mağaza ziyaretçi sayısı (SSE) */
+  function izle(req, res) {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders?.();
+    req.socket?.setTimeout?.(0);
+    req.socket?.setNoDelay?.(true);
+    izleyiciler.add(res);
+    if (!pingT) pingT = zaman.setInterval(ping, PING_MS);
+    res.write(`retry: 3000\ndata: ${JSON.stringify(canliDurum())}\n\n`);
+    req.on('close', () => {
+      izleyiciler.delete(res);
+      if (!kisiler.size && !izleyiciler.size && pingT) {
+        zaman.clearInterval(pingT);
+        pingT = null;
+      }
+    });
   }
 
   /** GET .../ben: oturum var mı, görünen ad ne (arayüz bağlanmadan önce yoklar) */
@@ -179,7 +225,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
       k.z = yuvarla(z);
       k.r = yuvarla(r, 1000);
       k.p = yuvarla(p, 1000);
-      if (!k.gorunur) { k.gorunur = true; k.kirli = false; yayinla('geldi', ozet(k)); } else k.kirli = true;
+      if (!k.gorunur) { k.gorunur = true; k.kirli = false; yayinla('geldi', ozet(k)); izleyicilereBildir(); } else k.kirli = true;
     }
 
     if (b.m != null) {
@@ -197,7 +243,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     return res.status(204).end();
   }
 
-  return { ben, akis, durum, kisiler, tick, ping, MESAJLAR };
+  return { ben, akis, durum, izle, kisiler, tick, ping, MESAJLAR };
 }
 
 module.exports = { createCanliMagaza, MESAJLAR };

@@ -160,6 +160,7 @@ export default function AddRow({ paraBirimleri, catIndex, onAdded, notify }) {
 
   return (
     <tr className="pr-addrow" onKeyDown={onKeyDown} aria-label="Yeni ürün ekleme satırı">
+      <td className="pr-td-chk" />
       <td className="pr-td-img">
         <input ref={fileRef} type="file" hidden accept="image/*" onChange={pickImage} />
         <div className="pr-imgcell">

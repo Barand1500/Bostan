@@ -68,6 +68,7 @@ export default function Dashboard({ session, onNavigate }) {
   });
 
   const [data, setData] = useState(null);
+  const [liveStore, setLiveStore] = useState(null); // { visitors, names } — SSE ile anlık
   const [rates, setRates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -126,6 +127,18 @@ export default function Dashboard({ session, onNavigate }) {
     const t = setInterval(run, 60000);
     return () => { active = false; clearInterval(t); };
   }, [period]);
+
+  useEffect(() => {
+    if (!m3d.acik) return undefined;
+    const es = new EventSource('/api/dashboard/canli-magaza', { withCredentials: true });
+    es.onmessage = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.data);
+        if (parsed && typeof parsed.visitors === 'number') setLiveStore(parsed);
+      } catch { /* */ }
+    };
+    return () => es.close();
+  }, [m3d.acik]);
 
   useEffect(() => {
     fetch('/api/para-birimleri')
@@ -206,13 +219,20 @@ export default function Dashboard({ session, onNavigate }) {
         </div>
 
         <div className="db-head-act">
-          {m3d.acik && (
-            <span className={`db-pill${(data?.liveStore?.visitors || 0) > 0 ? ' is-live' : ''}`} title="3D Mağazada şu an gezen müşteri sayısı">
-              <i className={`db-dot${(data?.liveStore?.visitors || 0) > 0 ? '' : ' is-idle'}`} />
-              <small>3D Mağaza</small>
-              <b>{data?.liveStore?.visitors ?? 0} canlı</b>
-            </span>
-          )}
+          {m3d.acik && (() => {
+            const liveCount = liveStore?.visitors ?? data?.liveStore?.visitors ?? 0;
+            const liveNames = liveStore?.names || [];
+            const liveTitle = liveNames.length > 0
+              ? `Şu an 3D Mağazada: ${liveNames.join(', ')}`
+              : '3D Mağazada şu an gezen müşteri sayısı (anlık)';
+            return (
+              <span className={`db-pill${liveCount > 0 ? ' is-live' : ''}`} title={liveTitle}>
+                <i className={`db-dot${liveCount > 0 ? '' : ' is-idle'}`} />
+                <small>3D Mağaza</small>
+                <b>{liveCount} canlı</b>
+              </span>
+            );
+          })()}
           {rates.slice(0, 2).map((pb) => (
             <span key={pb.id} className="db-pill" title={`${pb.ad} kuru`}>
               <small>{pb.sembol} {pb.kisa_ad}</small>
