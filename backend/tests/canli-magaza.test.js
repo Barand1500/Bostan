@@ -196,3 +196,89 @@ test('aynı cihazın sekmeleri tek kişi; aynı hesap başka cihazda ayrı kişi
   assert.equal(svc.kisiler.size, 1);
   assert.equal(events(other.res, 'gitti').length, 1);
 });
+
+/* ---------- Canlı Pano (yönetici izleme akışı) ---------- */
+const watch = (svc) => { const req = fakeReq(); const res = fakeRes(); svc.pano(req, res); return { req, res }; };
+const SEPET = { t: 1250.5, l: [[12, 10, 'Koli', 1000], [7, 2.5, 'Kg', 250.5]] };
+
+test('pano: mağazadakileri sepetleriyle görür; sepet başka müşteriye hiç gitmez', async () => {
+  const { svc, join, post } = setup();
+  const a = await join(1, A);
+  const b = await join(2, B);
+  post(1, { cihaz: A, k: [1, -2, 0, 0], s: SEPET });
+  post(2, { cihaz: B, k: [0, -4, 0, 0] });
+  const w = watch(svc);
+  const hello = events(w.res, 'merhaba')[0].veri;
+  assert.equal(hello.kisiler.length, 2);
+  const ka = hello.kisiler.find(k => k.ad === 'KULAKSIZLAR GIDA');
+  assert.equal(ka.mid, 1);
+  assert.deepEqual(ka.s, SEPET);
+  // Sepet değişince yalnız pano duyar
+  assert.equal(post(2, { cihaz: B, s: { t: 40, l: [[3, 1, 'Adet', 40]] } }).code, 204);
+  assert.equal(events(w.res, 'sepet').length, 1);
+  assert.deepEqual(events(w.res, 'sepet')[0].veri.s.l, [[3, 1, 'Adet', 40]]);
+  for (const r of [a.res, b.res]) {
+    assert.equal(events(r, 'sepet').length, 0);
+    assert.ok(!r.writes.some(x => x.includes('"s":') || x.includes('"mid"')));
+  }
+});
+
+test('pano: geliş, konum ve gidiş olaylarını alır; kapanınca listeden düşer', async () => {
+  const { svc, join, post, runTimeouts } = setup();
+  const w = watch(svc);
+  assert.equal(svc.panolar.size, 1);
+  const a = await join(3, A);
+  post(3, { cihaz: A, k: [2, -3, 1, 0], s: SEPET });
+  const geldi = events(w.res, 'geldi');
+  assert.equal(geldi.length, 1);
+  assert.equal(geldi[0].veri.ad, 'BARAN');
+  assert.equal(typeof geldi[0].veri.t, 'number');
+  post(3, { cihaz: A, k: [3, -3, 1, 0] });
+  svc.tick();
+  assert.equal(events(w.res, 'k').length, 1);
+  a.req.close();
+  runTimeouts();
+  assert.equal(events(w.res, 'gitti').length, 1);
+  w.req.close();
+  assert.equal(svc.panolar.size, 0);
+});
+
+test('pano: sepet özeti denetlenir (kötü satır, fazla satır, eksi tutar reddedilir)', async () => {
+  const { join, post } = setup();
+  await join(1, A);
+  const kotu = [
+    { t: 10, l: [['12', 1, 'Koli', 10]] },
+    { t: 10, l: [[12, 0, 'Koli', 10]] },
+    { t: -1, l: [] },
+    { t: 10, l: [[12, 1, 'Koli', -5]] },
+    { t: 10, l: Array.from({ length: 201 }, (_, i) => [i + 1, 1, 'Adet', 1]) },
+    { t: 10 },
+    { t: 10, l: [], o: { no: 1 } },
+    'sepet',
+  ];
+  for (const s of kotu) assert.equal(post(1, { cihaz: A, s }).code, 400, JSON.stringify(s).slice(0, 60));
+  assert.equal(post(1, { cihaz: A, s: { t: 5, l: [[1, 1, 'Ko\u0007li çok uzun birim adı', 5]] } }).code, 204);
+  assert.equal(post(1, { cihaz: A, s: { t: 0, l: [], o: 'SP-2026-0042' } }).code, 204);
+  assert.equal(post(1, { cihaz: A, s: { t: 0, l: [], o: 42 } }).code, 204);
+});
+
+test('Dashboard sayacı ile Canlı Pano karışmaz: sayaç yalnız sayıyı, pano olayları ve sepetleri alır', async () => {
+  const { svc, join, post, runTimeouts } = setup();
+  const sayac = { req: fakeReq(), res: fakeRes() };
+  svc.izle(sayac.req, sayac.res);
+  const w = watch(svc);
+  const a = await join(1, A);
+  post(1, { cihaz: A, k: [1, -2, 0, 0], s: SEPET });
+  const sayilar = sayac.res.writes.filter(x => x.includes('data: {"visitors"')).map(x => JSON.parse(/data: (.*)\n\n$/s.exec(x)[1]).visitors);
+  assert.deepEqual(sayilar, [0, 1]);
+  assert.ok(!sayac.res.writes.some(x => x.startsWith('event:')), 'sayaca adlandırılmış olay gitmemeli');
+  assert.equal(events(w.res, 'geldi').length, 1);
+  assert.equal(events(w.res, 'sepet').length, 1);
+  assert.ok(!w.res.writes.some(x => x.includes('"visitors"')), 'panoya sayaç satırı gitmemeli');
+  a.req.close();
+  runTimeouts();
+  assert.ok(sayac.res.writes.at(-1).includes('"visitors":0'));
+  sayac.req.close();
+  assert.equal(svc.izleyiciler.size, 0);
+  assert.equal(svc.panolar.size, 1);
+});

@@ -33,7 +33,7 @@ export function makeGreeter(e, { spec, mat, scale = 1, line, sound = null, laugh
   const baseYaw = Math.atan2(0 - GREETER.x, 7 - GREETER.z);
 
   const host = e.canvas.parentElement;
-  const layer = host && !e.edit ? document.createElement('div') : null;
+  const layer = host && !e.edit && !e.watching ? document.createElement('div') : null; // Canlı Pano'da balon yok
   let bub = null;
   if (layer) {
     layer.className = 's3-crowd';
@@ -84,7 +84,7 @@ export function makeGreeter(e, { spec, mat, scale = 1, line, sound = null, laugh
     const dx = e.pos.x - GREETER.x;
     const dz = e.pos.y - GREETER.z;
     const d = Math.hypot(dx, dz);
-    const near = !e.edit && d < 10 && e.pos.y > 0.2;
+    const near = !e.edit && !e.watching && d < 10 && e.pos.y > 0.2;
     if (d > 40 && !near) { if (bub) bub.el.classList.remove('is-on'); return; }
     const want = near ? Math.atan2(dx, dz) : baseYaw;
     const tgt = baseYaw + clamp(angDiff(want - baseYaw), -0.6, 0.6);

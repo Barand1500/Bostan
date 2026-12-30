@@ -4,6 +4,8 @@
  * gidince ve mesaj gelince haber alır (onChange), konum değişince React çizimi olmaz.
  * Konum yalnız değişince ve saniyede en çok 8 kez gider. Sekme arka plandayken gönderim durur;
  * bir dakikadan uzun kalırsa akış kapanır (öbürleri onu çıkmış görür), sekmeye dönünce yeniden bağlanır.
+ * Sepet özeti (ürün no, miktar, birim, tutar) değişince kısa bir beklemeyle gider; sunucu onu yalnızca yöneticinin
+ * Canlı Panosuna iletir, başka müşteriye göndermez.
  */
 
 export const MESAJLAR = [
@@ -27,6 +29,7 @@ const SEND_MS = 125;
 const KEEP_MS = 20000;
 const SLEEP_MS = 60000;
 const RETRY_MS = 8000;
+const CART_MS = 600;
 
 const angDiff = (a, b) => {
   let d = (b - a) % (Math.PI * 2);
@@ -70,6 +73,9 @@ export function connectCanli(room, { getPose, onChange }) {
   let lastAt = 0;
   let retryT = 0;
   let sleepT = 0;
+  let cartSum = null;   // gönderilecek sepet özeti
+  let cartSent = '';    // sunucunun bildiği son özet (aynısı yeniden gitmez)
+  let cartT = 0;
   const emit = (kind, data) => onChange?.(kind, data);
   const setState = (s) => { if (room.state !== s) { room.state = s; emit('state', s); } };
   const now = () => performance.now();
@@ -124,8 +130,12 @@ export function connectCanli(room, { getPose, onChange }) {
     const t = now();
     for (const q of d.kisiler || []) room.people.set(q.id, { ...q, at: t, say: null });
     last = null; // yeni oturum: konum hemen gitsin
+    cartSent = ''; // sunucu yeniden başlamış olabilir: sepet de yeniden gitsin
     setState('acik');
     emit('liste');
+    // Sepet hemen gider (beklemeden): Pano, girerken sepette olanı "ekledi" diye yazmasın; ilk özet girişle birlikte gelsin
+    clearTimeout(cartT);
+    sendCart();
   }
 
   function onJoin(e) {
@@ -198,6 +208,17 @@ export function connectCanli(room, { getPose, onChange }) {
   }
   const sendT = setInterval(() => sendPose(), SEND_MS);
 
+  function sendCart() {
+    if (!es || room.state !== 'acik' || !cartSum) return;
+    const body = JSON.stringify(cartSum);
+    if (body === cartSent) return;
+    post({ s: cartSum }).then((ok) => { if (ok) cartSent = body; });
+  }
+  function queueCart() {
+    clearTimeout(cartT);
+    cartT = setTimeout(sendCart, CART_MS);
+  }
+
   const onVis = () => {
     clearTimeout(sleepT);
     if (document.hidden) {
@@ -216,15 +237,136 @@ export function connectCanli(room, { getPose, onChange }) {
       if (!es || room.state !== 'acik' || !MESAJ[m]) return Promise.resolve(false);
       return post({ m, ...(h ? { h } : {}), ...(Number.isInteger(u) ? { u } : {}) });
     },
+    /** Sepet özeti: { t: toplam, l: [[ürün no, miktar, birim, tutar], ...] } */
+    cart(s) {
+      cartSum = s;
+      queueCart();
+    },
     close() {
       alive = false;
       clearInterval(sendT);
+      clearTimeout(cartT);
       clearTimeout(retryT);
       clearTimeout(sleepT);
       document.removeEventListener('visibilitychange', onVis);
       closeStream();
       room.people.clear();
       room.me = null;
+      room.state = 'kapali';
+    },
+  };
+}
+
+/**
+ * Canlı Pano (yönetici): mağazadakileri izleme akışı. Oda createRoom ile aynı biçimde dolar (peers.js aynen çizer);
+ * kişide ayrıca mid (müşteri no), t (geliş zamanı, sunucu saati) ve s (sepet özeti) bulunur. Yönetici mağazada görünmez.
+ * onChange(kind, data): 'state' | 'liste' | 'geldi' | 'gitti' | 'soz' | 'sepet' ({ kisi, once: önceki sepet }).
+ * state: 'baglaniyor' | 'acik' | 'kopuk' (yeniden denenir) | 'yetkisiz' (yönetici oturumu yok ya da süresi dolmuş).
+ */
+export function connectPano(room, { onChange }) {
+  let es = null;
+  let alive = true;
+  let retryT = 0;
+  let skew = 0; // sunucu saati - tarayıcı saati (geliş zamanı "x dk önce" doğru çıksın)
+  const emit = (kind, data) => onChange?.(kind, data);
+  const setState = (s) => { if (room.state !== s) { room.state = s; emit('state', s); } };
+  const parse = (e) => { try { return JSON.parse(e.data); } catch { return null; } };
+  const now = () => performance.now();
+  room.skew = () => skew;
+
+  // Yönetici oturumu var mı (akış açmadan): 204 evet, 401/403 hayır, başka her şey "sunucuya ulaşılamadı"
+  async function probe() {
+    try {
+      const r = await fetch(`${API}/izle?yokla=1`, { credentials: 'same-origin', cache: 'no-store' });
+      return r.status === 401 || r.status === 403 ? 'yetkisiz' : r.ok ? 'ok' : 'kopuk';
+    } catch {
+      return 'kopuk';
+    }
+  }
+  function later() {
+    setState('kopuk');
+    clearTimeout(retryT);
+    retryT = setTimeout(open, RETRY_MS / 2);
+  }
+
+  async function open() {
+    if (!alive || es) return;
+    setState('baglaniyor');
+    const p = await probe();
+    if (!alive || es) return;
+    if (p === 'yetkisiz') { setState('yetkisiz'); return; }
+    if (p !== 'ok') { later(); return; }
+    es = new EventSource(`${API}/izle`);
+    es.addEventListener('merhaba', (e) => {
+      const d = parse(e);
+      if (!d) return;
+      if (typeof d.saat === 'number') skew = d.saat - Date.now();
+      room.people.clear();
+      const t = now();
+      for (const q of d.kisiler || []) room.people.set(q.id, { ...q, at: t, say: null });
+      setState('acik');
+      emit('liste');
+    });
+    es.addEventListener('geldi', (e) => {
+      const d = parse(e);
+      if (!d) return;
+      const fresh = !room.people.has(d.id);
+      room.people.set(d.id, { ...room.people.get(d.id), ...d, at: now(), say: null });
+      if (fresh) emit('geldi', room.people.get(d.id));
+      emit('liste');
+    });
+    es.addEventListener('k', (e) => {
+      const list = parse(e);
+      if (!Array.isArray(list)) return;
+      const t = now();
+      for (const [id, x, z, r, p] of list) {
+        const q = room.people.get(id);
+        if (q) { q.x = x; q.z = z; q.r = r; q.p = p; q.at = t; }
+      }
+    });
+    es.addEventListener('soz', (e) => {
+      const d = parse(e);
+      const q = d && room.people.get(d.id);
+      if (!q || !MESAJ[d.m]) return;
+      q.say = { m: d.m, h: d.h || null, u: d.u ?? null, n: (q.say?.n || 0) + 1 };
+      emit('soz', { kisi: q, m: d.m, h: d.h || null, u: d.u ?? null });
+    });
+    es.addEventListener('sepet', (e) => {
+      const d = parse(e);
+      const q = d && room.people.get(d.id);
+      if (!q || !d.s) return;
+      const once = q.s || null;
+      q.s = d.s;
+      emit('sepet', { kisi: q, once });
+    });
+    es.addEventListener('gitti', (e) => {
+      const d = parse(e);
+      const q = d && room.people.get(d.id);
+      if (!q) return;
+      room.people.delete(d.id);
+      emit('gitti', q);
+      emit('liste');
+    });
+    es.onerror = () => {
+      // Kopunca tarayıcı kendisi yeniden dener; kalıcı hatada (403, 503) yoklayıp biz deneriz
+      if (es?.readyState !== 2) { setState('baglaniyor'); return; }
+      es.close();
+      es = null;
+      room.people.clear();
+      emit('liste');
+      later(); // hemen değil: sunucu dolu (503) ise art arda denenmesin
+    };
+  }
+  open();
+
+  return {
+    retry() { clearTimeout(retryT); if (!es) open(); },
+    close() {
+      alive = false;
+      clearTimeout(retryT);
+      es?.close();
+      es = null;
+      room.people.clear();
       room.state = 'kapali';
     },
   };

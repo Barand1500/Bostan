@@ -441,6 +441,8 @@ const canliMagaza = createCanliMagaza({
 app.get('/api/canli-magaza/ben', canliMagaza.ben);
 app.get('/api/canli-magaza/akis', canliMagaza.akis);
 app.post('/api/canli-magaza/durum', canliMagaza.durum);
+// Canlı Pano: yönetici mağazadakileri ve sepetlerini izler (Ayarlar > 3D Mağaza > Canlı Pano)
+app.get('/api/canli-magaza/izle', requireAdmin, canliMagaza.pano);
 
 // Lisans doğrulama servisini başlat (site_settings tablosu kullanılır, yeni migration gerekmez)
 licenseService = createLicenseService({ db });

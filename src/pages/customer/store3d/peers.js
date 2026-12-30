@@ -12,11 +12,14 @@ import { DANCE_TOTAL, dancePose } from './danceMoves';
  * adları (yönetici panelinde verilen müşteri adı) ve hazır mesaj balonları.
  * Konum canli.js'teki odadan okunur. Ağdan saniyede birkaç kez gelen konuma beden her karede yumuşakça kayar,
  * adım temposu gerçek hızdan gelir. Ad etiketleri DOM katmanıdır (yazı net olsun); rafın arkasında kalan soluklaşır.
- * engine: StoreEngine (layout, camera, canvas, pos, mobile, reduced, o.products). Dönen: { group, pickables, update, hit, hover, where, dispose }
+ * Canlı Pano'da (engine.watch) herkes görünür, etiketler ana kamera görüntüsünün kutusuna göre konur, takip edilen
+ * kişinin etiketi işaretlidir; boyut kameraya uzaklıktan gelir (tavandan bakılır, raf arkası sayılmaz).
+ * engine: StoreEngine (layout, camera, canvas, pos, mobile, reduced, o.products). Dönen: { group, pickables, update, hit, hover, where, some, dispose }
  */
 
 const MAX_DESK = 10;
 const MAX_MOB = 6;
+const MAX_WATCH = 60;
 const SNAP = 6;           // bu kadar sıçrayan (kapıdan içeri, sayfa yenileme) yürümez, oraya konur
 const SAY_S = 3.6;
 const TAG_D = 42;
@@ -60,7 +63,8 @@ export function buildPeers(engine, room) {
   const { layout, mobile, reduced } = engine;
   const host = engine.canvas.parentElement;
   const cam = engine.camera;
-  const MAX = mobile ? MAX_MOB : MAX_DESK;
+  const watching = !!engine.watching;
+  const MAX = watching ? MAX_WATCH : mobile ? MAX_MOB : MAX_DESK;
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
   const occluders = layout.solids.filter(s => !['pallet', 'person', 'planter', 'checkout', 'decor'].includes(s.kind));
@@ -160,10 +164,18 @@ export function buildPeers(engine, room) {
       list.push([Math.hypot(q.x - px0, q.z - pz0), q]);
     }
     list.sort((p, q) => p[0] - q[0]);
-    const W = engine.canvas.clientWidth;
-    const H = engine.canvas.clientHeight;
-    const top = mobile ? 120 : 70;
+    // Canlı Pano: etiketler ana görüntünün kutusunda; uzaklık kameradan
+    const view = watching ? engine.watch?.rect : null;
+    const wc = watching ? engine.watch?.cam : null;
+    const followId = watching ? engine.watch?.followId : null;
+    const W = view ? view.w : engine.canvas.clientWidth;
+    const H = view ? view.h : engine.canvas.clientHeight;
+    const ox0 = view ? view.x : 0;
+    const oy0 = view ? view.y : 0;
+    const top = view ? 0 : mobile ? 120 : 70;
     const intro = engine.mode === 'intro';
+    // Tavan kamerası dönerken etiket bir kare geride kalmasın: kameranın dünya matrisi şimdi güncellenir
+    if (view) { engine.body.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); }
     list.forEach(([, q], i) => {
       let a = avs.get(q.id);
       if (i >= MAX) { if (a) hide(a); return; }
@@ -205,8 +217,8 @@ export function buildPeers(engine, room) {
       a.talk = Math.max(0, a.talk - dt);
       a.wave = Math.max(0, a.wave - dt);
 
-      // Beden, vekil, gölge (dibine girince beden gizlenir: kameranın içinden görünmesin)
-      const show = a.d > 0.45 && a.d < 70;
+      // Beden, vekil, gölge (dibine girince beden gizlenir: kameranın içinden görünmesin; tavan kamerasında hep görünür)
+      const show = watching || (a.d > 0.45 && a.d < 70);
       const m = a.f.mesh;
       m.visible = show;
       a.sh.visible = show;
@@ -239,19 +251,25 @@ export function buildPeers(engine, room) {
       // Ad etiketi (ve balonu): başın üstünde; ekran dışında ya da çok uzakta gizli, raf arkasında soluk
       if (!a.el) return;
       a.clearT -= dt;
-      if (a.clearT <= 0) { a.clearT = 0.3; a.clear = clearTo(px0, pz0, a.x, a.z); }
+      if (a.clearT <= 0) { a.clearT = 0.3; a.clear = watching || clearTo(px0, pz0, a.x, a.z); }
       v3.set(a.x, a.f.top + 0.2, a.z).project(cam);
       const x = (v3.x * 0.5 + 0.5) * W;
       const y = (-v3.y * 0.5 + 0.5) * H;
-      const vis = show && !intro && v3.z < 1 && v3.z > -1 && x > -60 && x < W + 60 && y > top - 10 && y < H + 20 && a.d < TAG_D;
+      const dc = wc ? Math.hypot(a.x - wc.x, a.z - wc.z, wc.y - 1.6) : a.d;
+      const vis = show && !intro && v3.z < 1 && v3.z > -1 && (view
+        ? x > 0 && x < W && y > 12 && y < H
+        : x > -60 && x < W + 60 && y > top - 10 && y < H + 20) && dc < TAG_D;
       if (vis !== a.on) { a.on = vis; a.el.classList.toggle('is-on', vis); }
       a.el.classList.toggle('is-behind', !a.clear);
       a.el.classList.toggle('is-hover', hoverId === a.id);
+      if (watching) a.el.classList.toggle('is-follow', followId === a.id);
       if (!vis) return;
-      const sc = clamp(5.5 / Math.max(0.5, a.d), 0.72, 1);
-      if (Math.abs(x - a.tx) > 0.4 || Math.abs(y - a.ty) > 0.4 || Math.abs(sc - a.ts) > 0.004) {
-        a.tx = x; a.ty = y; a.ts = sc;
-        a.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+      const sc = clamp((view ? 8 : 5.5) / Math.max(0.5, dc), 0.72, 1);
+      const tx = x + ox0;
+      const ty = y + oy0;
+      if (Math.abs(tx - a.tx) > 0.4 || Math.abs(ty - a.ty) > 0.4 || Math.abs(sc - a.ts) > 0.004) {
+        a.tx = tx; a.ty = ty; a.ts = sc;
+        a.el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
       }
     });
   }
@@ -264,6 +282,12 @@ export function buildPeers(engine, room) {
   }
 
   function hover(id) { hoverId = id; }
+
+  /** Görünen biri için koşul (kapı açılması gibi): fn(x, z) */
+  function some(fn) {
+    for (const a of avs.values()) if (a.f.mesh.visible && fn(a.x, a.z)) return true;
+    return false;
+  }
 
   /** Kişinin şu an çizildiği yer (yanına yürümek için) */
   function where(id) {
@@ -286,5 +310,5 @@ export function buildPeers(engine, room) {
   }
 
   const pickables = [group];
-  return { group, pickables, update, hit, hover, where, dispose };
+  return { group, pickables, update, hit, hover, where, some, dispose };
 }

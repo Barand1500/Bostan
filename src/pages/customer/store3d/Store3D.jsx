@@ -7,7 +7,7 @@ import { Money, OutTag, PriceStack } from '../Items';
 import QtyControl from '../QtyControl';
 import Packshot from '../Packshot';
 import StoreEngine from './engine';
-import { aisleAt, buildLayout, groupAisles } from './layout';
+import { buildLayout, groupAisles, placeName } from './layout';
 import { buildStreetLayout } from './street';
 import { buildHighlights, money } from './highlights';
 import { stockFrac } from './packages';
@@ -198,8 +198,10 @@ export default function Store3D({
   products, kids, catById, ozelFiyatlar, listOn, pricing, cart, cartLines, cartSum, cartCount,
   onQty, covered = false, onOpenCart, onOpenProduct, siteName = '', logo = '', reduced = false, config = DEFAULT_MAGAZA3D, onClose,
   customer = null, siteSettings = null, kdvOn = true, onSent, // kasa gösterisi: fiş ve Siparişi Gönder
+  lastOrderNo = null, // son gönderilen siparişin numarası (Canlı Pano'ya sepet özetiyle gider)
   preview = false, previewStop = null, // Ayarlar > 3D Mağaza önizlemesi: arayüz yok, kamera kendiliğinden gezer
   edit = false, editor = null, onEngine, // Mağaza Stüdyosu: kuşbakışı düzenleme (editor.js); arayüzü Stüdyo çizer
+  watchRoom = null, // Canlı Pano: tavan kameraları (watch.js); oda yöneticinin izleme akışından gelir, arayüzü Pano çizer
 }) {
   const { discount, categories, markalar, order, gorunum, dv } = pricing;
   const canvasRef = useRef(null);
@@ -235,7 +237,8 @@ export default function Store3D({
   const [locked, setLocked] = useState(false); // fare kilitli: oyunlardaki gibi bakış
   const [lockedOnce, setLockedOnce] = useState(false);
   // Canlı mağaza: aynı anda gezen öteki müşteriler (canli.js bağlantı, peers.js beden ve ad etiketi); Ayarlar > 3D Mağaza'dan kapatılır
-  const liveOn = !preview && !edit && config.goster?.canli !== false;
+  const watching = !!watchRoom;
+  const liveOn = !preview && !edit && !watching && config.goster?.canli !== false;
   const [room] = useState(createRoom);
   const connRef = useRef(null);
   const [people, setPeople] = useState([]); // [{ id, ad, g }] yalnız gelince / gidince değişir
@@ -420,8 +423,8 @@ export default function Store3D({
 
   /* ---------- Motor ---------- */
   const createEngine = useEffectEvent((canvas, logoImg) => new StoreEngine(canvas, {
-    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit ? null : sound, config, highlights, preview, previewStop,
-    edit, editor, tipEl: tipRef.current, start: poseRef.current, room: liveOn ? room : null,
+    layout, products: productById, describe, kunye: kunyeOf, dv, siteName, logoImg, mobile, reduced, sound: edit || watching ? null : sound, config, highlights, preview, previewStop,
+    edit, editor, tipEl: tipRef.current, start: poseRef.current, room: watching ? watchRoom : liveOn ? room : null, watch: watching,
     on: {
       ready: () => { setReady(true); setHand(null); setHoverPid(null); setRoute(null); setKasa(null); setSay(null); setDance(null); },
       introDone: () => {
@@ -544,10 +547,22 @@ export default function Store3D({
     const t = setTimeout(() => { setLiveNote(false); pushFeed({ kind: 'not' }); }, 700);
     return () => clearTimeout(t);
   }, [liveNote, ready, intro]);
+  // Sepet özeti yalnız yöneticinin Canlı Panosuna gider (ürün adı gitmez; pano kendi listesinden bulur)
+  const cartBrief = useMemo(() => ({
+    t: Math.round(cartSum.total * 100) / 100,
+    l: okLines.slice(0, 200).map(l => [l.pid, l.qty, String(l.unit || '').slice(0, 12), Math.round(l.totalKdvli * l.kur * 100) / 100]),
+    ...(lastOrderNo != null ? { o: String(lastOrderNo).slice(0, 32) } : {}), // Pano: değişince "Sipariş gönderdi"
+  }), [okLines, cartSum.total, lastOrderNo]);
+  const cartBriefRef = useRef(cartBrief);
+  useEffect(() => {
+    cartBriefRef.current = cartBrief;
+    connRef.current?.cart(cartBrief);
+  }, [cartBrief]);
   useEffect(() => {
     if (!liveOn) return undefined;
     const c = connectCanli(room, { getPose: () => engRef.current?.livePose() ?? null, onChange: (k, d) => onLive(k, d) });
     connRef.current = c;
+    c.cart(cartBriefRef.current);
     return () => { c.close(); connRef.current = null; };
   }, [liveOn, room]);
   useEffect(() => {
@@ -555,15 +570,7 @@ export default function Store3D({
     const t = setTimeout(() => setFeed(f => f.filter(x => x.until > Date.now() + 50)), Math.max(60, feed[0].until - Date.now()));
     return () => clearTimeout(t);
   }, [feed]);
-  const placeOf = useCallback((q) => {
-    if (typeof q?.x !== 'number') return 'Giriyor';
-    const i = aisleAt(layout, q.x, q.z);
-    if (i >= 0) { const a = layout.aisles[i]; return `${manav ? 'Tezgah' : 'Reyon'} ${a.num} · ${a.label}`; }
-    const k = layout.checkout;
-    if (k && Math.hypot(q.x - k.x, q.z - k.z) < 2.8) return 'Kasada';
-    if (!manav && q.z > 0.4) return 'Mağazanın önünde';
-    return manav ? 'Çarşıda' : 'Mağazada';
-  }, [layout, manav]);
+  const placeOf = useCallback((q) => placeName(layout, q?.x, q?.z), [layout]);
   // Panel açıkken kim nerede: saniyede bir (konum her karede değişir, liste her karede çizilmez)
   useEffect(() => {
     if (!panelOpen) return undefined;
@@ -622,7 +629,7 @@ export default function Store3D({
     try { localStorage.setItem(HELP_KEY, '1'); } catch { /* yok say */ }
   };
   const onPop = useEffectEvent(() => { if (!window.history.state?.s3) onClose(); });
-  const bare = preview || edit; // önizleme ve Stüdyo: müşteri arayüzü, geri tuşu ve Esc yok
+  const bare = preview || edit || watching; // önizleme, Stüdyo ve Canlı Pano: müşteri arayüzü, geri tuşu ve Esc yok
   useEffect(() => {
     if (bare) return undefined;
     if (!window.history.state?.s3) window.history.pushState({ ...(window.history.state || {}), s3: true }, '');
@@ -760,12 +767,12 @@ export default function Store3D({
 
   if (bare) {
     return (
-      <div ref={rootRef} className={`s3-root s3-preview${edit ? ' s3-edit' : ''}`} aria-hidden={edit ? undefined : 'true'}>
+      <div ref={rootRef} className={`s3-root s3-preview${edit ? ' s3-edit' : ''}${watching ? ' s3-watch' : ''}`} aria-hidden={edit ? undefined : 'true'}>
         {webgl ? <canvas ref={canvasRef} className="s3-canvas" tabIndex={edit ? 0 : -1} aria-label={edit ? 'Mağaza: düzenlemek için nesneleri tutup sürükleyin' : undefined} /> : <p className="s3-pv-nogl">Bu tarayıcıda 3D önizleme açılamıyor (WebGL kapalı).</p>}
         <div className={`s3-loading${ready || !webgl ? ' is-done' : ''}`}>
           <div className="s3-loading-in">
             <span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>
-            <b>{edit ? 'Stüdyo hazırlanıyor' : 'Önizleme hazırlanıyor'}</b>
+            <b>{edit ? 'Stüdyo hazırlanıyor' : watching ? 'Kameralar açılıyor' : 'Önizleme hazırlanıyor'}</b>
             <small>{layout.aisles.length} {manav ? 'tezgah' : 'reyon'} · {products.length} ürün</small>
           </div>
         </div>

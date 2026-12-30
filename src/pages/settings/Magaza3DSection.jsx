@@ -5,6 +5,7 @@ import { parseMusteriGorunum } from '../../utils/musteriGorunum';
 import { defaultVisual } from '../customer/facts';
 import { resolveIskontoOrder } from '../customer/pricing';
 import { I } from './icons';
+import PanoArt from './PanoArt';
 import { useMedia, useNotify, useSection } from './registry';
 import { Card, SectionHead, Switch } from './ui';
 
@@ -12,6 +13,8 @@ import { Card, SectionHead, Switch } from './ui';
 const Store3D = lazy(() => import('../customer/store3d/Store3D'));
 // Mağaza Stüdyosu: 3D içinde Sims gibi düzenleme (yalnız market); three.js ile birlikte ayrı parçada yüklenir
 const Studio = lazy(() => import('./Magaza3DStudio'));
+// Canlı Pano: mağazadakileri tavan kameralarından izleme; o da ayrı parçada
+const Pano = lazy(() => import('./CanliPano'));
 
 /*
  * Ayarlar > 3D Mağaza: müşterilere açık/kapalı, mağaza tipi (market ya da manav çarşısı),
@@ -422,6 +425,7 @@ export default function Magaza3DSection() {
   };
   const forget = () => setHist({ undo: [], redo: [] });
   const [studio, setStudio] = useState(false);
+  const [pano, setPano] = useState(false);
   // Manav çarşısı: tema ve ince ayar yerine tente ve saat; reyon yerine tezgah
   const manav = v.tip === 'manav';
   const setManav = (key, val) => patch(c => ({ ...c, manav: { ...c.manav, [key]: val } }));
@@ -654,6 +658,27 @@ export default function Magaza3DSection() {
       })}
     </ul>
   );
+  // Ürün adları Pano'da sepet satırlarına yazılır (stokta olmayanlar da: sepette kalmış olabilir)
+  const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+  const panoCard = (
+    <Card title="Canlı Pano" className="st-m3-pano" sub={manav
+      ? 'Çarşıdakileri tavandaki kameralardan izleyin: kim hangi tezgahta, sepetinde ne var, anında görün.'
+      : 'Mağazadakileri tavandaki kameralardan izleyin: kim hangi reyonda, sepetinde ne var, anında görün.'}>
+      <div className="st-m3-sh">
+        <button type="button" className="st-m3-sh-art" onClick={() => setPano(true)} aria-label="Canlı Pano'yu aç">
+          <PanoArt />
+          <span className="st-m3-sh-play"><I.eye size={20} />Panoyu Aç</span>
+        </button>
+        <ul className="st-m3-sh-list">
+          <li><b>4 kamera</b><span>girişten kasaya, 1–4 tuşlarıyla geçilir</span></li>
+          <li><b>Sepetler</b><span>kim nerede, sepetinde ne var, ne kadar tuttu</span></li>
+          <li><b>Takip</b><span>birine tıklayınca tavan kamerası onu izler</span></li>
+          <li><b>Yalnız yönetici</b><span>müşteri ekranında hiçbir şey değişmez</span></li>
+        </ul>
+      </div>
+      <button type="button" className="st-btn is-block" onClick={() => setPano(true)}><I.eye size={18} />Canlı Pano'yu Aç</button>
+    </Card>
+  );
   const studioCard = (
     <Card title="Mağaza Stüdyosu" className="st-m3-studio" sub="Mağazanın içinde dolaşarak düzenleyin: reyonları tutup taşıyın, afiş ve saksı ekleyin, fiyat etiketlerini tasarlayın.">
       <div className="st-m3-sh">
@@ -723,6 +748,7 @@ export default function Magaza3DSection() {
           )}
 
           {!manav && studioCard}
+          {panoCard}
 
           {manav && <>
           <Card title={manav ? 'Tezgah Düzeni' : 'Reyon Düzeni'} sub={manav
@@ -788,10 +814,10 @@ export default function Magaza3DSection() {
         <aside className="st-m3-pv" aria-label="Canlı Önizleme">
           <div className="st-m3-pv-cap">
             <span className="st-bp-cap">Canlı Önizleme</span>
-            <span className={`st-m3-live${live && !studio ? ' is-on' : ''}`}><i />{live && !studio ? (manav ? STORE_TYPES.manav.label : theme.label) : 'Hazır'}</span>
+            <span className={`st-m3-live${live && !studio && !pano ? ' is-on' : ''}`}><i />{live && !studio && !pano ? (manav ? STORE_TYPES.manav.label : theme.label) : 'Hazır'}</span>
           </div>
           <div className="st-m3-stage" ref={stageRef}>
-            {live && !studio ? (
+            {live && !studio && !pano ? (
               <Suspense fallback={<Poster th={th} street={manav ? v.manav : null} busy />}>
                 <Store3D
                   preview previewStop={stop} config={pvCfg}
@@ -814,6 +840,14 @@ export default function Magaza3DSection() {
             : 'Renk, zemin ve ışık anında değişir; reyon düzeni ve sahne öğeleri bir an sonra yeniden kurulur. Kaydet\'e basana kadar müşteriler değişikliği görmez.'}</small>
         </aside>
       </div>
+      {pano && (
+        <Suspense fallback={<div className="st-pano-boot" role="status" style={{ position: 'fixed', inset: 0, zIndex: 150, background: '#0b0e18' }} />}>
+          <Pano
+            config={base} names={productById} onClose={() => setPano(false)}
+            store={{ products: shown, kids, catById, pricing, siteName: siteSettings?.site_adi || '', logo: siteSettings?.logo || '', reduced }}
+          />
+        </Suspense>
+      )}
       {studio && !manav && (
         <Suspense fallback={<div className="m3s-boot" role="status"><span className="s3-cube" aria-hidden="true"><i /><i /><i /></span>Stüdyo açılıyor</div>}>
           <Studio

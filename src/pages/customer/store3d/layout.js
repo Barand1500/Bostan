@@ -335,6 +335,18 @@ export function aisleAt(layout, x, z) {
   return -1;
 }
 
+/** Kişinin mağazadaki yeri, insan diliyle: "Reyon 3 · Temizlik", "Kasada", "Mağazanın önünde" (Canlı Mağaza ve Canlı Pano) */
+export function placeName(layout, x, z) {
+  if (typeof x !== 'number') return 'Giriyor';
+  const street = !!layout.street;
+  const i = aisleAt(layout, x, z);
+  if (i >= 0) { const a = layout.aisles[i]; return `${street ? 'Tezgah' : 'Reyon'} ${a.num} · ${a.label}`; }
+  const k = layout.checkout;
+  if (k && Math.hypot(x - k.x, z - k.z) < 2.8) return 'Kasada';
+  if (!street && z > 0.4) return 'Mağazanın önünde';
+  return street ? 'Çarşıda' : 'Mağazada';
+}
+
 /** Ürünün önünde durulacak yer ve bakış yönü (yaw, radyan; 0 = -z yönü) */
 export function standFor(layout, pid) {
   const hit = layout.where.get(pid);

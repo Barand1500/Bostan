@@ -10,7 +10,11 @@ const crypto = require('crypto');
  * Kimlik: girişte verilen imzalı müşteri çerezi (kimlik(req)). Görünen ad veritabanından okunur:
  * yönetici panelinde müşteriye verilen ad; tarayıcının söylediği ada bakılmaz.
  * Aynı hesap iki ayrı cihazdan girerse iki kişi görünür; aynı cihazın sekmeleri tek kişidir (cihaz kimliği).
- * Dolaşan yalnızca ad, görünüş numarası, konum ve hazır mesaj anahtarıdır; müşteri numarası, e-posta vb. hiç gönderilmez.
+ * Müşteriler arasında dolaşan yalnızca ad, görünüş numarası, konum ve hazır mesaj anahtarıdır; müşteri numarası,
+ * e-posta, sepet vb. başka müşteriye hiç gönderilmez.
+ * Canlı Pano (yönetici): ayrı akıştan (pano) mağazadakileri ve sepet özetlerini görür. Sepet özeti (ürün numarası,
+ * miktar, birim, tutar) YALNIZCA bu akışa gider. Yönetici izlerken mağazada görünmez. Yetki, server.js'teki
+ * yönetici ara katmanında denetlenir (requireAdmin).
  * Bellekte tutulur: sunucu yeniden başlarsa tarayıcılar kendiliğinden yeniden bağlanır.
  */
 
@@ -23,9 +27,42 @@ const MAX_CIHAZ = 6;      // bir hesaptan aynı anda en çok bu kadar kişi
 const MESAJ_ARA_MS = 1200;
 const SINIR = 2000;       // konum için akla yatkın sınır (metre)
 const CIHAZ_RE = /^[a-z0-9]{8,32}$/i;
+const MAX_PANO = 20;      // aynı anda en çok bu kadar Canlı Pano
+const MAX_SEPET = 200;    // sepet özetinde en çok bu kadar satır
+const TUTAR_SINIR = 1e10;
 
 const yuvarla = (n, k = 100) => Math.round(n * k) / k;
 const sayi = (v, lim) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim ? v : null);
+
+/**
+ * Sepet özeti: { t: toplam, l: [[ürün no, miktar, birim, tutar], ...] }. Geçersizse null.
+ * Birim kısa bir yazıdır ("Koli"); denetim karakterleri atılır. Ürün adları gönderilmez: Pano kendi listesinden bulur.
+ */
+function sepetOku(s) {
+  if (!s || typeof s !== 'object' || !Array.isArray(s.l) || s.l.length > MAX_SEPET) return null;
+  const t = sayi(s.t, TUTAR_SINIR);
+  if (t == null || t < 0) return null;
+  const l = [];
+  for (const row of s.l) {
+    if (!Array.isArray(row)) return null;
+    const [pid, qty, birim, tutar] = row;
+    if (!Number.isInteger(pid) || pid <= 0 || pid >= 2 ** 31) return null;
+    if (sayi(qty, 1e6) == null || qty <= 0) return null;
+    if (sayi(tutar, TUTAR_SINIR) == null || tutar < 0) return null;
+    // eslint-disable-next-line no-control-regex
+    const b = typeof birim === 'string' ? birim.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 12) : '';
+    l.push([pid, yuvarla(qty, 1000), b, yuvarla(tutar)]);
+  }
+  // o: müşterinin son gönderdiği siparişin numarası (değişince Pano "Sipariş gönderdi" der)
+  const out = { t: yuvarla(t), l };
+  if (s.o != null) {
+    if (typeof s.o !== 'string' && !Number.isInteger(s.o)) return null;
+    // eslint-disable-next-line no-control-regex
+    const o = String(s.o).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
+    if (o) out.o = o;
+  }
+  return out;
+}
 
 /**
  * Görünüş numarası (0-255): aynı müşteri her girişte aynı kıyafetle görünür. Son 3 bit kişinin rengidir (8 renk):
@@ -42,16 +79,19 @@ function gorunusOf(mid, kullanilan) {
 
 /**
  * kimlik(req) → müşteri numarası ya da null; adOf(mid) → Promise<ad | null> (müşteri yoksa null).
- * Dönen: { ben, akis, durum } (Express işleyicileri) ve testler için { kisiler, tick, ping }.
+ * Dönen: { ben, akis, durum, izle (Dashboard sayacı), pano (Canlı Pano) } (Express işleyicileri) ve testler için { kisiler, tick, ping }.
  */
 function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval, clearInterval, setTimeout, clearTimeout } }) {
   const kisiler = new Map(); // `${mid}.${cihaz}` → kişi
   const izleyiciler = new Set(); // dashboard canlı sayaç SSE istemcileri
+  const panolar = new Set(); // Canlı Pano akışları (yönetici)
   let akisSayisi = 0;
   let tickT = null;
   let pingT = null;
 
   const ozet = (k) => ({ id: k.id, ad: k.ad, g: k.g, x: k.x, z: k.z, r: k.r, p: k.p });
+  // Panoya giden: müşteri numarası (yönetici zaten bilir), geliş zamanı ve sepet özeti de
+  const panoOzet = (k) => ({ ...ozet(k), mid: k.mid, t: k.geldiT, s: k.sepet });
 
   function canliDurum() {
     const names = [];
@@ -73,11 +113,17 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     try { res.write(`event: ${olay}\ndata: ${JSON.stringify(veri)}\n\n`); } catch { /* kapanmış akış: close ile düşer */ }
   }
 
-  function yayinla(olay, veri) {
-    const satir = `event: ${olay}\ndata: ${JSON.stringify(veri)}\n\n`;
-    for (const k of kisiler.values()) {
-      for (const res of k.akislar) { try { res.write(satir); } catch { /* yok say */ } }
+  /** Müşterilere veri, Canlı Panolara panoVeri gider (verilmezse aynısı). Müşteriler: musteri = false ile atlanır. */
+  function yayinla(olay, veri, panoVeri = veri, musteri = true) {
+    if (musteri) {
+      const satir = `event: ${olay}\ndata: ${JSON.stringify(veri)}\n\n`;
+      for (const k of kisiler.values()) {
+        for (const res of k.akislar) { try { res.write(satir); } catch { /* yok say */ } }
+      }
     }
+    if (panoVeri == null || !panolar.size) return;
+    const pSatir = `event: ${olay}\ndata: ${JSON.stringify(panoVeri)}\n\n`;
+    for (const res of panolar) { try { res.write(pSatir); } catch { /* yok say */ } }
   }
 
   function tick() {
@@ -97,6 +143,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     for (const res of izleyiciler) {
       try { res.write(': \n\n'); } catch { /* yok say */ }
     }
+    for (const res of panolar) { try { res.write(': \n\n'); } catch { /* yok say */ } }
   }
 
   function baslat() {
@@ -107,7 +154,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
   function durdur() {
     if (kisiler.size) return;
     if (tickT) { zaman.clearInterval(tickT); tickT = null; }
-    if (!izleyiciler.size && pingT) { zaman.clearInterval(pingT); pingT = null; }
+    if (!izleyiciler.size && !panolar.size && pingT) { zaman.clearInterval(pingT); pingT = null; }
   }
 
   function cik(anahtar) {
@@ -137,10 +184,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     res.write(`retry: 3000\ndata: ${JSON.stringify(canliDurum())}\n\n`);
     req.on('close', () => {
       izleyiciler.delete(res);
-      if (!kisiler.size && !izleyiciler.size && pingT) {
-        zaman.clearInterval(pingT);
-        pingT = null;
-      }
+      durdur();
     });
   }
 
@@ -176,7 +220,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
       for (const o of kisiler.values()) if (o.mid === mid) ayni++;
       if (ayni >= MAX_CIHAZ) return res.status(429).json({ error: 'Bu hesapla çok fazla cihazdan girildi.' });
       const renkler = new Set([...kisiler.values()].map(o => o.g & 7));
-      k = { id: crypto.randomBytes(6).toString('hex'), mid, g: gorunusOf(mid, renkler), ad: '', akislar: new Set(), x: 0, z: 0, r: 0, p: 0, gorunur: false, kirli: false, sonMesaj: -Infinity, veda: null };
+      k = { id: crypto.randomBytes(6).toString('hex'), mid, g: gorunusOf(mid, renkler), ad: '', akislar: new Set(), x: 0, z: 0, r: 0, p: 0, gorunur: false, kirli: false, sonMesaj: -Infinity, veda: null, geldiT: 0, sepet: null };
       kisiler.set(anahtar, k);
     }
     if (k.veda) { zaman.clearTimeout(k.veda); k.veda = null; }
@@ -207,7 +251,38 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     return undefined;
   }
 
-  /** POST .../durum { cihaz, k?: [x, z, yön, bakış], m?: mesaj, h?: hedef kişi, u?: ürün } */
+  /**
+   * GET /api/canli-magaza/izle: Canlı Pano akışı (yalnızca yönetici; yetkiyi çağıran ara katman denetler).
+   * Dashboard sayacından (izle) ayrıdır: adlandırılmış olaylar ve sepet özetleri yalnız buraya gider.
+   * merhaba { kisiler: [özet + mid, t, s] }, sonra geldi / k / soz / gitti / sepet.
+   * ?yokla=1: akış açmadan yalnız yetki yoklanır (204); Pano kopunca "yetki mi gitti, sunucu mu kapandı" ayırır.
+   */
+  function pano(req, res) {
+    if (req.query?.yokla) return res.status(204).end();
+    if (panolar.size >= MAX_PANO) return res.status(503).json({ error: 'Çok fazla açık Canlı Pano var.' });
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders?.();
+    req.socket?.setTimeout?.(0);
+    req.socket?.setNoDelay?.(true);
+    panolar.add(res);
+    res.write('retry: 3000\n\n');
+    const liste = [];
+    for (const k of kisiler.values()) if (k.gorunur) liste.push(panoOzet(k));
+    yaz(res, 'merhaba', { kisiler: liste, saat: now() });
+    if (!pingT) pingT = zaman.setInterval(ping, PING_MS);
+    req.on('close', () => {
+      if (!panolar.delete(res)) return;
+      durdur();
+    });
+    return undefined;
+  }
+
+  /** POST .../durum { cihaz, k?: [x, z, yön, bakış], m?: mesaj, h?: hedef kişi, u?: ürün, s?: sepet özeti } */
   function durum(req, res) {
     const mid = kimlik(req);
     if (!mid) return res.status(401).json({ code: 'NO_SESSION' });
@@ -225,7 +300,15 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
       k.z = yuvarla(z);
       k.r = yuvarla(r, 1000);
       k.p = yuvarla(p, 1000);
-      if (!k.gorunur) { k.gorunur = true; k.kirli = false; yayinla('geldi', ozet(k)); izleyicilereBildir(); } else k.kirli = true;
+      if (!k.gorunur) { k.gorunur = true; k.kirli = false; k.geldiT = now(); yayinla('geldi', ozet(k), panoOzet(k)); izleyicilereBildir(); } else k.kirli = true;
+    }
+
+    if (b.s != null) {
+      const s = sepetOku(b.s);
+      if (!s) return res.status(400).json({ error: 'Geçersiz sepet.' });
+      k.sepet = s;
+      // Yalnızca panoya: başka müşteri sepeti hiç görmez
+      if (k.gorunur) yayinla('sepet', null, { id: k.id, s }, false);
     }
 
     if (b.m != null) {
@@ -243,7 +326,7 @@ function createCanliMagaza({ kimlik, adOf, now = Date.now, zaman = { setInterval
     return res.status(204).end();
   }
 
-  return { ben, akis, durum, izle, kisiler, tick, ping, MESAJLAR };
+  return { ben, akis, durum, izle, pano, kisiler, izleyiciler, panolar, tick, ping, MESAJLAR };
 }
 
 module.exports = { createCanliMagaza, MESAJLAR };

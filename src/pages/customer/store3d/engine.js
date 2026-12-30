@@ -9,6 +9,7 @@ import { buildDecor, decorPlan } from './decor';
 import { DEFAULT_MAGAZA3D, activeSus, etiketOf, resolveTheme } from '../../../utils/magaza3d';
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
+import WatchCams, { WATCH_FPS } from './watch';
 import { PICK_TRIS, createRack, facingFill, itemCarton, itemFromCut, itemPlaceholder, stockFrac } from './packages';
 import { buildCrowd } from './crowd';
 import { buildPeers } from './peers';
@@ -138,6 +139,7 @@ export default class StoreEngine {
     this.canvas = canvas;
     this.street = !!o.layout.street; // manav: içeri girilmez, sokakta yürünür (street.js)
     this.edit = !!o.edit; // Mağaza Stüdyosu (yönetici): kuşbakışı kamera, nesneler tutulup taşınır (editor.js)
+    this.watching = !!o.watch; // Canlı Pano (yönetici): tavandaki güvenlik kameraları, yalnız gerçek müşteriler (watch.js)
     this.config = o.config || DEFAULT_MAGAZA3D; // Ayarlar > 3D Mağaza (utils/magaza3d.js)
     this.highlights = o.highlights || []; // highlights.js: gerçek veriden öne çıkan ürünler
     this.planDecor();
@@ -175,7 +177,7 @@ export default class StoreEngine {
 
     this.cart = buildCart();
     this.cart.group.position.set(0, 0, -0.62);
-    this.cart.group.visible = !this.edit;
+    this.cart.group.visible = !this.edit && !this.watching;
     this.body.add(this.cart.group);
 
     this.ray = new THREE.Raycaster();
@@ -199,7 +201,7 @@ export default class StoreEngine {
     this.danceShow = null;
     this.lastDance = -1;
     this.preview = !!o.preview; // Ayarlar önizlemesi: giriş yok, kamera kendiliğinden gezer (preview.js)
-    this.mode = this.edit ? 'edit' : this.preview ? 'preview' : o.start ? 'walk' : 'intro';
+    this.mode = this.edit ? 'edit' : this.preview ? 'preview' : this.watching ? 'watch' : o.start ? 'walk' : 'intro';
     this.paused = false;
     this.doorOpen = 0;
     this.doorWas = false;
@@ -229,8 +231,9 @@ export default class StoreEngine {
     this.vs = { x: 0, y: 0 };   // görüntü kaydırma (px): kasada fiş paneli sağda ya da altta, sahne kalan alanın ortasına
     this.vsTo = { x: 0, y: 0 };
     this.cartBags = [];         // gönderilen siparişin kese kâğıtları: arabada kalır, yeni ürün gelince kalkar
-    // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar)
-    if (!this.edit && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
+    // Gezen müşteriler (crowd.js): anahtar kapalıysa hiç kurulmaz; Stüdyo'da yoklar (taşımaya engel olmasınlar),
+    // Canlı Pano'da da yoklar (kamerada yalnız gerçek müşteriler)
+    if (!this.edit && !this.watching && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
     // Canlı mağaza (peers.js): aynı anda gezen öteki müşteriler; oda canli.js'ten gelir, önizlemede ve Stüdyo'da yok
     if (!this.edit && !this.preview && o.room) { this.peers = buildPeers(this, o.room); scene.add(this.peers.group); }
 
@@ -239,6 +242,7 @@ export default class StoreEngine {
 
     if (this.edit) this.editor = new StoreEditor(this, o.editor || {});
     else if (this.preview) this.tour = new PreviewTour(this, { start: o.start?.stop ?? 0, focus: o.previewStop || null });
+    else if (this.watching) this.watch = new WatchCams(this);
     else this.bindInput();
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -523,8 +527,8 @@ export default class StoreEngine {
   stream() {
     const px = this.pos.x;
     const pz = this.pos.y;
-    // Stüdyo kuşbakışında bütün raflar dolu görünsün; etiketler yalnız bakılan yerin çevresinde
-    const wide = this.editor?.view === 'orbit';
+    // Stüdyo kuşbakışında ve Canlı Pano'da bütün raflar dolu görünsün; etiketler yalnız bakılan yerin çevresinde
+    const wide = this.editor?.view === 'orbit' || this.watching;
     // Yükleme yarıçapı; bırakma birkaç metre ötede (sınırda gidip gelince sürekli kurulup sökülmesin)
     const R_IN = wide ? 70 : this.mobile ? 12 : 16;
     const L_IN = wide ? 16 : this.mobile ? 7 : 10;
@@ -1451,10 +1455,12 @@ export default class StoreEngine {
 
   updateDoors(dt) {
     if (this.street) return; // çarşıda kapı yok: kemerin altından geçilir
-    const near = Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
+    // Canlı Pano'da oyuncu yok: kapıyı yalnız geçen müşteriler açar
+    const near = !this.watching && Math.abs(this.pos.x) < 4 && this.pos.y > -5 && this.pos.y < 6.5;
     const held = this.cartItems > 0 && this.pos.y < -0.05; // içerideyken araba doluysa kapı kapalı kalır
-    // Gezen müşteri kapıdan geçerken de açılır (ses yalnız oyuncu yakındayken)
-    const guest = !!this.crowd?.some((x, z) => Math.abs(x) < 2.4 && z > -2.4 && z < 2.8);
+    // Gezen müşteri ve canlı mağazadaki öteki müşteri kapıdan geçerken de açılır (ses yalnız oyuncu yakındayken)
+    const atDoor = (x, z) => Math.abs(x) < 2.4 && z > -2.4 && z < 2.8;
+    const guest = !!(this.crowd?.some(atDoor) || this.peers?.some(atDoor));
     const target = (near && !held) || guest ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 3.2);
     this.world.doors.forEach(d => { d.position.x = d.userData.sgn * (0.8 + this.doorOpen * 1.42); });
@@ -1627,14 +1633,15 @@ export default class StoreEngine {
     // Çizim zamanı birikerek ilerler (144 Hz'de 2-3 karede bir çizilir, ortalama 60); geride kalan cihaz her karede çizer.
     const calm = this.calm > CALM_AFTER;
     if (now < this.nextDraw - 2) return;
-    this.nextDraw = Math.max(now, this.nextDraw + (calm ? 1000 / 30 : 1000 / 60));
-    if (this.lastDraw) this.adaptDpr(now - this.lastDraw, calm);
+    this.nextDraw = Math.max(now, this.nextDraw + (this.watch ? 1000 / WATCH_FPS : calm ? 1000 / 30 : 1000 / 60));
+    if (this.lastDraw && !this.watch) this.adaptDpr(now - this.lastDraw, calm);
     this.lastDraw = now;
     // Yavaş cihazda kare seyrek gelse de yürüyüş gerçek zamanda ilerler: hareket 0,05 sn'lik adımlara bölünür (duvardan geçmez)
     const dt = Math.min(0.25, this.clock.getDelta());
     this.t += dt;
     if (this.editor) this.editor.update(dt);
     else if (this.tour) this.tour.update(dt);
+    else if (this.watch) this.watch.update(dt);
     else if (!this.paused) for (let left = dt; left > 1e-4; left -= 0.05) this.updateMove(Math.min(0.05, left));
     this.kasa?.update(dt);
     // Kasa fişine yer açarken görüntü yumuşakça kayar
@@ -1649,7 +1656,8 @@ export default class StoreEngine {
       this.applyView();
     }
     this.updateDoors(dt);
-    this.world.cashier?.update(dt, { x: this.pos.x, z: this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
+    // Kasiyer oyuncuya döner; Canlı Pano'da oyuncu yok (kameranın baktığı yere dönmesin)
+    this.world.cashier?.update(dt, { x: this.pos.x, z: this.watching ? 60 : this.pos.y, eye: EYE, reduced: this.reduced, items: this.cartItems });
     this.updateHand(dt);
     this.world.shelves?.update(dt);
     this.updateBasket(dt);
@@ -1661,7 +1669,7 @@ export default class StoreEngine {
     this.pumpQueue();
     this.pumpLabels();
     this.flushTextures();
-    const ec = this.editor?.cam; // Stüdyo kuşbakışı: kamera yüksekte, hedefe bakar
+    const ec = this.editor?.cam || this.watch?.cam; // Stüdyo kuşbakışı ve tavan kamerası: kamera yüksekte, hedefe bakar
     this.body.position.set(ec ? ec.x : this.pos.x, 0, ec ? ec.z : this.pos.y);
     this.body.rotation.y = ec ? ec.yaw : this.yaw;
     this.camera.rotation.x = ec ? ec.pitch : this.pitch;
@@ -1683,7 +1691,8 @@ export default class StoreEngine {
     if (this.locked) { const [x, y] = this.center(); this.hover.x = x; this.hover.y = y; }
     if (!this.edit && !this.mobile && !this.paused && this.hover.inside && (this.hover.dirty || moving)) this.doHover();
     this.editor?.frame();
-    this.renderer.render(this.scene, this.camera);
+    if (this.watch) this.watch.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
@@ -1713,6 +1722,7 @@ export default class StoreEngine {
     this.crowd?.dispose();
     this.peers?.dispose();
     this.editor?.dispose();
+    this.watch?.dispose();
     const seen = new Set();
     this.scene.traverse(o => {
       if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
