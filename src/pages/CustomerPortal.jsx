@@ -24,6 +24,8 @@ import '../styles/cp-cart.css';
 
 // 3D Mağaza ayrı parça olarak yalnızca açılınca iner (three.js ana sayfayı yavaşlatmaz)
 const Store3D = lazy(() => import('./customer/store3d/Store3D'));
+// Sesle sipariş paneli de yalnızca mikrofona basılınca iner
+const VoiceOrder = lazy(() => import('./customer/voice/VoiceOrder'));
 
 /*
  * MÜŞTERİ EKRANI — "Bostan Rafı"
@@ -161,7 +163,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const [flip, setFlip] = useState({ id: null, key: '' }); // arkası dönük kart (aynı anda tek kart)
   const [zoom, setZoom] = useState(null);       // büyütülmüş barkod { code, name }
   const [sortOpen, setSortOpen] = useState(false);
-  const [sheet, setSheet] = useState(null);     // 'cats' | 'brands' | 'scan' | 'filter'
+  const [sheet, setSheet] = useState(null);     // 'cats' | 'brands' | 'scan' | 'filter' | 'voice'
   const [showProfile, setShowProfile] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
   const [toast, setToast] = useState(null);
@@ -729,6 +731,35 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     setShowCart(false);
     if (!quiet) setTicket(o);
   }, [customer.id]);
+  /* ---------- Sesle sipariş: söylenen kalemler sepetteki miktarın üstüne eklenir ("Geri al" ile) ---------- */
+  const voiceAdd = useCallback((items) => {
+    if (!items.length) return;
+    const before = items.map(it => ({ ...it, prev: cartRef.current[it.pid]?.[it.unitKey] || 0 }));
+    setCart(c => items.reduce((next, it) => setQty(next, it.pid, it.unitKey, (next[it.pid]?.[it.unitKey] || 0) + it.qty), c));
+    navigator.vibrate?.(14);
+    bumpCart();
+    const one = items.length === 1 ? items[0] : null;
+    const text = one
+      ? `${one.name} · ${fmtQty(one.qty)} ${String(one.unit || 'adet').toLocaleLowerCase('tr-TR')} sepete eklendi`
+      : `${items.length} kalem sepete eklendi`;
+    notify('ok', text, { label: 'Geri al', fn: () => setCart(c => before.reduce((next, it) => setQty(next, it.pid, it.unitKey, it.prev), c)) });
+  }, [bumpCart, notify]);
+  const voiceSearch = useCallback((phrase) => {
+    setCatId(null);
+    setBrands([]);
+    setOnlyDeals(false);
+    setSearch(phrase);
+  }, [setCatId]);
+  const voicePrice = useMemo(
+    () => ({ ozelFiyatlar, hasFiyatTanimi: listOn, discount, categories, markalar, order }),
+    [ozelFiyatlar, listOn, discount, categories, markalar, order],
+  );
+  // Eşitlikte öne geçecek ürünler: son siparişteki ve sepetteki
+  const voiceBoost = useMemo(
+    () => new Set([...(lastOrder?.items || []).map(it => it.pid), ...Object.keys(cart).map(Number)]),
+    [lastOrder, cart],
+  );
+
   const reorder = useCallback(() => {
     if (!lastOrder?.items?.length) return;
     const items = lastOrder.items.filter(it => { const p = productById.get(it.pid); return p && p.inStock !== false; });
@@ -834,6 +865,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
               aria-label="Ürün ara"
             />
             {search && <button type="button" className="cp-search-x" onClick={() => { setSearch(''); searchRef.current?.focus(); }} aria-label="Aramayı temizle"><Ico.x size={16} /></button>}
+            <button type="button" className="cp-scan cp-mic" onClick={() => setSheet('voice')} title="Sesle sipariş" aria-label="Sesle sipariş"><Ico.mic size={19} /></button>
             <button type="button" className="cp-scan" onClick={() => setSheet('scan')} title="Kamerayla barkod oku" aria-label="Kamerayla barkod oku"><Ico.barcode size={20} /></button>
           </div>
 
@@ -1036,6 +1068,19 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
           <BarcodeScanner onRead={(c) => scan(c, 'camera')} onManual={() => scan('')} />
         </Sheet>
       )}
+      {sheet === 'voice' && (
+        <Sheet title="Sesle sipariş" className="is-voice" onClose={() => setSheet(null)}>
+          {(close) => (
+            <Suspense fallback={null}>
+              <VoiceOrder
+                products={base} productById={productById} priceCtx={voicePrice} boost={voiceBoost} kdvOn={gorunum.kdv} dv={dv}
+                onAdd={(items) => { voiceAdd(items); close(); }}
+                onSearch={(phrase) => { voiceSearch(phrase); close(); }}
+              />
+            </Suspense>
+          )}
+        </Sheet>
+      )}
       {sheet === 'cats' && (
         <Sheet title="Reyonlar" onClose={() => setSheet(null)}>
           {(close) => tree(close)}
@@ -1117,7 +1162,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             cart={cart} cartLines={cartLines} cartSum={cartSum} cartCount={cartCount} onQty={onQty}
             covered={showCart || !!detail || !!ticket || showProfile || !!sheet || showLogout || !!zoom}
             onOpenCart={() => setShowCart(true)} onOpenProduct={openProduct}
-            customer={customer} siteSettings={siteSettings} kdvOn={gorunum.kdv} onSent={onSent}
+            customer={customer} siteSettings={siteSettings} kdvOn={gorunum.kdv} onSent={onSent} lastOrderNo={lastOrder?.no ?? null}
             siteName={siteName} logo={logo} reduced={reduced} config={m3d} onClose={() => setStore3d(false)}
           />
         </Suspense>

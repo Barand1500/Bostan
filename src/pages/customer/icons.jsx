@@ -46,6 +46,8 @@ export const Ico = {
   bag: (p) => <S {...p}><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></S>,
   /* Ürün bilgisi ikonları: her alanın ne olduğu ilk bakışta anlaşılsın */
   hash: (p) => <S {...p}><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></S>,
+  mic: (p) => <S {...p}><rect x="9" y="3" width="6" height="11.5" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></S>,
+  pen: (p) => <S {...p}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></S>,
   barcode: (p) => <S {...p}><path d="M4 6v12M7.5 6v12M11 6v12M13.5 6v12M17 6v12M20 6v12" /></S>,
   box: (p) => <S {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></S>,
   // Tek parça (adet): üstten görünen silindir; koli ise kutu (box)
