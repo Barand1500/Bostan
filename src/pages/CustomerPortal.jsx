@@ -517,7 +517,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     const top = bodyRef.current ? bodyRef.current.getBoundingClientRect().top + window.scrollY - 8 : 0;
     if (window.scrollY > top) window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
   };
-  const pickCat = (id) => { setCatId(id); setOnlyDeals(false); setCatQuery(''); toTop(); };
+  const pickCat = (id) => { setCatId(id); setBrands([]); setOnlyDeals(false); setCatQuery(''); toTop(); };
   const toggleDeals = () => { setOnlyDeals(v => !v); setCatId(null); toTop(); };
   const toggleBrand = (id) => setBrands(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   const resetAll = () => {

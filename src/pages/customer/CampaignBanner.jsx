@@ -138,9 +138,10 @@ export function CampaignHero({
     return markalar.find((m) => Number(m.id) === Number(card.hedefId)) || null;
   }, [card, markalar]);
 
-  // Zengin kart modunda markaya/kategoriye ait 3 görselli ürün seç
+  // Zengin kart veya özel afiş modunda markaya/kategoriye ait 3 görselli ürün seç
   const sampleProducts = useMemo(() => {
-    if (!card || card.gorunum !== 'kart' || card.gorsel || !card.urunGoster) return [];
+    if (!card || !card.urunGoster) return [];
+    if (card.gorunum === 'kart' && card.gorsel) return [];
     let pool = products.filter((p) => p.inStock !== false && p.image);
     if (card.hedefTip === 'marka' && card.hedefId) {
       pool = pool.filter((p) => Number(p.markaId) === Number(card.hedefId));
@@ -185,25 +186,43 @@ export function CampaignHero({
           className={`cp-hero-afis${canAct ? ' is-clickable' : ''}`}
           onClick={canAct ? () => onAction(card) : undefined}
         >
-          <img src={imgUrl} alt={card.baslik || 'Kampanya'} />
-          {hasAfisText && (
-            <div className="cp-hero-afis-ov">
-              <div className="cp-hero-tags">
-                {card.rozet && <span className="cp-hero-badge">{card.rozet}</span>}
-                {targetBrand && (
-                  <span className="cp-hero-brandpill">
-                    {targetBrand.gorsel && <img src={targetBrand.gorsel} alt="" />}
-                    <span>{targetBrand.ad}</span>
-                  </span>
+          <img className="cp-hero-afis-bg" src={imgUrl} alt={card.baslik || 'Kampanya'} />
+          {(hasAfisText || sampleProducts.length > 0) && (
+            <div className={`cp-hero-afis-ov${sampleProducts.length > 0 ? ' has-packs' : ''}`}>
+              <div className="cp-hero-copy">
+                {hasAfisText && (
+                  <>
+                    <div className="cp-hero-tags">
+                      {card.rozet && <span className="cp-hero-badge">{card.rozet}</span>}
+                      {targetBrand && (
+                        <span className="cp-hero-brandpill">
+                          {targetBrand.gorsel && <img src={targetBrand.gorsel} alt="" />}
+                          <span>{targetBrand.ad}</span>
+                        </span>
+                      )}
+                      {endTxt && <span className="cp-hero-date">{endTxt}</span>}
+                    </div>
+                    {card.baslik && <h3>{card.baslik}</h3>}
+                    {card.altYazi && <p>{card.altYazi}</p>}
+                    {canAct && card.butonYazi && (
+                      <button type="button" className="cp-hero-cta" onClick={(e) => { e.stopPropagation(); onAction(card); }}>
+                        {card.butonYazi} <ArrowR />
+                      </button>
+                    )}
+                  </>
                 )}
-                {endTxt && <span className="cp-hero-date">{endTxt}</span>}
               </div>
-              {card.baslik && <h3>{card.baslik}</h3>}
-              {card.altYazi && <p>{card.altYazi}</p>}
-              {canAct && card.butonYazi && (
-                <button type="button" className="cp-hero-cta" onClick={(e) => { e.stopPropagation(); onAction(card); }}>
-                  {card.butonYazi} <ArrowR />
-                </button>
+              {sampleProducts.length > 0 && (
+                <div className="cp-hero-media">
+                  <div className="cp-hero-packs">
+                    {sampleProducts.map((p) => (
+                      <div key={p.id} className="cp-hero-pack">
+                        <img src={p.image} alt="" loading="lazy" />
+                        <span>{p.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}

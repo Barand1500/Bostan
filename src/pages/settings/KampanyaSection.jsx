@@ -37,22 +37,153 @@ function addDaysIso(baseIso, days) {
   return toIso(dt.getFullYear(), dt.getMonth(), dt.getDate());
 }
 
-/** Gökkuşağı halka + "+" özel renk seçici */
+const QUICK_COLORS = [
+  '#4f63e0', '#2563eb', '#0ea5e9', '#0f766e', '#10b981', '#16a34a',
+  '#eab308', '#f59e0b', '#ea580c', '#dc2626', '#db2777', '#7c3aed',
+  '#1e293b', '#0f172a',
+];
+
+function hexToHsv(hex) {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.slice(1) : '4f63e0';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h: Math.round(h), s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvToHex(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r; let g; let b;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return '#' + [r + m, g + m, b + m].map((n) => Math.round(n * 255).toString(16).padStart(2, '0')).join('');
+}
+
+/** Tüm tarayıcılarda (Firefox, Chrome, Safari) birebir aynı görünen özel renk seçici */
 function ColorWheelPicker({ active, color, onPick, label = 'Özel renk seç' }) {
+  const [open, setOpen] = useState(false);
+  const [hexDraft, setHexDraft] = useState('');
+  const wrapRef = useRef(null);
+  const padRef = useRef(null);
+  const safeColor = /^#[0-9a-f]{6}$/i.test(color || '') ? color.toLowerCase() : '#4f63e0';
+  const hsv = useMemo(() => hexToHsv(safeColor), [safeColor]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+
+  const pickFromPad = (e) => {
+    const rect = padRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const s = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    onPick(hsvToHex(hsv.h, s, v));
+  };
+
+  const onPadDown = (e) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pickFromPad(e);
+  };
+
   return (
-    <label className={`st-colorwheel${active ? ' is-on' : ''}`} title={label}>
-      <span className="st-cw-ring" aria-hidden="true">
-        <span className="st-cw-core" style={active ? { background: color } : undefined}>
-          {!active && <I.plus size={13} stroke={2.6} />}
-        </span>
-      </span>
-      <input
-        type="color"
-        value={color || '#4f63e0'}
-        onChange={(e) => onPick(e.target.value)}
+    <div className="st-cw-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`st-colorwheel${active ? ' is-on' : ''}`}
+        title={label}
         aria-label={label}
-      />
-    </label>
+        aria-expanded={open}
+        onClick={() => { setHexDraft(safeColor); setOpen((o) => !o); }}
+      >
+        <span className="st-cw-ring" aria-hidden="true">
+          <span className="st-cw-core" style={active ? { background: safeColor } : undefined}>
+            {!active && <I.plus size={13} stroke={2.6} />}
+          </span>
+        </span>
+      </button>
+
+      {open && (
+        <div className="st-cw-pop" role="dialog" aria-label={label}>
+          <div
+            ref={padRef}
+            className="st-cw-pad"
+            style={{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }}
+            onPointerDown={onPadDown}
+            onPointerMove={(e) => { if (e.buttons === 1) pickFromPad(e); }}
+          >
+            <span
+              className="st-cw-thumb"
+              style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: safeColor }}
+            />
+          </div>
+
+          <input
+            type="range"
+            min="0"
+            max="359"
+            value={hsv.h}
+            className="st-cw-hue"
+            aria-label="Renk tonu"
+            onChange={(e) => onPick(hsvToHex(Number(e.target.value), Math.max(0.15, hsv.s), Math.max(0.2, hsv.v)))}
+          />
+
+          <div className="st-cw-swatches">
+            {QUICK_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`st-cw-sw${safeColor === c ? ' is-on' : ''}`}
+                style={{ background: c }}
+                onClick={() => { onPick(c); setHexDraft(c); }}
+                aria-label={c}
+              />
+            ))}
+          </div>
+
+          <div className="st-cw-hexrow">
+            <i style={{ background: safeColor }} />
+            <input
+              value={hexDraft}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setHexDraft(raw);
+                if (/^#[0-9a-f]{6}$/i.test(raw.trim())) onPick(raw.trim().toLowerCase());
+              }}
+              onBlur={() => setHexDraft(safeColor)}
+              placeholder="#4f63e0"
+              aria-label="Hex renk kodu"
+              maxLength={7}
+            />
+            <button type="button" onClick={() => setOpen(false)}>Tamam</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -714,11 +845,15 @@ export default function KampanyaSection() {
                               </div>
                             )}
 
-                            {editingCard.gorunum === 'kart' && !editingCard.gorsel && (
+                            {(editingCard.gorunum === 'afis' || !editingCard.gorsel) && (
                               <div className="st-swrow">
                                 <div>
                                   <b>Hedef ürünleri otomatik göster</b>
-                                  <small>Sağ tarafta seçilen markanın/kategorinin görselli ilk 3 ürününü vitrin olarak gösterir.</small>
+                                  <small>
+                                    {editingCard.gorunum === 'afis'
+                                      ? 'Özel afiş arka planının sağ tarafında hedef markanın/kategorinin 3 ürününü gösterir.'
+                                      : 'Sağ tarafta seçilen markanın/kategorinin görselli ilk 3 ürününü vitrin olarak gösterir.'}
+                                  </small>
                                 </div>
                                 <Switch checked={editingCard.urunGoster} onChange={(val) => updateCard(editingCard.id, { urunGoster: val })} label="Ürün önizlemeleri" />
                               </div>
