@@ -117,7 +117,8 @@ export default class CheckoutShow {
     const host = this.e.canvas.parentElement || this.e.canvas;
     const narrow = host.clientWidth / Math.max(1, host.clientHeight) < 0.9;
     // dik ekranda sahne fişin üstündeki dar şeritte: kamera daha az eğilir (kasiyerin başı üst banda girmesin)
-    return narrow ? { x: this.K.x + 0.25, z: this.K.z - 2.05, pitch: -0.11 } : { x: this.K.x - 0.12, z: this.K.z - 1.85, pitch: PITCH };
+    // out: sipariş gidince kurye aracı camın önüne gelir; bakış biraz kalkar, cam ve meydan görünsün
+    return narrow ? { x: this.K.x + 0.25, z: this.K.z - 2.05, pitch: -0.11, out: -0.03 } : { x: this.K.x - 0.12, z: this.K.z - 1.85, pitch: PITCH, out: -0.22 };
   }
 
   walk() {
@@ -324,7 +325,8 @@ export default class CheckoutShow {
     const cg = e.cart.group;
     const ph = this.phase;
     // kamera: kasada aşağı, bandın üstüne bakar
-    if (ph !== 'go' && ph !== 'leave') e.pitch += (this.st.pitch - e.pitch) * Math.min(1, dt * 3.5);
+    const toP = ph === 'sent' && this.bag.handed ? this.st.out : this.st.pitch;
+    if (ph !== 'go' && ph !== 'leave') e.pitch += (toP - e.pitch) * Math.min(1, dt * (ph === 'sent' ? 1.2 : 3.5));
     // araba: kasaya yanaşınca bandın başına, sağa çekilir; dönüşte eski yerine
     const park = ph !== 'go' && ph !== 'leave';
     const tp = park ? SIDE : { x: this.cartFrom.p.x, z: this.cartFrom.p.z, r: 0 };
@@ -336,7 +338,7 @@ export default class CheckoutShow {
 
     const B = this.bag;
     const bagOn = ph === 'park' || ph === 'run' || ph === 'total' || ph === 'ready';
-    if (bagOn || B.show > 0) {
+    if (!B.handed && (bagOn || B.show > 0)) {
       B.show = clamp(B.show + (bagOn ? dt * 3 : -dt * 4), 0, 1);
       B.bump = Math.max(0, B.bump - dt * 4);
       const s = Math.max(0.001, ease(B.show)) * (1 + Math.sin(B.bump * Math.PI) * 0.06);
@@ -450,6 +452,8 @@ export default class CheckoutShow {
     this.e.sound?.play('stamp');
     this.cashier?.greet('', { wave: true });
     const B = this.bag;
+    // Kurye varsa torba tezgâhta kalır, kurye gelip alır (courier.js); yoksa arabaya uçar
+    if (this.e.courier?.take(B.g)) { B.handed = true; return; }
     B.flying = true;
     B.from = B.g.position.clone();
   }
@@ -483,7 +487,7 @@ export default class CheckoutShow {
     if (this.phase === 'leave' || this.phase === 'done') return;
     const B = this.bag;
     if (B.flying) { this.t = 1.3; this.updateSent(); }
-    if (!B.inCart) {
+    if (!B.inCart && !B.handed) {
       // gönderilmedi: banttakiler ve torba kalkar, arabadaki kutular yeniden görünür
       this.items.forEach(it => { if (it.st !== 'bag') { it.mesh.removeFromParent(); this.dropMats(it); } });
       for (const b of this.e.basket.values()) { if (!b.mesh.visible) { b.mesh.visible = true; b.t = 0; } }
@@ -537,7 +541,7 @@ export default class CheckoutShow {
 
   dispose() {
     // torba arabadaysa ona motor sahip çıkar (adoptBag: içindekilerle birlikte); değilse her şey burada bırakılır
-    const kept = this.bag.inCart;
+    const kept = this.bag.inCart || this.bag.handed;
     this.items.forEach(it => { if (!it.dead && !(kept && it.st === 'bag')) this.dropMats(it); });
     this.items.length = 0;
     if (!kept) {

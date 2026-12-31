@@ -48,6 +48,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
  */
 export const HALF = DIM.PITCH / 2;
 export const FRONT_MAX = -3.0;
+/** Kurye aracının ölçüleri (courier.js çizer; yükleme yeri plana göre bunlarla ayrılır) */
+export const VAN = { len: 4.7, w: 1.96, h: 2.28 };
+/** Cephe camının kapıdan uzak ucu (world.js camları buraya kadar çizer) */
+export const glassEnd = (bounds) => Math.max(DIM.DOOR_W / 2 + 1.4, Math.min(8, bounds.maxX - 0.8));
 export const GRID = 0.25;
 /** Reyonun bölüm sayısı (derinliği): ürün sayısına göre */
 export const secsOf = (count) => clamp(Math.ceil(count / (2 * PER_SEC)), DIM.MIN_SEC, DIM.MAX_SEC);
@@ -309,11 +313,14 @@ export function buildLayout(groups, { cold = [], pallets = true, place = null, s
   solids.push({ x0: bounds.minX, x1: -DOOR_W / 2, z0: 0, z1: T, kind: 'wall' });
   solids.push({ x0: DOOR_W / 2, x1: bounds.maxX, z0: 0, z1: T, kind: 'wall' });
 
-  // Dış meydan: girişin önü; yanlarda saksılı sınır
+  // Dış meydan: girişin önü; yanlarda saksılı sınır. Sağ saksının cepheye yakın ucu yükleme yolu: kurye aracı buradan
+  // girip çıkar (courier.js); yayaya bariyerle kapalı
   const plaza = { x0: -9, x1: 9, z0: T, z1: 15 };
+  const dockZ1 = 3.6;
   solids.push({ x0: plaza.x0 - 0.6, x1: plaza.x0, z0: T, z1: plaza.z1, kind: 'planter' });
-  solids.push({ x0: plaza.x1, x1: plaza.x1 + 0.6, z0: T, z1: plaza.z1, kind: 'planter' });
+  solids.push({ x0: plaza.x1, x1: plaza.x1 + 0.6, z0: dockZ1, z1: plaza.z1, kind: 'planter' });
   solids.push({ x0: plaza.x0 - 0.6, x1: plaza.x1 + 0.6, z0: plaza.z1, z1: plaza.z1 + 0.6, kind: 'planter' });
+  solids.push({ x0: plaza.x1, x1: plaza.x1 + 0.6, z0: T, z1: dockZ1, kind: 'gate' });
 
   // Kasa: girişin sağında, ön koridorda; tıklanınca sepet açılır
   const kx = Math.min(halfW - 2.4, DOOR_W / 2 + 4.2);
@@ -321,7 +328,19 @@ export function buildLayout(groups, { cold = [], pallets = true, place = null, s
   solids.push({ x0: kx - 1.2, x1: kx + 1.2, z0: -3.0, z1: -2.2, kind: 'checkout' });
   solids.push({ x0: kx + 0.25, x1: kx + 0.85, z0: -2.2, z1: -1.68, kind: 'person' }); // kasiyer
 
-  return { dims: DIM, perRow: placed.perRow, manual: placed.manual, aisles, solids, bounds, plaza, checkout, where, pallets: palletList };
+  // Yükleme yeri: araç camın önüne, kasadan bakınca kasiyerin ardında görünecek yere park eder (kapının önünü kapatmaz)
+  const park = { z: 2.45, len: VAN.len, w: VAN.w };
+  {
+    const camX = kx - 0.12;
+    const camZ = checkout.z - 1.85;
+    const f = (park.z - camZ) / (0.15 - camZ);
+    const seen = (x) => camX + (x - camX) * f;
+    const mid = (seen(DOOR_W / 2 + 0.6) + seen(glassEnd(bounds))) / 2;
+    park.x = Math.min(plaza.x1 - 0.8 - VAN.len / 2, Math.max(DOOR_W / 2 + 1.0 + VAN.len / 2, mid));
+  }
+  const dock = { x0: plaza.x1, x1: plaza.x1 + 0.6, z0: T, z1: dockZ1, park };
+
+  return { dims: DIM, perRow: placed.perRow, manual: placed.manual, aisles, solids, bounds, plaza, checkout, dock, where, pallets: palletList };
 }
 
 /** Bir noktanın içinde olduğu koridor (yoksa -1): rafların arasında, ön ve arka uçlarda biraz pay */

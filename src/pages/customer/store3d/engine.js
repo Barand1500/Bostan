@@ -12,6 +12,7 @@ import PreviewTour from './preview';
 import WatchCams, { WATCH_FPS } from './watch';
 import { buildCctv, cctvPlan } from './cctv';
 import { buildStaff } from './staff';
+import { buildCourier } from './courier';
 import { PICK_TRIS, createRack, facingFill, itemCarton, itemFromCut, itemPlaceholder, stockFrac } from './packages';
 import { buildCrowd } from './crowd';
 import { buildPeers } from './peers';
@@ -240,6 +241,8 @@ export default class StoreEngine {
     if (!this.edit && !this.preview && o.room) { this.peers = buildPeers(this, o.room); scene.add(this.peers.group); }
     // Mağaza görevlisi (staff.js): yönetici Canlı Pano'dan bir müşteriye yazınca o müşterinin yanına yürür
     if (!this.edit && !this.preview && o.room) { this.staff = buildStaff(this); scene.add(this.staff.group); }
+    // Siparişin yolculuğu (courier.js): kasada sipariş gönderilince kurye aracı gelir, kese kâğıdını alıp götürür
+    this.makeCourier();
 
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
@@ -334,6 +337,15 @@ export default class StoreEngine {
     else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
   }
 
+  /** Kurye: yalnız markette, gezerken (Stüdyo, önizleme, Canlı Pano ve azaltılmış hareket hariç) */
+  makeCourier() {
+    this.courier?.dispose();
+    this.courier = null;
+    if (this.edit || this.preview || this.watching || this.reduced || !this.layout.dock) return;
+    this.courier = buildCourier(this);
+    this.scene.add(this.courier.group);
+  }
+
   /** Bir alt ağacın geometri, malzeme ve dokularını bırakır */
   disposeTree(root) {
     const seen = new Set();
@@ -356,6 +368,7 @@ export default class StoreEngine {
    */
   rebuild({ layout, config, highlights }) {
     this.stopDance();
+    this.courier?.reset();
     this.rt.forEach(rt => { rt.photos && (rt.photos.alive = false); rt.labels && (rt.labels.alive = false); this.unloadPhotos(rt); this.unloadLabels(rt); });
     this.queue.length = 0;
     if (this.shadows) { this.disposeTree(this.shadows); this.shadows = null; }
@@ -372,6 +385,7 @@ export default class StoreEngine {
     this.planDecor();
     this.buildContent();
     this.initAisles();
+    if (this.courier) this.makeCourier(); // yükleme yeri yeni plana göre
     this.tStream = 0;
     this.editor?.onRebuild();
     this.warm(); // yeni sahnenin gölgelendiricileri: derlenene kadar son kare ekranda kalır
@@ -1484,7 +1498,7 @@ export default class StoreEngine {
     const held = this.cartItems > 0 && this.pos.y < -0.05; // içerideyken araba doluysa kapı kapalı kalır
     // Gezen müşteri ve canlı mağazadaki öteki müşteri kapıdan geçerken de açılır (ses yalnız oyuncu yakındayken)
     const atDoor = (x, z) => Math.abs(x) < 2.4 && z > -2.4 && z < 2.8;
-    const guest = !!(this.crowd?.some(atDoor) || this.peers?.some(atDoor));
+    const guest = !!(this.crowd?.some(atDoor) || this.peers?.some(atDoor) || this.courier?.near(atDoor));
     const target = (near && !held) || guest ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 3.2);
     this.world.doors.forEach(d => { d.position.x = d.userData.sgn * (0.8 + this.doorOpen * 1.42); });
@@ -1710,6 +1724,7 @@ export default class StoreEngine {
     this.crowd?.update(dt);
     this.peers?.update(dt);
     this.staff?.update(dt);
+    this.courier?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (moving || this.auto || this.tour || this.mode === 'intro' || this.mode === 'kasa' || this.danceShow) this.calm = 0; else this.calm += dt;
@@ -1747,6 +1762,7 @@ export default class StoreEngine {
     this.crowd?.dispose();
     this.peers?.dispose();
     this.staff?.dispose();
+    this.courier?.dispose();
     this.editor?.dispose();
     this.watch?.dispose();
     const seen = new Set();

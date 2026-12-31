@@ -87,7 +87,7 @@ export function buildCrowd(engine) {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
   // Görüşü kapatan katı kutular (raf, duvar); alçak olanlar (palet, kasa, saksı) kapatmaz
-  const occluders = layout.solids.filter(s => !['pallet', 'person', 'planter', 'checkout', 'decor'].includes(s.kind));
+  const occluders = layout.solids.filter(s => !['pallet', 'person', 'planter', 'gate', 'checkout', 'decor'].includes(s.kind));
   const TALK_D = mobile ? 8.5 : 11;
   const ANIM_D = mobile ? 11 : 16;
   const HIDE_D = mobile ? 30 : 42;

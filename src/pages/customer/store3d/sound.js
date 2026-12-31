@@ -221,6 +221,22 @@ export default class Sound {
         this.tone(430, 0.55, { type: 'sawtooth', gain: 0.03, to: 470, vib: 14 });
         this.tone(860, 0.5, { type: 'square', gain: 0.008, to: 940, vib: 28 });
         break;
+      case 'reverse':
+        // kurye aracı geri geri: tek, kısık uyarı bipi
+        this.tone(1180, 0.3, { type: 'square', gain: 0.016, flat: true });
+        break;
+      case 'thud':
+        // araç kapısı kapanır: tok, kısa
+        this.tone(105, 0.16, { gain: 0.26, to: 58 });
+        this.noise(0.1, { freq: 700, gain: 0.12 });
+        break;
+      case 'honk':
+        // dostça iki kısa korna
+        [0, 0.2].forEach(at => {
+          this.tone(392, 0.12, { type: 'sawtooth', gain: 0.022, at, flat: true });
+          this.tone(494, 0.12, { type: 'square', gain: 0.016, at, flat: true });
+        });
+        break;
       case 'applause':
         // dansın sonunda seyirci alkışı: düzensiz, üst üste binen el çırpmaları
         for (let i = 0; i < 30; i++) {

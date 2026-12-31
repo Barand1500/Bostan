@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DIM } from './layout';
+import { DIM, glassEnd } from './layout';
 import * as art from './art';
 import { buildCashier } from './person';
 import { DEFAULT_MAGAZA3D, resolveTheme } from '../../../utils/magaza3d';
@@ -244,7 +244,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   /* ---------- Cephe: camlar, kapı boşluğu, sayvan, tabela ---------- */
   const FH = 5.2;
   const hw = D.DOOR_W / 2;
-  const wx = Math.max(hw + 1.4, Math.min(8, bounds.maxX - 0.8));
+  const wx = glassEnd(bounds);
   const fz = 0.15;
   const seg = (x0, x1, y0, y1) => add('white', box(x1 - x0, y1 - y0, 0.3, (x0 + x1) / 2, (y0 + y1) / 2, fz));
   for (const sgn of [-1, 1]) {
@@ -310,6 +310,46 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
   // Kapı önünde paspas
   add('dark', box(2.6, 0.012, 1.4, 0, 0.006, 1.2));
 
+  // Yükleme yolu (layout.dock): saksının açık ucundan dışarı uzanan yol, yayaya kapalı bariyer, camın önünde park yeri.
+  // Bariyerin kolunu kurye aracı geçerken courier.js kaldırır.
+  let barrier = null;
+  const dk = layout.dock;
+  if (dk) {
+    // Yere yatık, yukarı bakan dikdörtgen
+    const lay = (x0, x1, z0, z1, y) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, y, (z0 + z1) / 2); return g; };
+    const roadL = 190;
+    const zc = (dk.z0 + dk.z1) / 2;
+    const xe = dk.x1 + roadL;
+    const road = new THREE.Mesh(lay(dk.x1, xe, dk.z0, dk.z1, 0.004), std({ color: 0xa9b0bc, roughness: 0.95 }));
+    road.raycast = () => {};
+    root.add(road);
+    add('white', lay(dk.x1, xe, dk.z0 + 0.1, dk.z0 + 0.17, 0.007));
+    add('white', lay(dk.x1, xe, dk.z1 - 0.17, dk.z1 - 0.1, 0.007));
+    for (let x = dk.x1 + 1.4; x < xe - 2; x += 3.2) add('white', lay(x, x + 1.6, zc - 0.045, zc + 0.045, 0.007));
+    // Park yeri: ince indigo çerçeve, araçtan biraz geniş
+    const P = dk.park;
+    const [px0, px1, pz0, pz1, t] = [P.x - P.len / 2 - 0.3, P.x + P.len / 2 + 0.3, P.z - P.w / 2 - 0.25, P.z + P.w / 2 + 0.25, 0.07];
+    add('accent', lay(px0, px1, pz0, pz0 + t, 0.006));
+    add('accent', lay(px0, px1, pz1 - t, pz1, 0.006));
+    add('accent', lay(px0, px0 + t, pz0, pz1, 0.006));
+    add('accent', lay(px1 - t, px1, pz0, pz1, 0.006));
+    // Bariyer: direk saksının ucunda; kol kapalıyken yolun üstünde, cepheye doğru uzanır (indigo-beyaz şeritli)
+    const bx = (dk.x0 + dk.x1) / 2;
+    const bz = dk.z1 + 0.2;
+    add('dark', box(0.26, 1.08, 0.26, bx, 0.54, bz));
+    add('accent', box(0.28, 0.06, 0.28, bx, 1.1, bz));
+    const arm = new THREE.Group();
+    arm.position.set(bx, 0.96, bz - 0.15);
+    const len = bz - 0.15 - dk.z0 - 0.12;
+    const n = Math.max(4, Math.round(len / 0.42));
+    const stripe = { white: [], accent: [] };
+    for (let i = 0; i < n; i++) stripe[i % 2 ? 'white' : 'accent'].push(box(0.07, 0.08, len / n, 0, 0, -(i + 0.5) * (len / n)));
+    Object.entries(stripe).forEach(([m, list]) => arm.add(new THREE.Mesh(mergeAll(list), M[m])));
+    arm.traverse(o => { o.raycast = () => {}; });
+    root.add(arm);
+    barrier = { arm };
+  }
+
   /* ---------- Kasa ---------- */
   const k = new THREE.Group();
   k.userData.kind = 'checkout';
@@ -366,7 +406,7 @@ export function buildWorld(layout, { siteName = '', logoImg = null, mobile = fal
     root.add(parts[key]);
   });
 
-  return { root, doors, checkout: k, cashier, scanGlow, floor, sky, lawn: lawnMesh, materials: M, signs, shelves, parts, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
+  return { root, doors, checkout: k, cashier, scanGlow, barrier, floor, sky, lawn: lawnMesh, materials: M, signs, shelves, parts, floorKey: `${th.floor}|${th.floorColor}`, skyKey: th.light };
 }
 
 /**

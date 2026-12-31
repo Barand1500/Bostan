@@ -67,7 +67,7 @@ export function buildPeers(engine, room) {
   const MAX = watching ? MAX_WATCH : mobile ? MAX_MOB : MAX_DESK;
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 });
-  const occluders = layout.solids.filter(s => !['pallet', 'person', 'planter', 'checkout', 'decor'].includes(s.kind));
+  const occluders = layout.solids.filter(s => !['pallet', 'person', 'planter', 'gate', 'checkout', 'decor'].includes(s.kind));
   const proxyGeo = new THREE.BoxGeometry(0.56, 1.8, 0.5).translate(0, 0.9, 0);
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
   const shTex = canvasTex(blobCanvas(), { mip: false });

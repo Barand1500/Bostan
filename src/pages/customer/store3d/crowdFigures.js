@@ -214,6 +214,7 @@ export function buildFigure(spec, mat) {
     pigtails: () => [dome(hr * 1.07, 1.42, -0.3), ...[1, -1].map(s => T(sph(0.062 * k, 8, 6), [s * hr * 1.0, HY + hr * 0.02, -hr * 0.25], [0, 0, 0], [0.85, 1.2, 0.85]))],
     scarf: () => [shell(hr * 1.13, 1.55, 2.55, 0.02, 14, 8), dome(hr * 1.135, 1.0, 0.05, 14, 5)],
     flatcap: () => [dome(hr * 1.06, 1.3, -0.38, 12, 4)],
+    cap: () => [dome(hr * 1.06, 1.36, -0.3, 12, 4)],
     bald: () => [T(new THREE.SphereGeometry(hr * 1.04, 16, 3, Math.PI / 2 + 1.3, Math.PI * 2 - 2.6, 1.32, 0.5), [0, HY, 0], [-0.32, 0, 0])], // yalnız kulak üstü ve ense
   };
   (hairParts[spec.hair] || hairParts.short)().forEach(g => add(g, H, BN.head));
@@ -222,6 +223,12 @@ export function buildFigure(spec, mat) {
   if (spec.hair === 'flatcap') {
     add(T(new THREE.SphereGeometry(hr * 1.13, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2), [0, HY + hr * 0.25, 0.01], [-0.1, 0, 0], [1, 0.48, 1.06]), spec.capC, BN.head);
     add(T(sph(0.12 * k, 10, 4), [0, HY + hr * 0.36, hr * 0.92], [-0.15, 0, 0], [1, 0.12, 0.6]), mix(spec.capC, '#000000', 0.25), BN.head);
+  }
+  if (spec.hair === 'cap') {
+    // Kep (kurye): yuvarlak tepe, önde siper, alnında açık renkli şerit
+    add(T(new THREE.SphereGeometry(hr * 1.1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [0, HY + hr * 0.1, -0.004], [-0.14, 0, 0], [1, 0.86, 1.05]), spec.capC, BN.head);
+    add(T(new THREE.CylinderGeometry(0.115 * k, 0.115 * k, 0.014, 16, 1, false, -Math.PI / 2, Math.PI), [0, HY + hr * 0.3, hr * 0.9], [-0.18, 0, 0], [1, 1, 0.82]), mix(spec.capC, '#000000', 0.2), BN.head);
+    add(T(new THREE.TorusGeometry(hr * 1.085, 0.012, 4, 24, Math.PI * 0.7), [0, HY + hr * 0.24, 0.004], [Math.PI / 2 - 0.14, 0, Math.PI * 0.15]), spec.capBand || '#ffffff', BN.head);
   }
   let wearTop = 0;
   if (spec.santa) {
@@ -377,7 +384,7 @@ export function buildFigure(spec, mat) {
 
   const reach = spec.item === 'dolly' || (spec.hold && !spec.kid) || spec.kid ? null : spec.item === 'cart' ? 'side' : spec.side === 'L' ? 'R' : 'L';
   const front = spec.item === 'cart' ? { off: 0.66, r: 0.3 } : spec.item === 'dolly' ? { off: 0.6, r: 0.28 } : null;
-  const hairTop = spec.hair === 'flatcap' || spec.hair === 'bun' ? 0.07 : spec.hair === 'scarf' ? 0.03 : 0.02;
+  const hairTop = spec.hair === 'flatcap' || spec.hair === 'bun' ? 0.07 : spec.hair === 'cap' ? 0.05 : spec.hair === 'scarf' ? 0.03 : 0.02;
   return { mesh, bones, spec, rest, swing: swingOf(spec), top: HY + hr + Math.max(hairTop, wearTop), reach, front, tris: geo.attributes.position.count / 3 };
 }
 

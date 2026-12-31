@@ -32,7 +32,7 @@ const angDiff = (a, b) => {
   return d;
 };
 // Raf ve duvar gibi göz hizasını kapatan engeller (kişi, saksı, palet, kasa altta kalır)
-const LOW = new Set(['pallet', 'person', 'planter', 'checkout', 'decor', 'post']);
+const LOW = new Set(['pallet', 'person', 'planter', 'gate', 'checkout', 'decor', 'post']);
 
 export default class WatchCams {
   constructor(eng) {
