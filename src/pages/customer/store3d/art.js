@@ -354,19 +354,20 @@ export function topperCanvas(name) {
 }
 
 /** Düz yazılı bant (cephe tabelası, kasa) */
-export function bandCanvas(text, { sub = '', w = 2048, h = 320, logo = null } = {}) {
+export function bandCanvas(text, { sub = '', w = 2048, h = 320, logo = null, light = false } = {}) {
+  // light: beyaz bant, indigo yazı (indigo zeminin üstünde, örn. elektrikli kurye aracı)
   const c = makeCanvas(w, h);
   const x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, w, 0);
-  g.addColorStop(0, C.acc);
-  g.addColorStop(1, C.accDeep);
+  g.addColorStop(0, light ? '#ffffff' : C.acc);
+  g.addColorStop(1, light ? '#eef1fd' : C.accDeep);
   x.fillStyle = g;
   rr(x, 0, 0, w, h, h * 0.22);
   x.fill();
   let left = h * 0.34;
   if (logo !== false) {
     const s = h * 0.66;
-    x.fillStyle = '#fff';
+    x.fillStyle = light ? C.tint : '#fff';
     rr(x, left, (h - s) / 2, s, s, s * 0.26);
     x.fill();
     if (logo && logo.width) {
@@ -383,13 +384,13 @@ export function bandCanvas(text, { sub = '', w = 2048, h = 320, logo = null } = 
   }
   x.textAlign = 'left';
   x.textBaseline = 'middle';
-  x.fillStyle = '#fff';
+  x.fillStyle = light ? C.accDeep : '#fff';
   const maxW = w - left - h * 0.3;
   fitFont(x, text, 800, h * 0.46, h * 0.2, maxW);
   x.fillText(fitText(x, text, maxW), left, sub ? h * 0.4 : h / 2 + h * 0.02);
   if (sub) {
     x.font = font(650, h * 0.17);
-    x.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    x.fillStyle = light ? C.mute : 'rgba(255, 255, 255, 0.8)';
     x.fillText(fitText(x, sub, maxW), left + 2, h * 0.73);
   }
   return c;

@@ -230,6 +230,15 @@ export default class Sound {
         this.tone(105, 0.16, { gain: 0.26, to: 58 });
         this.noise(0.1, { freq: 700, gain: 0.12 });
         break;
+      case 'evReverse':
+        // elektrikli araç geri geri: yumuşak, iki tonlu
+        this.tone(880, 0.16, { type: 'sine', gain: 0.03, flat: true });
+        this.tone(1320, 0.12, { type: 'sine', gain: 0.018, at: 0.16, flat: true });
+        break;
+      case 'motoHorn':
+        // motosiklet kornası: ince, iki kısa
+        [0, 0.16].forEach(at => this.tone(620, 0.09, { type: 'square', gain: 0.018, at, flat: true }));
+        break;
       case 'honk':
         // dostça iki kısa korna
         [0, 0.2].forEach(at => {

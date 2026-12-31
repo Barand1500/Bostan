@@ -6,7 +6,7 @@ import { ROTATABLE, snapshotDuzen } from '../customer/store3d/editor';
 import { presetDuzen } from '../customer/store3d/layout';
 import { fold } from '../customer/facts';
 import {
-  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, MARKA_LOGO, SAKSILAR, SHELVES, SUSLER, activeSus, etiketOf,
+  AFIS_BOYUT, AFIS_CERCEVE, ETIKET_BILGI, ETIKET_BOYUTLARI, ETIKET_RENKLERI, ETIKET_STILLERI, KURYELER, MARKA_LOGO, SAKSILAR, SHELVES, SUSLER, activeSus, etiketOf,
 } from '../../utils/magaza3d';
 import { I } from './icons';
 import { Switch } from './ui';
@@ -106,6 +106,54 @@ function PresetArt({ k }) {
       {k === 'cadde' && <>{[6, 16, 56, 66].map(x => v(x, 7))}{[6, 16, 56, 66].map(x => v(x, 26))}{deal(36, 22)}</>}
       {k === 'enine' && <>{[7, 17, 27].map(y => hz(6, y))}{[7, 17, 27].map(y => hz(50, y))}{deal(36, 10)}</>}
       {k === 'depo' && <>{[10, 36, 62].map(x => v(x, 7))}{[10, 36, 62].map(x => v(x, 27))}{[[22, 10], [48, 10], [22, 30], [48, 30]].map(([x, y]) => <rect key={`p${x}${y}`} x={x} y={y} width="6" height="8" rx="1" fill="#d6b888" />)}</>}
+    </svg>
+  );
+}
+
+/* Kurye araçlarının yandan küçük çizimleri (Sahne > Kurye Aracı); sağa doğru gider */
+const KURYE_SHORT = { panelvan: 'Panelvan', elektrik: 'Elektrikli Van', kamyonet: 'Kamyonet', motor: 'Motosiklet', kapali: 'Kapalı' };
+function CourierArt({ k }) {
+  const ACC = '#4f63e0';
+  const wheel = (x, r = 4.2) => <g key={x}><circle cx={x} cy={30 - r} r={r} fill="#2a2f44" /><circle cx={x} cy={30 - r} r={r * 0.42} fill="#c9ced9" /></g>;
+  return (
+    <svg viewBox="0 0 64 34" aria-hidden="true">
+      <path d="M3 30.5h58" stroke="#dfe4f2" strokeWidth="1.2" />
+      {k === 'panelvan' && <>
+        <path d="M4 8a3 3 0 0 1 3-3h37l9 9.5h2.5a2 2 0 0 1 2 2V25a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#fbfcfe" stroke="#c4cada" />
+        <path d="M45 7.5h-1.5v7h8z" fill="#26304d" />
+        <rect x="8" y="10" width="26" height="6" rx="1.5" fill={ACC} />
+        <rect x="4.5" y="20" width="52" height="1.8" fill={ACC} />
+        {wheel(15)}{wheel(48)}
+      </>}
+      {k === 'elektrik' && <>
+        <path d="M6 9a4 4 0 0 1 4-4h31c3 0 5 1.5 7 4l5 6.5h1.5a2.5 2.5 0 0 1 2.5 2.5V24a3 3 0 0 1-3 3H8a2 2 0 0 1-2-2z" fill={ACC} />
+        <path d="M43 10h4.5l4.5 5.5h-9z" fill="#26304d" />
+        <rect x="10" y="12" width="25" height="6" rx="1.5" fill="#ffffff" />
+        <rect x="11.5" y="13.5" width="3" height="3" rx=".8" fill={ACC} />
+        <rect x="54" y="17" width="3.5" height="1.4" rx=".7" fill="#eaf1ff" />
+        {wheel(16)}{wheel(46)}
+      </>}
+      {k === 'kamyonet' && <>
+        <rect x="9" y="21" width="44" height="4" fill="#3a4258" />
+        <rect x="4" y="3" width="36" height="20" rx="1.5" fill="#fbfcfe" stroke="#c4cada" />
+        <rect x="8" y="9.5" width="28" height="6.5" rx="1.5" fill={ACC} />
+        <path d="M42 10a2 2 0 0 1 2-2h7c1.5 0 2.5.8 3.2 2l2.8 6v9a2 2 0 0 1-2 2H42z" fill={ACC} />
+        <path d="M46 10.5h5.5l2.8 5.5H46z" fill="#26304d" />
+        {wheel(14, 4.6)}{wheel(50, 4.6)}
+      </>}
+      {k === 'motor' && <>
+        <rect x="11" y="8" width="13" height="10" rx="2" fill="#fbfcfe" stroke="#c4cada" />
+        <rect x="12.5" y="11.5" width="10" height="3" rx="1" fill={ACC} />
+        <path d="M13 20a3 3 0 0 1 3-3h14l3 6h9l4-11h2.5l-4 14H18a5 5 0 0 1-5-5z" fill={ACC} />
+        <rect x="16" y="15.5" width="13" height="2.6" rx="1.3" fill="#232838" />
+        <path d="M47.5 12l-1.5-5.5M44 6.5h5" stroke="#232838" strokeWidth="1.8" strokeLinecap="round" />
+        {wheel(18, 4.6)}{wheel(47, 4.6)}
+      </>}
+      {k === 'kapali' && <>
+        <path d="M24 13h16l1.6 15H22.4z" fill="#f2ede3" stroke="#c9b48e" />
+        <path d="M28 13v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#c9b48e" strokeWidth="1.4" />
+        <path d="M18 6l28 24" stroke="#8c94b3" strokeWidth="1.6" strokeLinecap="round" />
+      </>}
     </svg>
   );
 }
@@ -599,6 +647,18 @@ export default function Magaza3DStudio({
                 ))}
               </div>
               <small className="m3s-fld-note">{SUSLER[v.sus || 'oto'].desc}.{(v.sus || 'oto') === 'oto' ? (activeSus(v) ? ` Şu an açık: ${SUSLER[activeSus(v)].label}.` : ' Şu an hiçbiri açık değil.') : ''}</small>
+            </div>
+            <div className="m3s-h"><b>Kurye Aracı</b><small>Kasada sipariş gönderilince gelip kese kâğıdını alan araç</small></div>
+            <div className="m3s-fld">
+              <div className="m3s-tiles m3s-veh" role="radiogroup" aria-label="Kurye aracı">
+                {Object.keys(KURYELER).map(k => (
+                  <button key={k} type="button" role="radio" aria-checked={(v.kurye || 'panelvan') === k} className={(v.kurye || 'panelvan') === k ? 'is-on' : ''} onClick={() => patch(c => ({ ...c, kurye: k }))} title={KURYELER[k].label}>
+                    <span className="m3s-tile-art"><CourierArt k={k} /></span>
+                    <small>{KURYE_SHORT[k]}</small>
+                  </button>
+                ))}
+              </div>
+              <small className="m3s-fld-note">{KURYELER[v.kurye || 'panelvan'].desc}.{(v.kurye || 'panelvan') !== 'kapali' ? ' Stüdyoda araç meydandaki park yerinde durur.' : ''}</small>
             </div>
             <div className="m3s-h"><b>Yerleşimi Sıfırla</b><small>Elle eklediğiniz ve taşıdıklarınız ilk hallerine döner</small></div>
             <div className="m3s-row2 is-col">

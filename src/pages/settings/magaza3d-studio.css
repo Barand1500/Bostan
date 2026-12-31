@@ -143,6 +143,8 @@
 .m3s-tiles > button.is-on small { color: var(--bx-accent-deep); }
 .m3s-tile-art { height: 44px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; color: var(--bx-ink-2); box-shadow: inset 0 0 0 1px rgb(18 26 62 / .07); }
 .m3s-tile-art svg { max-height: 100%; }
+.m3s-veh .m3s-tile-art { background: #f6f7fb; }
+.m3s-veh .m3s-tile-art svg { width: 100%; height: 38px; }
 .m3s-tile-art.is-theme { background: var(--bx-paper); color: var(--bx-accent); }
 .m3s-sw-tag { height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 7px 0 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(18 26 62 / .14); overflow: hidden; }
 .m3s-sw-tag i { width: 4px; align-self: stretch; background: var(--bx-accent); }

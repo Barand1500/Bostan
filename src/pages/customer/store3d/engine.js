@@ -337,12 +337,17 @@ export default class StoreEngine {
     else applyLightMood(this, resolveTheme(this.config).light); // ışık havası: gün ışığı, sıcak, akşam (theme.js)
   }
 
-  /** Kurye: yalnız markette, gezerken (Stüdyo, önizleme, Canlı Pano ve azaltılmış hareket hariç) */
+  /**
+   * Kurye (Ayarlar'da seçilen araç): yalnız markette. Gezerken sipariş alır; Stüdyo'da ve ayar önizlemesinde araç
+   * yalnız park yerinde durur. Canlı Pano'da, azaltılmış harekette ve 'kapali' seçiliyken yok.
+   */
   makeCourier() {
     this.courier?.dispose();
     this.courier = null;
-    if (this.edit || this.preview || this.watching || this.reduced || !this.layout.dock) return;
-    this.courier = buildCourier(this);
+    const kind = this.config.kurye || 'panelvan';
+    const display = !!(this.edit || this.preview);
+    if (kind === 'kapali' || this.watching || !this.layout.dock || (this.reduced && !display)) return;
+    this.courier = buildCourier(this, kind, { display });
     this.scene.add(this.courier.group);
   }
 
@@ -385,7 +390,7 @@ export default class StoreEngine {
     this.planDecor();
     this.buildContent();
     this.initAisles();
-    if (this.courier) this.makeCourier(); // yükleme yeri yeni plana göre
+    this.makeCourier(); // yükleme yeri yeni plana göre
     this.tStream = 0;
     this.editor?.onRebuild();
     this.warm(); // yeni sahnenin gölgelendiricileri: derlenene kadar son kare ekranda kalır
@@ -766,6 +771,8 @@ export default class StoreEngine {
   applyTheme(config) {
     this.config = config || DEFAULT_MAGAZA3D;
     if (this.street) { applyStreetMood(this, this.config.manav?.saat); return; }
+    // Kurye aracı değişince yalnız araç yeniden kurulur (Stüdyo'da seçilirken sahne baştan kurulmaz)
+    if ((this.config.kurye || 'panelvan') !== (this.courier?.kind || 'kapali') && !this.courier?.busy) this.makeCourier();
     const th = resolveTheme(this.config);
     applyWorldTheme(this.world, th, this.mobile ? 2 : 8);
     applyLightMood(this, th.light);

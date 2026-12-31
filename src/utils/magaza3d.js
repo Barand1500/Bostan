@@ -23,6 +23,8 @@
  *   sus     : Bayram ve Yılbaşı süsü (yalnız market): SUSLER anahtarı; aynı anda yalnız biri açık olur.
  *             oto: tarihe göre (Yılbaşı, Ramazan Bayramı, 23 Nisan, 29 Ekim). Eski 'yilbasi' ayarı okunurken buna çevrilir.
  *             Yılbaşında Fırsat Köşesi Noel ağacı olur, kapıda Noel Baba karşılar; bayramlarda bayraklar ve fenerler (bayram.js).
+ *   kurye   : Siparişin yolculuğu (yalnız market): KURYELER anahtarı. Kasada sipariş gidince bu araç gelir, kurye kese
+ *             kâğıdını alıp götürür (store3d/courier.js). kapali: kurye gelmez, torba alışveriş arabasına geçer.
  */
 
 export const STORE_TYPES = {
@@ -99,6 +101,15 @@ export const SUSLER = {
 };
 export const SUS_TEMA = ['yilbasi', 'ramazan', 'nisan23', 'ekim29'];
 
+// Siparişin yolculuğu: kasada sipariş gidince gelen kurye aracı (tek seçim; araçlar store3d/courierVehicles.js)
+export const KURYELER = {
+  panelvan: { label: 'Beyaz Panelvan', desc: 'Yanında mağaza yazısı olan beyaz panelvan; geri geri yanaşır, kurye sürgülü yan kapıdan yükler' },
+  elektrik: { label: 'Elektrikli Van', desc: 'Mağaza renginde, kısa burunlu elektrikli van; sessizce yanaşır' },
+  kamyonet: { label: 'Kapalı Kasa Kamyonet', desc: 'Büyük yük kasalı kamyonet; kurye arkadaki kepengi kaldırıp yükler' },
+  motor: { label: 'Kurye Motosikleti', desc: 'Arkasında taşıma kutusu olan motosiklet; kurye üstünde gelir, torbayı kutuya koyup döner gider' },
+  kapali: { label: 'Kapalı', desc: 'Kurye gelmez; sipariş gidince kese kâğıdı alışveriş arabasına geçer' },
+};
+
 // Ramazan Bayramı'nın ilk günü (Diyanet takvimi; 2028 ve sonrası tahmini, bir gün oynayabilir; pencere bunu karşılar).
 // 2032'den sonrası eklenmeli (2033'te bayram Yılbaşı penceresine düşer).
 const RAMAZAN = ['2026-03-20', '2027-03-09', '2028-02-26', '2029-02-14', '2030-02-04', '2031-01-24', '2032-01-14'];
@@ -142,6 +153,7 @@ export const DEFAULT_MAGAZA3D = {
   reyonOzel: {},
   markaLogo: DEFAULT_MARKA_LOGO,
   sus: 'oto',
+  kurye: 'panelvan',
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -265,6 +277,7 @@ export function parseMagaza3d(raw, legacyOn) {
   const ml = obj(v.markaLogo) || {};
   MARKA_LOGO.forEach(({ key }) => { if (typeof ml[key] === 'boolean') out.markaLogo[key] = ml[key]; });
   out.sus = SUSLER[v.sus] ? v.sus : susFromLegacy(v.yilbasi);
+  if (KURYELER[v.kurye]) out.kurye = v.kurye;
   return out;
 }
 
