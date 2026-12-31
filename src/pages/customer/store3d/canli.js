@@ -6,6 +6,8 @@
  * bir dakikadan uzun kalırsa akış kapanır (öbürleri onu çıkmış görür), sekmeye dönünce yeniden bağlanır.
  * Sepet özeti (ürün no, miktar, birim, tutar) değişince kısa bir beklemeyle gider; sunucu onu yalnızca yöneticinin
  * Canlı Panosuna iletir, başka müşteriye göndermez.
+ * Görevli sohbeti: yönetici Pano'dan yazınca room.staff dolar ({ ad, acik, l: [{ k: 'g' | 'm', m, u, t }] }); müşterinin
+ * cevabı (reply) yalnız Pano'ya gider. Pano'da her kişinin sohbeti kişinin c alanındadır.
  */
 
 export const MESAJLAR = [
@@ -57,12 +59,19 @@ function cihazId() {
  * people: id → { id, ad, g, x, z, r (bakış yönü), p (bakış eğimi), at, say: { m, h, u, n } }
  */
 export function createRoom() {
-  return { me: null, ad: '', g: 0, state: 'kapali', people: new Map() };
+  return { me: null, ad: '', g: 0, state: 'kapali', people: new Map(), staff: null };
 }
 
+export const SOHBET_YAZI_MAX = 280;
+const CHAT_MAX = 30;
+const pushChat = (c, row) => {
+  c.l = [...c.l, row].slice(-CHAT_MAX); // yeni dizi: React çizimi değişikliği görsün
+};
+
 /**
- * getPose() → { x, z, r, p } ya da null; onChange(kind, data): 'state' | 'liste' | 'geldi' | 'gitti' | 'soz'.
- * Dönen: { send(m, { h, u }) → Promise<bool>, close() }
+ * getPose() → { x, z, r, p } ya da null; onChange(kind, data): 'state' | 'liste' | 'geldi' | 'gitti' | 'soz' |
+ * 'gorevli' ({ row: yeni satır ya da null, son, ilk: sayfa açılırken geri gelen sohbet }).
+ * Dönen: { send(m, { h, u }) → Promise<bool>, reply(yazı, { close }) → Promise<'ok' | 'bitti' | 'hata'>, cart(s), close() }
  */
 export function connectCanli(room, { getPose, onChange }) {
   const cihaz = cihazId();
@@ -114,6 +123,7 @@ export function connectCanli(room, { getPose, onChange }) {
     es.addEventListener('k', onMove);
     es.addEventListener('soz', onSay);
     es.addEventListener('gitti', onLeave);
+    es.addEventListener('gorevli', onStaff);
     es.onerror = () => {
       // Kopunca tarayıcı kendisi yeniden dener (sunucu yeniden başladı); kalıcı hata (401, 503) olursa biz deneriz
       if (es?.readyState === 2) { closeStream(); clearPeople(); retry(); } else setState('baglaniyor');
@@ -131,8 +141,11 @@ export function connectCanli(room, { getPose, onChange }) {
     for (const q of d.kisiler || []) room.people.set(q.id, { ...q, at: t, say: null });
     last = null; // yeni oturum: konum hemen gitsin
     cartSent = ''; // sunucu yeniden başlamış olabilir: sepet de yeniden gitsin
+    const s = d.sohbet;
+    room.staff = s && Array.isArray(s.l) ? { ad: s.ad, acik: !!s.acik, l: s.l.slice(-CHAT_MAX) } : null;
     setState('acik');
     emit('liste');
+    if (room.staff) emit('gorevli', { row: null, son: !room.staff.acik, ilk: true });
     // Sepet hemen gider (beklemeden): Pano, girerken sepette olanı "ekledi" diye yazmasın; ilk özet girişle birlikte gelsin
     clearTimeout(cartT);
     sendCart();
@@ -168,6 +181,20 @@ export function connectCanli(room, { getPose, onChange }) {
     emit('soz', { kisi: q, m: d.m, bana: !!d.h && d.h === room.me, h: d.h || null, u: d.u ?? null });
   }
 
+  function onStaff(e) {
+    const d = parse(e);
+    if (!d) return;
+    const prev = room.staff;
+    const c = { ad: d.ad || prev?.ad || '', acik: !d.son, l: prev?.l || [] };
+    let row = null;
+    if (!d.son && (d.m || d.u)) {
+      row = { k: 'g', t: d.t, ...(d.m ? { m: d.m } : {}), ...(d.u ? { u: d.u } : {}) };
+      pushChat(c, row);
+    }
+    room.staff = c;
+    emit('gorevli', { row, son: !!d.son, ilk: false });
+  }
+
   function onLeave(e) {
     const d = parse(e);
     const q = d && room.people.get(d.id);
@@ -177,17 +204,18 @@ export function connectCanli(room, { getPose, onChange }) {
     emit('liste');
   }
 
-  async function post(body) {
+  async function postRaw(body) {
     try {
       const r = await fetch(`${API}/durum`, {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cihaz, ...body }),
       });
       if (r.status === 401) { closeStream(); clearPeople(); setState('oturumsuz'); }
-      return r.ok;
+      return r;
     } catch {
-      return false;
+      return null;
     }
   }
+  const post = async (body) => !!(await postRaw(body))?.ok;
 
   // Konum: yalnız değişince (3 cm, ~1 derece) ya da 20 saniyede bir; önceki istek bitmeden yenisi gitmez.
   // force: sekme gizlenirken son konum beklemeden gider (öbürleri yarım adımda donmuş görmesin)
@@ -237,6 +265,26 @@ export function connectCanli(room, { getPose, onChange }) {
       if (!es || room.state !== 'acik' || !MESAJ[m]) return Promise.resolve(false);
       return post({ m, ...(h ? { h } : {}), ...(Number.isInteger(u) ? { u } : {}) });
     },
+    /**
+     * Görevliye cevap (yalnız Pano görür); close: sohbeti kapatır (görevli ayrılır). Yazı ekranda hemen görünür,
+     * gönderilemezse geri alınır. 'bitti': görevli o arada ayrılmış.
+     */
+    async reply(text, { close = false } = {}) {
+      const m = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, SOHBET_YAZI_MAX) : '';
+      if (!es || room.state !== 'acik' || !room.staff?.acik || (!m && !close)) return 'hata';
+      const c = room.staff;
+      const row = m ? { k: 'm', m, t: Date.now(), mine: true } : null;
+      if (row) pushChat(c, row);
+      if (close) c.acik = false;
+      emit('gorevli', { row, son: close, ilk: false, mine: true });
+      const r = await postRaw({ ...(m ? { y: m } : {}), ...(close ? { yk: true } : {}) });
+      if (r?.ok) return 'ok';
+      if (row) c.l = c.l.filter(x => x !== row);
+      if (r?.status === 409) c.acik = false;
+      else if (close) c.acik = true;
+      emit('gorevli', { row: null, son: !c.acik, ilk: false, mine: true });
+      return r?.status === 409 ? 'bitti' : 'hata';
+    },
     /** Sepet özeti: { t: toplam, l: [[ürün no, miktar, birim, tutar], ...] } */
     cart(s) {
       cartSum = s;
@@ -252,6 +300,7 @@ export function connectCanli(room, { getPose, onChange }) {
       closeStream();
       room.people.clear();
       room.me = null;
+      room.staff = null;
       room.state = 'kapali';
     },
   };
@@ -260,7 +309,8 @@ export function connectCanli(room, { getPose, onChange }) {
 /**
  * Canlı Pano (yönetici): mağazadakileri izleme akışı. Oda createRoom ile aynı biçimde dolar (peers.js aynen çizer);
  * kişide ayrıca mid (müşteri no), t (geliş zamanı, sunucu saati) ve s (sepet özeti) bulunur. Yönetici mağazada görünmez.
- * onChange(kind, data): 'state' | 'liste' | 'geldi' | 'gitti' | 'soz' | 'sepet' ({ kisi, once: önceki sepet }).
+ * onChange(kind, data): 'state' | 'liste' | 'geldi' | 'gitti' | 'soz' | 'sepet' ({ kisi, once: önceki sepet }) |
+ * 'sohbet' ({ kisi, row: yeni satır ya da null, son, kim: 'g' görevli | 'm' müşteri }). Sohbet kişinin c alanındadır.
  * state: 'baglaniyor' | 'acik' | 'kopuk' (yeniden denenir) | 'yetkisiz' (yönetici oturumu yok ya da süresi dolmuş).
  */
 export function connectPano(room, { onChange }) {
@@ -347,6 +397,23 @@ export function connectPano(room, { onChange }) {
       emit('gitti', q);
       emit('liste');
     });
+    // Görevli sohbeti: başka bir Pano'dan (ya da bu Pano'dan) yazılan ve müşterinin cevabı
+    const onChat = (kim) => (e) => {
+      const d = parse(e);
+      const q = d && room.people.get(d.id);
+      if (!q) return;
+      const c = { ad: d.ad || q.c?.ad || '', acik: !d.son, l: q.c?.l || [] };
+      if (kim === 'm' && !d.son && !q.c) return; // sohbet bilinmiyorsa (eski akış) cevap yok sayılır
+      let row = null;
+      if (!d.son && (d.m || d.u)) {
+        row = { k: kim, t: d.t, ...(d.m ? { m: d.m } : {}), ...(d.u ? { u: d.u } : {}) };
+        pushChat(c, row);
+      }
+      q.c = c;
+      emit('sohbet', { kisi: q, row, son: !!d.son, kim });
+    };
+    es.addEventListener('gorevli', onChat('g'));
+    es.addEventListener('yanit', onChat('m'));
     es.onerror = () => {
       // Kopunca tarayıcı kendisi yeniden dener; kalıcı hatada (403, 503) yoklayıp biz deneriz
       if (es?.readyState !== 2) { setState('baglaniyor'); return; }
@@ -361,6 +428,23 @@ export function connectPano(room, { onChange }) {
 
   return {
     retry() { clearTimeout(retryT); if (!es) open(); },
+    /**
+     * Görevli olarak yaz: { m?: yazı, u?: ürün no, son?: true }. Dönen: 'ok' | 'gitti' (müşteri çıkmış) | 'bekle' | 'hata'.
+     * Satır, sunucu yayınlayınca (gorevli olayı) sohbete düşer; Pano'nun kendi yazısı da aynı yoldan gelir.
+     */
+    async talk(id, { m = null, u = null, son = false } = {}) {
+      const body = son ? { id, son: true } : { id, ...(m ? { m: String(m).replace(/\s+/g, ' ').trim().slice(0, SOHBET_YAZI_MAX) } : {}), ...(Number.isInteger(u) ? { u } : {}) };
+      try {
+        const r = await fetch(`${API}/gorevli`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.ok) return 'ok';
+        if (r.status === 404) return 'gitti';
+        if (r.status === 429) return 'bekle';
+        if (r.status === 401 || r.status === 403) setState('yetkisiz');
+        return 'hata';
+      } catch {
+        return 'hata';
+      }
+    },
     close() {
       alive = false;
       clearTimeout(retryT);

@@ -11,6 +11,7 @@ import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import WatchCams, { WATCH_FPS } from './watch';
 import { buildCctv, cctvPlan } from './cctv';
+import { buildStaff } from './staff';
 import { PICK_TRIS, createRack, facingFill, itemCarton, itemFromCut, itemPlaceholder, stockFrac } from './packages';
 import { buildCrowd } from './crowd';
 import { buildPeers } from './peers';
@@ -237,6 +238,8 @@ export default class StoreEngine {
     if (!this.edit && !this.watching && this.config.goster?.musteriler !== false) { this.crowd = buildCrowd(this); scene.add(this.crowd.group); }
     // Canlı mağaza (peers.js): aynı anda gezen öteki müşteriler; oda canli.js'ten gelir, önizlemede ve Stüdyo'da yok
     if (!this.edit && !this.preview && o.room) { this.peers = buildPeers(this, o.room); scene.add(this.peers.group); }
+    // Mağaza görevlisi (staff.js): yönetici Canlı Pano'dan bir müşteriye yazınca o müşterinin yanına yürür
+    if (!this.edit && !this.preview && o.room) { this.staff = buildStaff(this); scene.add(this.staff.group); }
 
     // Girişte ilk sıranın ürünleri hemen yüklenir (kapıdan girerken raflar dolu görünsün)
     this.rt.filter(rt => rt.a.row === 0).slice(0, 12).forEach(rt => this.loadPhotos(rt));
@@ -1706,6 +1709,7 @@ export default class StoreEngine {
     }
     this.crowd?.update(dt);
     this.peers?.update(dt);
+    this.staff?.update(dt);
     // Fare duruyorken yürüyüp dönünce de imlecin altındaki ürün değişir
     const moving = this.vel.lengthSq() > 0.01 || Math.abs(this.turnRate) > 0.01;
     if (moving || this.auto || this.tour || this.mode === 'intro' || this.mode === 'kasa' || this.danceShow) this.calm = 0; else this.calm += dt;
@@ -1742,6 +1746,7 @@ export default class StoreEngine {
     this.danceShow = null;
     this.crowd?.dispose();
     this.peers?.dispose();
+    this.staff?.dispose();
     this.editor?.dispose();
     this.watch?.dispose();
     const seen = new Set();

@@ -1,8 +1,13 @@
-/* Canlı Pano (yönetici): 3D Mağaza'yı tavandaki güvenlik kameralarından izleme; sağda mağazadakiler, yerleri ve sepetleri */
+/*
+ * Canlı Pano (yönetici): 3D Mağaza'yı tavandaki güvenlik kameralarından izleme; sağda mağazadakiler, yerleri ve sepetleri.
+ * Konuş: yönetici bir müşteriye görevli olarak yazar; müşterinin mağazasında bir görevli yanına yürüyüp söyler, cevabı
+ * buraya düşer. Pano'nun kamerasında da aynı görevli o kişinin yanına yürür.
+ */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Store3D from '../customer/store3d/Store3D';
-import { MESAJ, connectPano, createRoom, renkOf } from '../customer/store3d/canli';
+import { MESAJ, SOHBET_YAZI_MAX, connectPano, createRoom, renkOf } from '../customer/store3d/canli';
+import { Ico } from '../customer/icons';
 import { placeName } from '../customer/store3d/layout';
 import { I } from './icons';
 import './canli-pano.css';
@@ -13,6 +18,15 @@ const NO_SUM = { total: 0, count: 0 };
 const noop = () => {};
 const LOG_MAX = 80;
 const MERGE_MS = 12000; // aynı ürüne art arda basılan + tek satırda birleşir
+// Görevli olarak hazır sözler (düğmede kısa ad, müşteriye tam cümle)
+const TALK_QUICK = [
+  { label: 'Hoş geldiniz', m: 'Hoş geldiniz! Yardımcı olabileceğim bir şey var mı?' },
+  { label: 'Yardım teklif et', m: 'Aradığınız ürünü bulamadıysanız söyleyin, hemen yardımcı olayım.' },
+  { label: 'Toplu alım', m: 'Sepetinizdeki ürünlerde toplu alım için size özel fiyat çalışabiliriz.' },
+  { label: 'Teşekkür', m: 'Siparişiniz için teşekkür ederiz, hemen hazırlamaya başlıyoruz.' },
+];
+const PROD_MAX = 6;
+const fold = (s) => String(s || '').toLocaleLowerCase('tr-TR');
 
 const tl = (n) => (Number(n) || 0).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' });
 const qtyText = (q) => (Number.isInteger(q) ? String(q) : q.toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
@@ -55,6 +69,13 @@ export default function CanliPano({ config, store, names, onClose }) {
   const [follow, setFollowId] = useState(null);
   const [dome, setDome] = useState(null); // takipte ana görüntüdeki tavan kamerası { n, label }
   const [open, setOpen] = useState(null);
+  const [chatId, setChatId] = useState(null); // görevli olarak konuşulan kişi
+  const [draft, setDraft] = useState('');
+  const [prodQ, setProdQ] = useState(null); // ürün öner araması (null: kapalı)
+  const [chatErr, setChatErr] = useState('');
+  const [unread, setUnread] = useState({}); // kişi → okunmamış cevap sayısı
+  const chatListRef = useRef(null);
+  const chatIdRef = useRef(null);
   const [now, setNow] = useState(() => new Date());
   const [mobile] = useState(() => window.matchMedia('(max-width: 900px)').matches);
   const mainRef = useRef(null);
@@ -64,6 +85,9 @@ export default function CanliPano({ config, store, names, onClose }) {
   const canliOn = config.goster?.canli !== false;
 
   const nameOf = useCallback((pid) => names.get(pid)?.name || `Ürün #${pid}`, [names]);
+  const nameOfRef = useRef(nameOf);
+  const engRef = useRef(null);
+  useEffect(() => { nameOfRef.current = nameOf; }, [nameOf]);
 
   /* ---------- Akış: kişiler, sepetler, olay günlüğü ---------- */
   const addLog = useCallback((e) => {
@@ -88,6 +112,27 @@ export default function CanliPano({ config, store, names, onClose }) {
     if (kind === 'soz') {
       const m = MESAJ[d.m];
       if (m) addLog({ kind: 'say', at, who: d.kisi.id, ad: d.kisi.ad, g: d.kisi.g, text: m.say });
+      return;
+    }
+    if (kind === 'sohbet') {
+      const q = d.kisi;
+      const base = { at, who: q.id, ad: q.ad, g: q.g };
+      const e3 = engRef.current;
+      if (d.kim === 'g') {
+        // Görevli: Pano'nun kamerasında da o kişinin yanına yürür
+        if (d.son) e3?.staff?.leave();
+        else if (e3?.staff) {
+          e3.staff.come(() => e3.peers?.where(q.id) ?? null, { ad: q.c?.ad });
+          if (d.row) e3.staff.say(d.row.m || (d.row.u != null ? `Size bunu önerebilirim: ${nameOfRef.current(d.row.u)}` : ''));
+        }
+        if (d.son) addLog({ ...base, kind: 'chatEnd', by: 'g' });
+        else if (d.row) addLog({ ...base, kind: 'staff', text: d.row.m || '', pid: d.row.u ?? null, staff: q.c?.ad || '' });
+      } else {
+        if (d.son) { e3?.staff?.leave(); addLog({ ...base, kind: 'chatEnd', by: 'm' }); }
+        else if (d.row) addLog({ ...base, kind: 'reply', text: d.row.m });
+        if (d.row && chatIdRef.current !== q.id) setUnread(u => ({ ...u, [q.id]: (u[q.id] || 0) + 1 }));
+      }
+      bump();
       return;
     }
     if (kind === 'sepet') {
@@ -116,6 +161,51 @@ export default function CanliPano({ config, store, names, onClose }) {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => { engRef.current = eng; }, [eng]);
+  useEffect(() => { chatIdRef.current = chatId; }, [chatId]);
+  // Pano açıldığında sürmekte olan bir sohbet varsa görevli o kişinin yanındadır (en son konuşulan)
+  useEffect(() => {
+    if (!eng?.staff || state !== 'acik') return;
+    let last = null;
+    for (const q of room.people.values()) {
+      const t = q.c?.acik ? q.c.l.at(-1)?.t || 0 : -1;
+      if (t >= 0 && (!last || t > last.t)) last = { q, t };
+    }
+    if (last) eng.staff.come(() => eng.peers?.where(last.q.id) ?? null, { ad: last.q.c.ad });
+  }, [eng, state, room]);
+
+  /* ---------- Görevli sohbeti ---------- */
+  const openChat = useCallback((id) => {
+    setChatId(id);
+    setChatErr('');
+    setProdQ(null);
+    setUnread(u => (u[id] ? { ...u, [id]: 0 } : u));
+    eng?.watch?.setFollow(id); // kamera da onu izlesin: görevlinin yanına gidişi görünür
+  }, [eng]);
+  const talk = async (payload) => {
+    const c = connRef.current;
+    if (!c || !chatId) return;
+    setChatErr('');
+    const r = await c.talk(chatId, payload);
+    if (r === 'ok') { if (!payload.son) { setDraft(''); setProdQ(null); } return; }
+    setChatErr(r === 'gitti' ? 'Müşteri mağazadan çıkmış.' : r === 'bekle' ? 'Biraz bekleyip yeniden gönderin.' : 'Gönderilemedi. Bağlantıyı kontrol edin.');
+  };
+  const prodHits = useMemo(() => {
+    const q = fold(prodQ).trim();
+    if (!q) return [];
+    // Önce bir kelimesi aranan sözle başlayanlar ("bal" → BAL KAVANOZ), sonra içinde geçenler (ABALI)
+    const head = [];
+    const mid = [];
+    for (const [pid, p] of names) {
+      const n = fold(p?.name);
+      const i = n.indexOf(q);
+      if (i < 0) continue;
+      if (i === 0 || /[\s(/&.,-]/.test(n[i - 1])) head.push([pid, p]); else if (mid.length < PROD_MAX) mid.push([pid, p]);
+      if (head.length >= PROD_MAX) break;
+    }
+    return [...head, ...mid].slice(0, PROD_MAX);
+  }, [prodQ, names]);
 
   /* ---------- Kameralar ---------- */
   const cams = useMemo(() => eng?.watch?.cams.map(c => ({ n: c.n, label: c.label })) || [], [eng]);
@@ -176,6 +266,14 @@ export default function CanliPano({ config, store, names, onClose }) {
   const where = (q) => (layout ? placeName(layout, q.x, q.z) : '');
   const totals = people.reduce((s, q) => ({ items: s.items + (q.s?.l?.length || 0), sum: s.sum + (q.s?.t || 0), carts: s.carts + (q.s?.l?.length ? 1 : 0) }), { items: 0, sum: 0, carts: 0 });
   const followed = follow ? room.people.get(follow) : null;
+  const chatP = chatId ? room.people.get(chatId) : null;
+  const chatRows = chatP?.c?.l || NO_LINES;
+  const chatOpen = !!chatP?.c?.acik;
+  // Konuşulan kişi çıkınca panel açık kalır ("çıktı" yazar); yeni satırda liste aşağı kayar
+  useEffect(() => {
+    const el = chatListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chatRows, chatId]);
   const live = state === 'acik';
   const stateLabel = { acik: 'Canlı', baglaniyor: 'Bağlanıyor', kopuk: 'Bağlantı koptu', yetkisiz: 'Oturum yok', kapali: 'Kapalı' }[state] || 'Bağlanıyor';
   const dateText = `${two(now.getDate())}.${two(now.getMonth() + 1)}.${now.getFullYear()}`;
@@ -193,6 +291,9 @@ export default function CanliPano({ config, store, names, onClose }) {
       case 'rm': return e.all ? <>sepetini boşalttı (<b>{nameOf(e.pid)}</b>)</> : <>sepetten çıkardı: <b>{nameOf(e.pid)}</b> · {qtyText(e.qty)}{u}</>;
       case 'rmMany': return e.all ? `sepetini boşalttı (${e.n} ürün)` : `sepetten ${e.n} ürün çıkardı`;
       case 'order': return <>sipariş gönderdi · <b>{tl(e.sum)}</b>{e.n ? `, ${e.n} kalem` : ''}</>;
+      case 'staff': return <>· Görevli{e.staff ? ` ${e.staff}` : ''}: {e.text ? `“${e.text}”` : ''}{e.pid != null && <>{e.text ? ' · ' : ''}Öneri: <b>{nameOf(e.pid)}</b></>}</>;
+      case 'reply': return <>görevliye: “{e.text}”</>;
+      case 'chatEnd': return e.by === 'm' ? 'görevliyle sohbeti bitirdi' : 'ile sohbet bitti';
       default: return '';
     }
   };
@@ -272,6 +373,74 @@ export default function CanliPano({ config, store, names, onClose }) {
         </section>
 
         <aside className="cpn-side">
+          {chatId ? (
+            <section className="cpn-sec is-chat" aria-label="Görevli olarak konuş">
+              <header className="cpn-chat-head">
+                <button type="button" className="cpn-chat-back" onClick={() => setChatId(null)} aria-label={street ? 'Çarşıdakilere dön' : 'Mağazadakilere dön'}><I.back size={16} /></button>
+                <i className="cpn-dot" style={{ '--c': chatP ? renkOf(chatP.g) : 'var(--pn-mute-2)' }} />
+                <span className="cpn-chat-who">
+                  <b>{chatP?.ad || 'Müşteri'}</b>
+                  <small>{chatP ? `${where(chatP)}${chatP.s?.l?.length ? ` · sepette ${tl(chatP.s.t)}` : ''}` : (street ? 'Çarşıdan çıktı' : 'Mağazadan çıktı')}</small>
+                </span>
+                {chatOpen && <button type="button" className="cpn-chat-end" onClick={() => talk({ son: true })}>Bitir</button>}
+              </header>
+              <ol className="cpn-chat-list" ref={chatListRef}>
+                {chatRows.length === 0 && (
+                  <li className="cpn-chat-intro">
+                    <b>Görevli olarak yazın</b>
+                    <p>Yazdığınız, müşterinin mağazasında yanına gelen görevlinin ağzından çıkar. Cevabı burada görürsünüz.</p>
+                  </li>
+                )}
+                {chatRows.map((r, i) => {
+                  const p = r.u != null ? names.get(r.u) : null;
+                  return (
+                    <li key={`${r.t}-${i}`} className={r.k === 'g' ? 'is-me' : ''}>
+                      {r.m && <p>{r.m}</p>}
+                      {r.u != null && (
+                        <span className="cpn-chat-prod">
+                          <span className="cpn-cart-img">{p?.image ? <img src={p.image} alt="" loading="lazy" /> : <I.box size={15} />}</span>
+                          <b>{p?.name || `Ürün #${r.u}`}</b>
+                        </span>
+                      )}
+                      <time>{hhmm(new Date(r.t - skew))}</time>
+                    </li>
+                  );
+                })}
+                {chatP && chatP.c && !chatOpen && <li className="cpn-chat-note">Sohbet bitti. Yeniden yazarsanız görevli yine yanına gider.</li>}
+              </ol>
+              {chatP ? (
+                <div className="cpn-chat-compose">
+                  <div className="cpn-chat-quick">
+                    {TALK_QUICK.map(t => <button key={t.label} type="button" onClick={() => talk({ m: t.m })} title={t.m}>{t.label}</button>)}
+                    <button type="button" className={prodQ != null ? 'is-on' : ''} onClick={() => setProdQ(prodQ == null ? '' : null)} aria-expanded={prodQ != null}><I.box size={14} />Ürün öner</button>
+                  </div>
+                  {prodQ != null && (
+                    <div className="cpn-chat-prods">
+                      <input autoFocus value={prodQ} onChange={(e) => setProdQ(e.target.value)} placeholder="Ürün adı yazın" aria-label="Önerilecek ürünü ara" />
+                      {prodHits.length > 0 && (
+                        <ul>
+                          {prodHits.map(([pid, p]) => (
+                            <li key={pid}>
+                              <button type="button" onClick={() => talk({ u: pid, m: draft.trim() || null })}>
+                                <span className="cpn-cart-img">{p.image ? <img src={p.image} alt="" loading="lazy" /> : <I.box size={15} />}</span>
+                                <span>{p.name}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {prodQ.trim() && !prodHits.length && <p>Bu adla ürün yok.</p>}
+                    </div>
+                  )}
+                  <form className="cpn-chat-form" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) talk({ m: draft }); }}>
+                    <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={SOHBET_YAZI_MAX} placeholder="Görevli olarak yazın" aria-label="Görevli olarak mesaj" />
+                    <button type="submit" disabled={!draft.trim()} aria-label="Gönder"><Ico.send size={16} /></button>
+                  </form>
+                  {chatErr && <p className="cpn-chat-err" role="alert">{chatErr}</p>}
+                </div>
+              ) : <p className="cpn-chat-gone">Müşteri {street ? 'çarşıdan' : 'mağazadan'} çıktığı için mesaj gönderilemez.</p>}
+            </section>
+          ) : (
           <section className="cpn-sec">
             <h2>{street ? 'Çarşıdakiler' : 'Mağazadakiler'}<em>{people.length}</em></h2>
             {people.length ? (
@@ -295,6 +464,10 @@ export default function CanliPano({ config, store, names, onClose }) {
                         </button>
                         <button type="button" className={`cpn-p-cam${isFollow ? ' is-on' : ''}`} onClick={() => setFollow(isFollow ? null : q.id)} aria-pressed={isFollow} title={isFollow ? 'Takibi bırak' : 'Kamerayla takip et'}>
                           <I.eye size={17} /><span>{isFollow ? 'Takipte' : 'Takip'}</span>
+                        </button>
+                        <button type="button" className={`cpn-p-cam is-talk${q.c?.acik ? ' is-live' : ''}`} onClick={() => openChat(q.id)} title="Görevli olarak konuş" aria-label={`Konuş: ${q.ad}${unread[q.id] ? `, ${unread[q.id]} yeni mesaj` : ''}`}>
+                          <I.msg size={16} /><span>Konuş</span>
+                          {unread[q.id] > 0 && <em>{unread[q.id]}</em>}
                         </button>
                       </div>
                       {isOpen && (
@@ -329,6 +502,7 @@ export default function CanliPano({ config, store, names, onClose }) {
               </div>
             )}
           </section>
+          )}
 
           <section className="cpn-sec is-log">
             <h2>Olaylar{log.length > 0 && <em>{log.length}</em>}</h2>

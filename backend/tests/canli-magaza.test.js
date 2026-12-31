@@ -282,3 +282,79 @@ test('Dashboard sayacı ile Canlı Pano karışmaz: sayaç yalnız sayıyı, pan
   assert.equal(svc.izleyiciler.size, 0);
   assert.equal(svc.panolar.size, 1);
 });
+
+/* ---------- Görevli sohbeti ---------- */
+const gorevli = (svc, body, adminUser = { ad_soyad: 'Ayşe Kaya', role: 'admin' }) => {
+  const res = fakeRes();
+  svc.gorevli({ ...fakeReq({ body }), adminUser }, res);
+  return res;
+};
+
+test('görevli: yazı yalnız o müşteriye ve panoya gider; cevap yalnız panoya', async () => {
+  const { svc, join, post, tick } = setup();
+  const a = await join(1, A);
+  const b = await join(2, B);
+  post(1, { cihaz: A, k: [1, -2, 0, 0] });
+  post(2, { cihaz: B, k: [0, -4, 0, 0] });
+  const w = watch(svc);
+  const ida = events(a.res, 'merhaba')[0].veri.ben;
+
+  assert.equal(gorevli(svc, { id: ida, m: '  Hoş geldiniz,\n yardımcı olayım mı?  ', u: 12 }).code, 204);
+  const ga = events(a.res, 'gorevli');
+  assert.equal(ga.length, 1);
+  assert.equal(ga[0].veri.ad, 'Ayşe Kaya');
+  assert.equal(ga[0].veri.m, 'Hoş geldiniz, yardımcı olayım mı?');
+  assert.equal(ga[0].veri.u, 12);
+  assert.equal(events(b.res, 'gorevli').length, 0, 'başka müşteri görevli yazısını görmemeli');
+  assert.equal(events(w.res, 'gorevli')[0].veri.id, ida);
+
+  // Cevap: yalnız pano; öbür müşteri hiçbir şey almaz
+  const bOnce = b.res.writes.length;
+  assert.equal(post(1, { cihaz: A, y: 'Evet, bal arıyorum' }).code, 204);
+  assert.deepEqual(events(w.res, 'yanit').map(e => e.veri.m), ['Evet, bal arıyorum']);
+  assert.equal(b.res.writes.length, bOnce);
+  assert.ok(!a.res.writes.some(x => x.includes('Evet, bal')), 'kendi cevabı akışına geri dönmez');
+
+  // Arka arkaya sınır; sayfa yenilenince sohbet geri gelir
+  assert.equal(post(1, { cihaz: A, y: 'bir daha' }).code, 429);
+  tick(600);
+  const a2 = await join(1, A);
+  const s = events(a2.res, 'merhaba')[0].veri.sohbet;
+  assert.equal(s.acik, true);
+  assert.deepEqual(s.l.map(x => x.k), ['g', 'm']);
+  // Pano merhabasında da sohbet var
+  const w2 = watch(svc);
+  assert.equal(events(w2.res, 'merhaba')[0].veri.kisiler.find(k => k.id === ida).c.l.length, 2);
+});
+
+test('görevli: kapanış, geçersiz yazı, çıkmış müşteri ve ad yedeği', async () => {
+  const { svc, join, post, tick } = setup();
+  const a = await join(1, A);
+  post(1, { cihaz: A, k: [1, -2, 0, 0] });
+  const w = watch(svc);
+  const ida = events(a.res, 'merhaba')[0].veri.ben;
+
+  // Sohbet açılmadan cevap verilemez
+  assert.equal(post(1, { cihaz: A, y: 'merhaba' }).code, 409);
+  for (const body of [{ id: ida }, { id: ida, m: '   ' }, { id: ida, m: 'x'.repeat(281) }, { id: ida, u: -3 }, { id: ida, m: 5 }]) {
+    assert.equal(gorevli(svc, body).code, 400, JSON.stringify(body).slice(0, 40));
+  }
+  assert.equal(gorevli(svc, { id: 'ffffffffffff', m: 'selam' }).code, 404);
+  assert.equal(gorevli(svc, { id: ida, m: 'Selam' }, { role: 'admin' }).code, 204);
+  assert.equal(events(a.res, 'gorevli')[0].veri.ad, 'Mağaza Görevlisi');
+  assert.equal(gorevli(svc, { id: ida, m: 'Hemen ardından' }).code, 429);
+
+  // Müşteri kapatır: pano duyar, sonra cevap reddedilir
+  tick(600);
+  assert.equal(post(1, { cihaz: A, y: 'Teşekkürler', yk: true }).code, 204);
+  assert.deepEqual(events(w.res, 'yanit').map(e => [e.veri.m, !!e.veri.son]), [['Teşekkürler', false], [undefined, true]]);
+  assert.equal(events(a.res, 'gorevli').at(-1).veri.son, true);
+  tick(600);
+  assert.equal(post(1, { cihaz: A, y: 'bir şey daha' }).code, 409);
+
+  // Yönetici yeniden yazınca açılır, "son" ile kapatır
+  assert.equal(gorevli(svc, { id: ida, m: 'Başka bir şey lazım olursa buradayım' }).code, 204);
+  assert.equal(gorevli(svc, { id: ida, son: true }).code, 204);
+  assert.equal(events(a.res, 'gorevli').at(-1).veri.son, true);
+  assert.equal(events(w.res, 'gorevli').at(-1).veri.son, true);
+});

@@ -19,7 +19,7 @@ import Sound from './sound';
 import Minimap from './Minimap';
 import Joystick from './Joystick';
 import Announcer from './Announcer';
-import { MESAJ, MESAJLAR, basHarf, connectCanli, createRoom, renkOf } from './canli';
+import { MESAJ, MESAJLAR, SOHBET_YAZI_MAX, basHarf, connectCanli, createRoom, renkOf } from './canli';
 import { DANCES } from './danceMoves';
 import './store3d.css';
 
@@ -34,6 +34,8 @@ const cap = (s) => { const t = String(s || ''); return t.charAt(0).toLocaleUpper
 const trimN = (n) => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const HELP_KEY = 's3_help_v2';
 const LIVE_NOTE_KEY = 's3_live_note';
+const STAFF_QUICK = ['Evet, lütfen', 'Teşekkürler, bakıyorum', 'Fiyat sorabilir miyim?'];
+const STAFF_BYE_MS = 6000; // görevli ayrılınca kart bu kadar sonra kapanır
 let feedSeq = 0;
 let saySeq = 0;
 const S = (t, k = '') => ({ t, k }); // kasiyerin sözü: { t: yazı, k: '' düz | 'b' kalın | 'deal' turuncu }
@@ -243,6 +245,11 @@ export default function Store3D({
   const connRef = useRef(null);
   const [people, setPeople] = useState([]); // [{ id, ad, g }] yalnız gelince / gidince değişir
   const [feed, setFeed] = useState([]); // gelen mesajlar, girip çıkanlar
+  const [staff, setStaff] = useState(null); // görevli sohbeti { ad, acik, l } (Canlı Pano'dan yönetici yazar)
+  const [staffOpen, setStaffOpen] = useState(true);
+  const [staffDraft, setStaffDraft] = useState('');
+  const [staffErr, setStaffErr] = useState('');
+  const staffListRef = useRef(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [whereOf, setWhereOf] = useState({}); // açık panelde: kim nerede, kaç metre
   const [liveNote, setLiveNote] = useState(false); // eski oturum (müşteri çerezi yok): mağaza açılınca bir kez söylenir
@@ -534,6 +541,26 @@ export default function Store3D({
     if (kind === 'liste') setPeople([...room.people.values()].map(q => ({ id: q.id, ad: q.ad, g: q.g })));
     else if (kind === 'geldi' || kind === 'gitti') pushFeed({ kind, kisi: { id: d.id, ad: d.ad, g: d.g } });
     else if (kind === 'soz') pushFeed({ kind, kisi: { id: d.kisi.id, ad: d.kisi.ad, g: d.kisi.g }, m: d.m, u: d.u, bana: d.bana });
+    else if (kind === 'gorevli') {
+      const c = room.staff;
+      setStaff(c ? { ...c } : null);
+      if (d.mine) return;
+      const e = engRef.current;
+      if (d.son) { e?.staff?.leave(); return; }
+      if (!d.row) return;
+      // Yeni görevli sözü: görevli yanına gelir ve söyler; kart bilgisayarda açılır. Telefonda sohbetin ilk sözünde kısa
+      // haliyle başlar (açık kart ekranın ortasını kaplar, yanına gelen görevli görünmez); sonra müşterinin seçimi kalır
+      const fresh = !staff?.acik;
+      if (fresh) setStaffOpen(!mobile);
+      else if (!mobile) setStaffOpen(true);
+      setStaffErr('');
+      sound.play('chime');
+      const p = d.row.u != null ? productById.get(d.row.u) : null;
+      if (e?.staff) {
+        e.staff.come(() => ({ x: e.pos.x, z: e.pos.y }), { ad: c?.ad });
+        e.staff.say(d.row.m || (p ? `Size bunu önerebilirim: ${p.name}` : ''));
+      }
+    }
     else if (kind === 'state' && d === 'oturumsuz') {
       // Canlı mağaza bu girişten sonra eklendi: eski oturumda müşteri çerezi yok
       let seen = false;
@@ -565,6 +592,33 @@ export default function Store3D({
     c.cart(cartBriefRef.current);
     return () => { c.close(); connRef.current = null; };
   }, [liveOn, room]);
+  // Görevli sohbeti açıkken (sayfa yenilenince de) görevli müşterinin yanındadır; ayrılınca kart biraz sonra kapanır
+  const staffOn = !!staff?.acik;
+  useEffect(() => {
+    const e = engRef.current;
+    if (!ready || !e?.staff) return;
+    if (staffOn) e.staff.come(() => ({ x: e.pos.x, z: e.pos.y }), { ad: room.staff?.ad });
+  }, [staffOn, ready, room]);
+  useEffect(() => {
+    if (!staff || staff.acik) return undefined;
+    const t = setTimeout(() => setStaff(null), STAFF_BYE_MS);
+    return () => clearTimeout(t);
+  }, [staff]);
+  useEffect(() => {
+    const el = staffListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [staff?.l, staffOpen]);
+  const replyStaff = async (text, close = false) => {
+    const c = connRef.current;
+    if (!c) return;
+    setStaffErr('');
+    if (!close) setStaffDraft('');
+    if (close) engRef.current?.staff?.leave();
+    const r = await c.reply(text, { close });
+    if (r === 'bitti') setStaffErr('Görevli ayrıldı.');
+    else if (r === 'hata' && !close) { setStaffErr('Gönderilemedi, tekrar deneyin.'); setStaffDraft(text); }
+  };
+
   useEffect(() => {
     if (!feed.length) return undefined;
     const t = setTimeout(() => setFeed(f => f.filter(x => x.until > Date.now() + 50)), Math.max(60, feed[0].until - Date.now()));
@@ -975,6 +1029,69 @@ export default function Store3D({
           </>
         )}
       </div>
+
+      {/* Görevli sohbeti: yönetici Canlı Pano'dan yazar, görevli yanınıza gelir */}
+      {staff && ready && !intro && !hand && !kasa && (
+        <section className={`s3-staff s3-glass${staffOpen ? ' is-open' : ''}${staff.acik ? '' : ' is-done'}`} aria-label="Mağaza görevlisi" aria-live="polite">
+          <header>
+            <button type="button" className="s3-staff-head" onClick={() => setStaffOpen(!staffOpen)} aria-expanded={staffOpen}>
+              <i className="s3-live-badge" style={{ '--c': '#2f3fb8' }}>{basHarf(staff.ad)}</i>
+              <span className="s3-live-who">
+                <b>{staff.ad}</b>
+                <small>{staff.acik ? 'Mağaza görevlisi · yanınızda' : 'Görevli ayrıldı'}</small>
+              </span>
+            </button>
+            {staff.acik
+              ? <button type="button" className="s3-x" onClick={() => replyStaff('', true)} aria-label="Sohbeti bitir" title="Sohbeti bitir"><Ico.x size={16} /></button>
+              : <button type="button" className="s3-x" onClick={() => setStaff(null)} aria-label="Kapat"><Ico.x size={16} /></button>}
+          </header>
+          {!staffOpen && (() => {
+            const last = [...staff.l].reverse().find(r => r.k === 'g');
+            const lp = last?.u != null ? productById.get(last.u) : null;
+            const txt = last?.m || (lp ? `Öneri: ${lp.name}` : '');
+            return txt ? <button type="button" className="s3-staff-peek" onClick={() => setStaffOpen(true)}>{txt}{staff.acik && <span>Cevapla</span>}</button> : null;
+          })()}
+          {staffOpen && (
+            <>
+              <ol className="s3-staff-list" ref={staffListRef}>
+                {staff.l.map((r, i) => {
+                  const p = r.u != null ? productById.get(r.u) : null;
+                  return (
+                    <li key={`${r.t}-${i}`} className={r.k === 'm' ? 'is-me' : ''}>
+                      {r.m && <p>{r.m}</p>}
+                      {p && (
+                        <div className="s3-staff-prod">
+                          <span className="s3-staff-img">{p.image ? <img src={p.image} alt="" loading="lazy" /> : <Ico.box size={18} />}</span>
+                          <b>{p.name}</b>
+                          <span className="s3-staff-acts">
+                            {layout.where.has(p.id) && <button type="button" onClick={() => engRef.current?.routeTo(p.id)}><I.pin size={14} /> Göster</button>}
+                            <button type="button" onClick={() => onOpenProduct(p.id)}>İncele</button>
+                          </span>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              {staff.acik && (
+                <>
+                  <div className="s3-staff-quick">
+                    {STAFF_QUICK.map(t => <button key={t} type="button" onClick={() => replyStaff(t)}>{t}</button>)}
+                  </div>
+                  <form className="s3-staff-form" onSubmit={(ev) => { ev.preventDefault(); if (staffDraft.trim()) replyStaff(staffDraft); }}>
+                    <input
+                      value={staffDraft} onChange={(ev) => setStaffDraft(ev.target.value)} maxLength={SOHBET_YAZI_MAX}
+                      placeholder="Görevliye yazın" aria-label="Görevliye mesaj" enterKeyHint="send"
+                    />
+                    <button type="submit" disabled={!staffDraft.trim()} aria-label="Gönder"><Ico.send size={17} /></button>
+                  </form>
+                </>
+              )}
+              {staffErr && <p className="s3-staff-err" role="alert">{staffErr}</p>}
+            </>
+          )}
+        </section>
+      )}
 
       {/* Yol tarifi */}
       {route && routeP && !hand && (
