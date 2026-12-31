@@ -642,7 +642,7 @@ app.put('/api/ayarlar', async (req, res) => {
     kart_adres: 'Firma Kartı Adresi',
   };
   const BOOL_KEYS = new Set(['siparis_stok_dus', 'stok_sifir_pasif', 'kart_acik', 'kart_stok_gizle', 'kart_fiyat_goster']);
-  const HIDDEN_VAL_KEYS = new Set(['logo', 'favicon', 'varsayilan_urun_resmi', 'varsayilan_gorsel_url', 'magaza3d_ayarlari', 'musteri_gorunum_ayarlari', 'iskonto_sirasi']);
+  const HIDDEN_VAL_KEYS = new Set(['logo', 'favicon', 'varsayilan_urun_resmi', 'varsayilan_gorsel_url', 'magaza3d_ayarlari', 'musteri_gorunum_ayarlari', 'kampanya_ayarlari', 'iskonto_sirasi']);
   const fmtBool = (val) => (String(val) === '1' ? 'Açık' : 'Kapalı');
 
   try {
@@ -681,6 +681,33 @@ app.put('/api/ayarlar', async (req, res) => {
           else degisimler.push(`${label} güncellendi`);
         } catch {
           degisimler.push(`${label} güncellendi`);
+        }
+      } else if (k === 'kampanya_ayarlari') {
+        try {
+          const o = oldVal ? JSON.parse(oldVal) : {};
+          const n = v ? JSON.parse(v) : {};
+          const od = o.duyuru || {}; const nd = n.duyuru || {};
+          const oh = o.hero || {}; const nh = n.hero || {};
+          const sub = [];
+          if (!!od.acik !== !!nd.acik) {
+            sub.push(`Üst Duyuru Bandı: ${nd.acik ? 'Açık' : 'Kapalı'}`);
+          } else if (nd.acik && (od.metin !== nd.metin || od.ton !== nd.ton || od.ozelRenk !== nd.ozelRenk)) {
+            const kisa = String(nd.metin || '').trim().slice(0, 40);
+            sub.push(kisa ? `Üst Duyuru Bandı güncellendi ("${kisa}")` : 'Üst Duyuru Bandı güncellendi');
+          }
+          const nCards = Array.isArray(nh.kartlar) ? nh.kartlar : [];
+          const oCards = Array.isArray(oh.kartlar) ? oh.kartlar : [];
+          if (!!oh.acik !== !!nh.acik) {
+            sub.push(`Kampanya Vitrini: ${nh.acik ? 'Açık' : 'Kapalı'}`);
+          }
+          if (JSON.stringify(oCards) !== JSON.stringify(nCards)) {
+            const aktif = nCards.filter((c) => c && c.aktif !== false).length;
+            sub.push(`Kampanya kartları güncellendi (${nCards.length} kart · ${aktif} aktif)`);
+          }
+          if (sub.length) degisimler.push(...sub);
+          else degisimler.push('Duyuru ve Kampanya ayarları güncellendi');
+        } catch {
+          degisimler.push('Duyuru ve Kampanya ayarları güncellendi');
         }
       } else if (HIDDEN_VAL_KEYS.has(k)) {
         degisimler.push(`${label} güncellendi`);

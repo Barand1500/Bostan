@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import { parseMagaza3d } from '../utils/magaza3d';
 import { parseKampanya } from '../utils/kampanya';
+import { foldTr } from '../utils/turkishSearch';
 import { AnnouncementBar, CampaignHero } from './customer/CampaignBanner';
 import useCatalog, { ancestorsOf, kidsOf } from './customer/useCatalog';
 import useSpotlight from './customer/useSpotlight';
@@ -917,6 +918,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             hero={kampanya.hero}
             products={products}
             markalar={markalar}
+            categories={categories}
             activeBrands={brands}
             activeCatId={activeCatId}
             searchQuery={q}
@@ -924,9 +926,19 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
             onAction={(card) => {
               setSearch('');
               if (card.hedefTip === 'marka' && card.hedefId) {
-                setCatId(null);
-                setOnlyDeals(false);
-                setBrands([Number(card.hedefId)]);
+                const targetMarka = markalar.find((m) => Number(m.id) === Number(card.hedefId));
+                const mFold = targetMarka ? foldTr(targetMarka.ad || '') : '';
+                const sameCat = mFold
+                  ? (categories.find((c) => !c.parentId && foldTr(c.name || '') === mFold)
+                    || categories.find((c) => foldTr(c.name || '') === mFold))
+                  : null;
+                if (sameCat) {
+                  pickCat(sameCat.id);
+                } else {
+                  setCatId(null);
+                  setOnlyDeals(false);
+                  setBrands([Number(card.hedefId)]);
+                }
               } else if (card.hedefTip === 'kategori' && card.hedefId) {
                 setBrands([]);
                 setOnlyDeals(false);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveGorselUrl } from '../../utils/gorselUrl';
+import { foldTr } from '../../utils/turkishSearch';
 import { duyuruKey, formatEndDateTr, hexToRgb, isCampaignVisible, isLightHex, shiftHex } from '../../utils/kampanya';
 import './campaign.css';
 
@@ -76,6 +77,7 @@ export function CampaignHero({
   hero,
   products = [],
   markalar = [],
+  categories = [],
   activeBrands = [],
   activeCatId = null,
   searchQuery = '',
@@ -98,10 +100,19 @@ export function CampaignHero({
     const isCatView = !q && activeCatId != null;
     const isBrandView = !q && activeCatId == null && activeBrands.length === 1;
 
-    // 1. Kategori sayfasındaysa: o kategoriye ait kartlar + "her_yerde" kartları
+    // 1. Kategori sayfasındaysa: o kategoriye ait kartlar + aynı adlı markaya tanımlı kartlar
     if (isCatView) {
       const cid = Number(activeCatId);
-      const exact = active.filter((c) => c.hedefTip === 'kategori' && Number(c.hedefId) === cid);
+      const activeCatObj = categories.find((x) => Number(x.id) === cid);
+      const activeCatFold = activeCatObj ? foldTr(activeCatObj.name || '') : '';
+      const exact = active.filter((c) => {
+        if (c.hedefTip === 'kategori' && Number(c.hedefId) === cid) return true;
+        if (c.hedefTip === 'marka' && c.hedefId && activeCatFold) {
+          const m = markalar.find((x) => Number(x.id) === Number(c.hedefId));
+          if (m && foldTr(m.ad || '') === activeCatFold) return true;
+        }
+        return false;
+      });
       if (exact.length > 0) return { cards: exact, scoped: true };
       const everywhere = active.filter((c) => c.kapsam === 'her_yerde');
       return { cards: everywhere, scoped: false };
@@ -120,7 +131,7 @@ export function CampaignHero({
     }
     // 4. Arama / çoklu filtre / fırsatlar: yalnızca 'her_yerde' işaretli kartlar
     return { cards: active.filter((c) => c.kapsam === 'her_yerde'), scoped: false };
-  }, [hero, activeBrands, activeCatId, searchQuery, dealsOn, previewCard]);
+  }, [hero, activeBrands, activeCatId, searchQuery, dealsOn, previewCard, categories, markalar]);
 
   const len = cards.length;
   const safeIdx = len > 0 ? idx % len : 0;
