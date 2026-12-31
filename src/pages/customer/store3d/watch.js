@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DIM, aisleAt } from './layout';
+import { FOV, H_MARKET, H_STREET, watchCams } from './cctv';
 
 /*
  * Canlı Pano (yönetici): mağazayı tavandaki güvenlik kameralarından izleme.
@@ -9,14 +10,11 @@ import { DIM, aisleAt } from './layout';
  * Takip: tavandaki kubbe kameralardan kişiye en yakın ve onu göreni ana görüntüye gelir, kişiye döner ve yakınlaşır.
  * Kubbeler 1,4 m'lik bir ızgaradadır: kişi yürüdükçe görüntü bir kubbeden ötekine geçer (sabit kamera hissi; dik açıdan
  * baktıkları için raflar ve tabelalar araya girmez). Mağazanın dışındaki kişiyi Giriş kamerası izler.
+ * Sabit kameraların modeli mağazada durur (cctv.js): kafası baktığı yöne döner, her görüntüde o kameranın kendisi gizlenir.
  * Saniyede 15 kare çizilir (engine.loop): güvenlik kamerası hissi, düşük yük.
  */
 
 export const WATCH_FPS = 15;
-const H_MARKET = DIM.CEIL - 0.5;   // tavanın hemen altı; reyon tabelaları (3,2 m) aşağıda kalır
-const H_OUT = 3.8;                  // dış cephe kamerası (kapının üstü, saçak hizası)
-const H_STREET = 5.4;
-const FOV = 80;
 const FOV_MIN = 24;
 const SWITCH_S = 0.8;      // takipte kamera seçimi bu aralıkla yoklanır
 const DOME_R = 2.8;        // kubbenin kişiye yatay uzaklığı (dik ama yüzü de gören açı)
@@ -34,45 +32,7 @@ const angDiff = (a, b) => {
   return d;
 };
 // Raf ve duvar gibi göz hizasını kapatan engeller (kişi, saksı, palet, kasa altta kalır)
-const LOW = new Set(['pallet', 'person', 'planter', 'checkout', 'decor']);
-
-/**
- * Plana göre kameralar: { id, n, label, x, y, z, out, home: { yaw, pitch, fov } }.
- * Yerler denenerek seçildi: kamera tabela ve logoların dibinde kalmaz, kişiler görüntünün ortasında olur.
- */
-export function watchCams(layout, plan) {
-  const b = layout.bounds;
-  const k = layout.checkout;
-  const street = !!layout.street;
-  const out = [];
-  const inX = (x) => clamp(x, b.minX + 0.5, b.maxX - 0.5);
-  const inZ = (z) => clamp(z, b.minZ + 0.5, -0.5);
-  const add = (id, label, x, z, tx, ty, tz, { y = street ? H_STREET : H_MARKET, fov = FOV, outside = false } = {}) => {
-    const yaw = face(x, z, tx, tz);
-    const pitch = Math.atan2(ty - y, Math.hypot(tx - x, tz - z));
-    out.push({ id, n: out.length + 1, label, x, y, z, out: outside, home: { yaw, pitch, fov }, yaw, pitch, fov });
-  };
-  const depth = -b.minZ;
-  if (street) {
-    // Çarşı: giriş kemerinin üstünden sokağa, tezgahların arasından, arka meydandan ve kasadan
-    add('giris', 'Giriş', 0, -0.8, 0, 0.4, -Math.min(14, depth * 0.45));
-    add('reyon', 'Tezgahlar', b.minX + 1.2, -depth * 0.32, b.maxX * 0.2, 0, -depth * 0.72);
-    add('arka', 'Arka Sokak', b.maxX - 1.2, b.minZ + 1.5, b.minX * 0.25, 0, b.minZ + depth * 0.4);
-    add('kasa', 'Kasa', k.x - 2.6, k.z + 3.4, k.x, 0.9, k.z);
-    return out;
-  }
-  // Giriş: dış cephede kapının çaprazı; gelenler kapıya yürürken, çıkanlar dışarı çıkarken görünür
-  add('giris', 'Giriş', -3.5, 6.5, 0.6, 0.6, -1.5, { y: H_OUT, outside: true });
-  // Reyonlar: kapının üstünden mağazanın derinine; koridorlar, kasa ve ada bir arada
-  add('reyon', 'Reyonlar', inX(-3), -0.7, 2, 0.6, -10);
-  // Fırsat Köşesi (giriş adası); yoksa arka köşeden mağazanın gerisi
-  const isl = plan?.island;
-  if (isl) add('firsat', 'Fırsat Köşesi', inX(isl.x - 3), inZ(isl.z + 2.5), isl.x, 0.7, isl.z);
-  else add('arka', 'Arka Koridor', b.maxX - 0.6, b.minZ + 0.6, 0, 0, Math.max(b.minZ * 0.3, -12));
-  // Kasa: kasanın yanından; kasiyer, sıradaki müşteri ve kapı
-  add('kasa', 'Kasa', inX(k.x + 3), inZ(k.z - 2.5), k.x - 0.3, 0.9, k.z + 0.3);
-  return out;
-}
+const LOW = new Set(['pallet', 'person', 'planter', 'checkout', 'decor', 'post']);
 
 export default class WatchCams {
   constructor(eng) {
@@ -261,6 +221,7 @@ export default class WatchCams {
       c.yaw += angDiff(c.yaw, T.yaw) * k;
       c.pitch += (T.pitch - c.pitch) * k;
       c.fov += (T.fov - c.fov) * k;
+      e.cctv?.aim(i, c.yaw, c.pitch); // mağazadaki kafası da döner
     });
     const c = D || this.cams[this.sel];
     this.cam = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
@@ -306,11 +267,15 @@ export default class WatchCams {
     r.setClearColor(GAP, 1);
     r.clear();
     r.setScissorTest(true);
+    // Her görüntüde o kameranın kendi kafası gizlenir (gövdesi görüntüye girmesin)
+    const cv = this.e.cctv;
+    cv?.view(this.dome ? -1 : this.sel);
     draw(this.rect, this.e.camera);
     const o = this.other;
     this.cams.forEach((c, i) => {
       const R = this.thumbRects[i];
       if (!R) return;
+      cv?.view(i);
       o.position.set(c.x, c.y, c.z);
       o.rotation.set(c.pitch, c.yaw, 0);
       o.fov = c.fov;
@@ -318,6 +283,7 @@ export default class WatchCams {
       o.updateProjectionMatrix();
       draw(R, o);
     });
+    cv?.view(-1);
     r.setScissorTest(false);
     r.setViewport(0, 0, this.e.viewW || 1, this.e.viewH || 1);
   }

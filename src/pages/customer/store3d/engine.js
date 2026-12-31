@@ -10,6 +10,7 @@ import { DEFAULT_MAGAZA3D, activeSus, etiketOf, resolveTheme } from '../../../ut
 import { applyLightMood, applyWorldTheme } from './theme';
 import PreviewTour from './preview';
 import WatchCams, { WATCH_FPS } from './watch';
+import { buildCctv, cctvPlan } from './cctv';
 import { PICK_TRIS, createRack, facingFill, itemCarton, itemFromCut, itemPlaceholder, stockFrac } from './packages';
 import { buildCrowd } from './crowd';
 import { buildPeers } from './peers';
@@ -306,7 +307,9 @@ export default class StoreEngine {
     this.sus = this.street ? null : activeSus(this.config);
     this.xmas = this.sus === 'yilbasi';
     this.plan = this.street ? null : decorPlan(L, this.highlights, { mobile: this.mobile, duzen: this.config.duzen, afis: this.config.goster?.afis !== false, xmas: this.xmas });
-    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids, ...(this.sus ? [greeterSolid()] : [])];
+    // Güvenlik kameraları (cctv.js): Canlı Mağaza açıkken mağazada gerçekten durur, Canlı Pano bunlardan izler
+    this.camPlan = !this.street && (this.watching || this.config.goster?.canli !== false) ? cctvPlan(L, this.plan) : null;
+    this.solids = this.street ? [...L.solids] : [...L.solids, ...this.plan.solids, ...(this.sus ? [greeterSolid()] : []), ...(this.camPlan?.solids || [])];
     this.nav = buildNav({ ...L, solids: this.solids });
   }
 
@@ -314,6 +317,8 @@ export default class StoreEngine {
     const o = this.o;
     this.world = (this.street ? buildStreetWorld : buildWorld)(this.layout, { siteName: o.siteName, logoImg: o.logoImg, mobile: this.mobile, config: this.config });
     this.scene.add(this.world.root);
+    this.cctv = this.camPlan ? buildCctv(this.camPlan, { mobile: this.mobile }) : null;
+    if (this.cctv) this.world.root.add(this.cctv.group);
     // Süsler (decor.js): mağaza adı, afişler, LED yazı, fırsat adası; reyon tabelaları da buradan tıklanır
     this.decor = (this.street ? buildStreetDecor : buildDecor)(this.layout, {
       highlights: this.highlights, siteName: o.siteName, logoImg: o.logoImg, config: this.config, mobile: this.mobile, reduced: this.reduced,
@@ -355,6 +360,7 @@ export default class StoreEngine {
     this.decor.dispose();
     this.disposeTree(this.decor.group);
     if (this.fest) { this.fest.dispose(); this.disposeTree(this.fest.group); this.fest = null; }
+    this.cctv?.dispose();
     this.disposeTree(this.world.root);
     if (this.routeMesh) this.buildRibbon(null);
     this.layout = layout;
@@ -1752,6 +1758,7 @@ export default class StoreEngine {
     this.world.cashier?.dispose();
     this.decor.dispose();
     this.fest?.dispose();
+    this.cctv?.dispose();
     this.routeTex.dispose();
     this.routeMat.dispose();
     this.envRT.dispose();

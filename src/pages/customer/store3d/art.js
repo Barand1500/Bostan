@@ -11,7 +11,7 @@ export const C = {
   acc: '#4f63e0', accDeep: '#2f3fb8', deal: '#ea580c', dealDeep: '#c2410c', dealSoft: '#fff1e7', ok: '#16a34a', bad: '#d92d20',
 };
 export const FONT = '"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
-const font = (w, px) => `${w} ${px}px ${FONT}`;
+export const font = (w, px) => `${w} ${px}px ${FONT}`;
 
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -20,7 +20,7 @@ export function makeCanvas(w, h) {
   return c;
 }
 
-function rr(ctx, x, y, w, h, r) {
+export function rr(ctx, x, y, w, h, r) {
   const k = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + k, y);
