@@ -194,7 +194,7 @@ export function CampaignHero({
     >
       {card.gorunum === 'afis' && imgUrl ? (
         <div
-          className={`cp-hero-afis${canAct ? ' is-clickable' : ''}`}
+          className={`cp-hero-afis${(hasAfisText || sampleProducts.length > 0) ? ' has-overlay' : ''}${canAct ? ' is-clickable' : ''}`}
           onClick={canAct ? () => onAction(card) : undefined}
         >
           <img className="cp-hero-afis-bg" src={imgUrl} alt={card.baslik || 'Kampanya'} />

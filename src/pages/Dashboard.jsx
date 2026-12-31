@@ -73,6 +73,7 @@ export default function Dashboard({ session, onNavigate }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [editStock, setEditStock] = useState(null); // { id, val }
+  const [editPrice, setEditPrice] = useState(null); // { id, val }
   const [savingStock, setSavingStock] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -154,12 +155,12 @@ export default function Dashboard({ session, onNavigate }) {
     try { localStorage.setItem(THRESH_KEY, String(n)); } catch { /* */ }
   };
 
-  // Stok ve katalog özetleri (DataContext'ten anlık — stok güncellenince hemen yenilenir)
+  // Stok ve katalog özetleri (DataContext'ten anlık — stok/fiyat güncellenince hemen yenilenir)
   const stockStats = useMemo(() => {
     if (!canProducts) return null;
     const out = [];
     const critical = [];
-    let zeroPrice = 0;
+    const zeroPrice = [];
     for (const p of products) {
       const hasQty = p.stokMiktari != null && Number.isFinite(p.stokMiktari);
       if (!p.inStock || (hasQty && p.stokMiktari <= 0)) {
@@ -167,12 +168,32 @@ export default function Dashboard({ session, onNavigate }) {
       } else if (hasQty && p.stokMiktari > 0 && p.stokMiktari <= thresh) {
         critical.push(p);
       }
-      if (!(p.price > 0)) zeroPrice++;
+      if (!(p.price > 0)) zeroPrice.push(p);
     }
     critical.sort((a, b) => (a.stokMiktari ?? 0) - (b.stokMiktari ?? 0));
     out.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'));
+    zeroPrice.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'));
     return { total: products.length, out, critical, zeroPrice };
   }, [products, thresh, canProducts]);
+
+  const saveQuickPrice = async (p) => {
+    if (!editPrice || editPrice.id !== p.id) return;
+    const num = parseFloat(String(editPrice.val).replace(',', '.'));
+    if (!Number.isFinite(num) || num <= 0) {
+      showToast('Geçerli bir pozitif fiyat girin.');
+      return;
+    }
+    setSavingStock(true);
+    try {
+      await updateProduct(p.id, { price: num });
+      setEditPrice(null);
+      showToast(`${p.name}: fiyat ${money(num)} olarak güncellendi.`);
+    } catch {
+      showToast('Fiyat güncellenemedi.');
+    } finally {
+      setSavingStock(false);
+    }
+  };
 
   const saveQuickStock = async (p) => {
     if (!editStock || editStock.id !== p.id) return;
@@ -206,7 +227,11 @@ export default function Dashboard({ session, onNavigate }) {
   }, [ord, rankTab]);
   const rankMax = Math.max(1, ...rankItems.map((x) => x.total || 0));
 
-  const stockList = stockTab === 'critical' ? (stockStats?.critical || []) : (stockStats?.out || []);
+  const stockList = stockTab === 'critical'
+    ? (stockStats?.critical || [])
+    : stockTab === 'out'
+      ? (stockStats?.out || [])
+      : (stockStats?.zeroPrice || []);
   const firstName = (session?.contact || session?.username || '').trim().split(/\s+/)[0];
   const hasAnySection = canOrders || canProducts || canCustomers || canLogs;
 
@@ -351,7 +376,7 @@ export default function Dashboard({ session, onNavigate }) {
                   {canProducts && stockStats && (
                     <span>
                       <b>{nf(stockStats.total, 0)}</b> ürün
-                      {stockStats.zeroPrice > 0 && <> · {stockStats.zeroPrice} fiyatsız</>}
+                      {stockStats.zeroPrice.length > 0 && ` · ${stockStats.zeroPrice.length} fiyatsız`}
                     </span>
                   )}
                 </div>
@@ -415,28 +440,35 @@ export default function Dashboard({ session, onNavigate }) {
               )}
 
               {canProducts && stockStats && (
-                <div className="db-card">
+                <div className="db-card" id="db-stock-card">
                   <div className="db-card-head">
                     <div>
-                      <h2>Stok Takibi</h2>
-                      <p className="db-card-sub">Stok değerine tıklayıp anında güncelleyebilirsiniz</p>
+                      <h2>Stok & Fiyat Takibi</h2>
+                      <p className="db-card-sub">
+                        {stockTab === 'zero'
+                          ? 'Fiyat Gir butonuna tıklayıp anında fiyat tanımlayabilirsiniz'
+                          : 'Stok değerine tıklayıp anında güncelleyebilirsiniz'}
+                      </p>
                     </div>
                     <button
                       type="button"
                       className="db-link-btn"
-                      onClick={() => onNavigate?.('products', { page: 'products', status: stockTab === 'out' ? 'out' : 'all' })}
+                      onClick={() => onNavigate?.('products', { page: 'products', status: stockTab === 'out' ? 'out' : stockTab === 'zero' ? 'zero' : 'all' })}
                     >
                       Ürünler <A.chev size={14} />
                     </button>
                   </div>
 
                   <div className="db-stock-tools">
-                    <div className="db-seg" role="tablist" aria-label="Stok sekmesi">
+                    <div className="db-seg" role="tablist" aria-label="Stok ve fiyat sekmesi">
                       <button type="button" role="tab" aria-selected={stockTab === 'critical'} className={stockTab === 'critical' ? 'is-on' : ''} onClick={() => setStockTab('critical')}>
                         Kritik <b>{stockStats.critical.length}</b>
                       </button>
                       <button type="button" role="tab" aria-selected={stockTab === 'out'} className={stockTab === 'out' ? 'is-on' : ''} onClick={() => setStockTab('out')}>
                         Stokta Yok <b>{stockStats.out.length}</b>
+                      </button>
+                      <button type="button" role="tab" aria-selected={stockTab === 'zero'} className={stockTab === 'zero' ? 'is-on' : ''} onClick={() => setStockTab('zero')}>
+                        Fiyatsız <b>{stockStats.zeroPrice.length}</b>
                       </button>
                     </div>
 
@@ -452,15 +484,24 @@ export default function Dashboard({ session, onNavigate }) {
 
                   {stockList.length === 0 ? (
                     <div className="db-empty">
-                      <b>{stockTab === 'critical' ? 'Kritik stokta ürün yok' : 'Stokta olmayan ürün yok'}</b>
+                      <b>
+                        {stockTab === 'critical'
+                          ? 'Kritik stokta ürün yok'
+                          : stockTab === 'out'
+                            ? 'Stokta olmayan ürün yok'
+                            : 'Fiyatsız ürün yok'}
+                      </b>
                       {stockTab === 'critical'
                         ? `Stok miktarı 1 ile ${thresh} arasında olan ürün bulunmuyor.`
-                        : 'Tüm ürünler şu an stokta görünüyor.'}
+                        : stockTab === 'out'
+                          ? 'Tüm ürünler şu an stokta görünüyor.'
+                          : 'Tüm ürünlerin fiyatı tanımlı.'}
                     </div>
                   ) : (
                     <div className="db-list">
-                      {stockList.slice(0, 7).map((p) => {
-                        const isEditing = editStock?.id === p.id;
+                      {stockList.slice(0, stockTab === 'zero' ? 12 : 7).map((p) => {
+                        const isEditingS = stockTab !== 'zero' && editStock?.id === p.id;
+                        const isEditingP = stockTab === 'zero' && editPrice?.id === p.id;
                         return (
                           <div key={p.id} className="db-stock-row">
                             <div className="db-stock-info">
@@ -468,7 +509,41 @@ export default function Dashboard({ session, onNavigate }) {
                               <small>{[p.stokKodu, p.markaAd, p.unit].filter(Boolean).join(' · ') || '—'}</small>
                             </div>
 
-                            {isEditing ? (
+                            {stockTab === 'zero' ? (
+                              isEditingP ? (
+                                <div className="db-stock-edit">
+                                  <input
+                                    type="number"
+                                    min="0.01"
+                                    step="any"
+                                    autoFocus
+                                    value={editPrice.val}
+                                    onChange={(e) => setEditPrice({ id: p.id, val: e.target.value })}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') saveQuickPrice(p);
+                                      if (e.key === 'Escape') setEditPrice(null);
+                                    }}
+                                    placeholder="0,00"
+                                    aria-label="Yeni fiyat"
+                                  />
+                                  <button type="button" disabled={savingStock} onClick={() => saveQuickPrice(p)} title="Kaydet">
+                                    <A.check size={15} />
+                                  </button>
+                                  <button type="button" className="is-cancel" disabled={savingStock} onClick={() => setEditPrice(null)} title="Vazgeç">
+                                    <A.x size={14} />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="db-stock-qty is-warn"
+                                  onClick={() => setEditPrice({ id: p.id, val: '' })}
+                                  title="Hızlı fiyat gir"
+                                >
+                                  Fiyat Gir
+                                </button>
+                              )
+                            ) : isEditingS ? (
                               <div className="db-stock-edit">
                                 <input
                                   type="number"
@@ -515,14 +590,14 @@ export default function Dashboard({ session, onNavigate }) {
                           </div>
                         );
                       })}
-                      {stockList.length > 7 && (
+                      {stockList.length > (stockTab === 'zero' ? 12 : 7) && (
                         <button
                           type="button"
                           className="db-link-btn"
                           style={{ alignSelf: 'center', marginTop: 4 }}
-                          onClick={() => onNavigate?.('products', { page: 'products', status: stockTab === 'out' ? 'out' : 'all' })}
+                          onClick={() => onNavigate?.('products', { page: 'products', status: stockTab === 'out' ? 'out' : stockTab === 'zero' ? 'zero' : 'all' })}
                         >
-                          +{stockList.length - 7} ürün daha gör
+                          +{stockList.length - (stockTab === 'zero' ? 12 : 7)} ürün daha gör
                         </button>
                       )}
                     </div>

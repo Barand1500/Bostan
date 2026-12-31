@@ -421,6 +421,13 @@ export default function Toolbar({
           <button type="button" className={status === 'out' ? 'is-on' : ''} onClick={() => onStatus('out')}>Stokta Yok</button>
         </div>
 
+        {status === 'zero' && (
+          <span className="pr-chip is-removable" style={{ height: 36, padding: '0 8px 0 13px', fontSize: 13 }}>
+            Fiyatsız ürünler
+            <button type="button" onClick={() => onStatus('all')} aria-label="Fiyatsız filtresini temizle"><I.x size={13} stroke={2.4} /></button>
+          </span>
+        )}
+
         <div className="pr-tabs" role="tablist" aria-label="Fiyat Listeleri">
           <button type="button" role="tab" aria-selected={activeTab === 'standart'} className={activeTab === 'standart' ? 'is-on' : ''} onClick={() => onTab('standart')}>Varsayılan</button>
           {priceLists.map((t) => (

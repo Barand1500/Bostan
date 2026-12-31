@@ -136,6 +136,7 @@ export default function Products({ initialFilter = null } = {}) {
       .filter((p) => {
         if (status === 'in' && !p.inStock) return false;
         if (status === 'out' && p.inStock) return false;
+        if (status === 'zero' && Number(p.price || 0) > 0) return false;
         if (brandFilter != null) {
           const bk = p.markaId != null ? p.markaId : '__none__';
           if (bk !== brandFilter) return false;

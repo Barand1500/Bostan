@@ -265,11 +265,12 @@
   position: relative;
   width: 100%;
   min-height: 196px;
-  max-height: 290px;
   background: #14161a;
   overflow: hidden;
 }
-.cp-hero-wrap.is-scoped .cp-hero-afis { min-height: 152px; max-height: 220px; }
+.cp-hero-afis:not(.has-overlay) { max-height: 290px; }
+.cp-hero-wrap.is-scoped .cp-hero-afis { min-height: 152px; }
+.cp-hero-wrap.is-scoped .cp-hero-afis:not(.has-overlay) { max-height: 220px; }
 .cp-hero-afis.is-clickable { cursor: pointer; }
 .cp-hero-afis > img.cp-hero-afis-bg {
   display: block;
@@ -279,31 +280,35 @@
   max-height: 290px;
   object-fit: cover;
 }
-.cp-hero-afis-ov {
+.cp-hero-afis.has-overlay > img.cp-hero-afis-bg {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  object-fit: cover;
+}
+.cp-hero-afis-ov {
+  position: relative;
+  z-index: 2;
+  min-height: 196px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: flex-start;
   gap: 6px;
-  padding: 22px 26px;
-  background: linear-gradient(0deg, rgb(15 23 42 / .78) 0%, rgb(15 23 42 / .28) 55%, transparent 100%);
+  padding: 24px 30px 30px;
+  background: linear-gradient(0deg, rgb(15 23 42 / .80) 0%, rgb(15 23 42 / .32) 55%, rgb(15 23 42 / .14) 100%);
   color: #fff;
 }
+.cp-hero-wrap.is-scoped .cp-hero-afis-ov { min-height: 152px; padding: 20px 26px; }
 .cp-hero-afis-ov.has-packs {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr);
   align-items: center;
   gap: 18px;
-  background: linear-gradient(90deg, rgb(15 23 42 / .76) 0%, rgb(15 23 42 / .42) 55%, rgb(15 23 42 / .28) 100%);
-}
-@media (max-width: 760px) {
-  .cp-hero-afis-ov.has-packs {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: end;
-    padding: 16px 16px 26px;
-  }
+  background: linear-gradient(90deg, rgb(15 23 42 / .80) 0%, rgb(15 23 42 / .48) 55%, rgb(15 23 42 / .28) 100%);
 }
 .cp-hero-afis-ov h3 {
   margin: 0;
@@ -384,18 +389,34 @@
   .cp-hero-wrap { border-radius: 18px; margin-bottom: 14px; }
   .cp-hero-card {
     grid-template-columns: minmax(0, 1fr);
-    padding: 18px 18px 28px;
-    gap: 14px;
+    padding: 16px 16px 34px;
+    gap: 12px;
     min-height: 0;
   }
-  .cp-hero-media { justify-content: flex-start; }
-  .cp-hero-packs { justify-content: flex-start; }
-  .cp-hero-pack { width: 72px; height: 84px; padding: 6px; border-radius: 12px; }
-  .cp-hero-pack img { height: 50px; }
-  .cp-hero-pack:nth-child(2) { transform: none; }
-  .cp-hero-biglogo { width: 76px; height: 76px; border-radius: 18px; padding: 10px; }
-  .cp-hero-nav { width: 30px; height: 30px; }
-  .cp-hero-nav.is-prev { left: 8px; }
-  .cp-hero-nav.is-next { right: 8px; }
+  .cp-hero-afis { min-height: 150px; }
+  .cp-hero-afis-ov,
+  .cp-hero-afis-ov.has-packs {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 16px 16px 36px;
+    gap: 12px;
+    background: linear-gradient(180deg, rgb(15 23 42 / .64) 0%, rgb(15 23 42 / .56) 55%, rgb(15 23 42 / .76) 100%);
+  }
+  .cp-hero-wrap.is-scoped .cp-hero-card,
+  .cp-hero-wrap.is-scoped .cp-hero-afis-ov { padding: 14px 16px 18px; }
+  .cp-hero-copy { gap: 6px; }
+  .cp-hero-copy h3, .cp-hero-afis-ov h3 { font-size: 18px; line-height: 1.2; }
+  .cp-hero-copy p, .cp-hero-afis-ov p { font-size: 13px; line-height: 1.4; }
+  .cp-hero-cta { height: 34px; padding: 0 14px; font-size: 13px; margin-top: 4px; }
+  .cp-hero-media { justify-content: flex-start; width: 100%; }
+  .cp-hero-packs { justify-content: flex-start; gap: 8px; width: 100%; }
+  .cp-hero-pack { width: 68px; height: 78px; padding: 6px; border-radius: 12px; flex: none; }
+  .cp-hero-pack img { height: 46px; }
+  .cp-hero-pack span { font-size: 9.5px; }
+  .cp-hero-customimg { max-height: 130px; }
+  .cp-hero-biglogo { width: 68px; height: 68px; border-radius: 16px; padding: 8px; }
+  /* Mobilde kaydırma (swipe) ve alt noktalar yeterli; yan oklar içeriğin üstüne binmesin */
+  .cp-hero-nav { display: none; }
+  .cp-hero-dots { bottom: 8px; }
   .cp-announce { padding: 9px 10px 9px 12px; font-size: 13px; border-radius: 12px; }
 }
