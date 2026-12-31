@@ -12,6 +12,8 @@ export const SECTIONS = [
     words: ['site adı', 'isim', 'logo', 'favicon', 'simge', 'ikon', 'varsayılan ürün görseli', 'resim', 'sıfırla', 'kimlik'] },
   { id: 'musteri',  group: 'magaza',  icon: 'layout',   title: 'Müşteri Ekranı',          desc: 'Ürün kartında görünen bilgiler',
     words: ['görünüm', 'ürün kartı', 'gösterim', 'portal', 'liste', 'stok', 'birim'] },
+  { id: 'kampanya', group: 'magaza',  icon: 'megaphone', title: 'Duyuru ve Kampanya',     desc: 'Üst duyuru bandı, marka vitrini',
+    words: ['duyuru', 'kampanya', 'hero', 'banner', 'afiş', 'slayt', 'vitrin', 'marka kampanya', 'fırsat'] },
   { id: 'magaza3d', group: 'magaza',  icon: 'cube',     title: '3D Mağaza',               desc: 'Tema, renkler, reyon düzeni',
     words: ['3d', 'üç boyutlu', 'sanal', 'yürü', 'gez', 'tema', 'renk', 'duvar', 'tavan', 'zemin', 'parke', 'karo', 'beton', 'mozaik', 'raf', 'ışık', 'akşam', 'reyon', 'soğutucu', 'dolap', 'kasiyer', 'led', 'anons', 'afiş', 'koli'] },
   { id: 'siparis',  group: 'magaza',  icon: 'cart',     title: 'Sipariş Kanalları',       desc: 'E-posta, WhatsApp, sepet notu',
@@ -53,6 +55,9 @@ export const FIELD_INDEX = [
   { section: 'musteri', label: 'Stok Miktarı Göster', anchor: 'st-f-gor-stok_miktari' },
   { section: 'musteri', label: 'KDV Oranı Göster', anchor: 'st-f-gor-kdv' },
   { section: 'musteri', label: 'Son Güncelleme Tarihi Göster', anchor: 'st-f-gor-son_guncelleme' },
+  { section: 'kampanya', label: 'Üst Duyuru Bandı', anchor: 'st-f-kmp-duyuru' },
+  { section: 'kampanya', label: 'Kampanya Vitrini (Hero)', anchor: 'st-f-kmp-hero' },
+  { section: 'kampanya', label: 'Kampanya Kartları ve Afişler', anchor: 'st-f-kmp-kartlar' },
   { section: 'magaza3d', label: 'Müşterilere 3D Mağazayı Göster', anchor: 'st-f-m3-acik' },
   { section: 'magaza3d', label: 'Mağaza Tipi (Market / Manav Çarşısı)', anchor: 'st-f-m3-tip' },
   { section: 'magaza3d', label: '3D Mağaza Teması', anchor: 'st-f-m3-tema' },
@@ -102,6 +107,11 @@ export const HELP = {
   musteri: [
     { ico: 'eye', t: 'Bilgileri aç / kapat', d: 'Müşteri portalında ürün kartlarında ve listede hangi ek bilgilerin görüneceğini seçin. İsim, fiyat, birim ve görsel her zaman görünür.' },
     { ico: 'layout', t: 'Canlı önizleme', d: 'Örnek kart, seçimlerinizi anında yansıtır. Kaydet\'e basana kadar müşteriler değişikliği görmez.' },
+  ],
+  kampanya: [
+    { ico: 'megaphone', t: 'Üst duyuru bandı', d: 'Teslimat saati, tatil veya kısa duyurular için müşteri ekranının en üstünde tek satır olarak görünür.' },
+    { ico: 'spark', t: 'Markaya özel kampanya vitrini', d: 'İster marka logosu + ürün önizlemeli zengin kart, ister kendi hazırladığınız özel afiş görseli ekleyin. 2+ aktif kampanya otomatik slayt olur.' },
+    { ico: 'calendar', t: 'Tarih ve akıllı gizlenme', d: 'Başlangıç/bitiş tarihi verirseniz süresi dolan kampanya otomatik gizlenir. Müşteri bir markaya girdiğinde üstte sadece o markanın kampanyası gösterilir.' },
   ],
   magaza3d: [
     { ico: 'cube', t: 'Aç / kapat', d: 'Ana anahtar kapalıyken müşteri ekranında 3D Mağaza düğmesi görünmez; alışverişin geri kalanı aynen çalışır. Buradaki ayarlar saklanır.' },

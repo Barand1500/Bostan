@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom';
 import { useData } from '../context/DataContext';
 import { parseMusteriGorunum } from '../utils/musteriGorunum';
 import { parseMagaza3d } from '../utils/magaza3d';
+import { parseKampanya } from '../utils/kampanya';
+import { AnnouncementBar, CampaignHero } from './customer/CampaignBanner';
 import useCatalog, { ancestorsOf, kidsOf } from './customer/useCatalog';
 import useSpotlight from './customer/useSpotlight';
 import { ShelfItem, ListRow, ListFrame, Money } from './customer/Items';
@@ -151,6 +153,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const dv = useMemo(() => defaultVisual(siteSettings), [siteSettings]);
   // 3D Mağaza ayarları (Ayarlar > 3D Mağaza); kayıt yoksa eski Müşteri Ekranı anahtarına bakılır
   const m3d = useMemo(() => parseMagaza3d(siteSettings?.magaza3d_ayarlari, gorunum.magaza3d), [siteSettings?.magaza3d_ayarlari, gorunum.magaza3d]);
+  const kampanya = useMemo(() => parseKampanya(siteSettings?.kampanya_ayarlari), [siteSettings?.kampanya_ayarlari]);
 
   const [search, setSearch] = useState('');
   const [catId, setCatIdRaw] = useState(() => readLS('cp2_cat', null));
@@ -909,6 +912,33 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
 
         {/* ===== Ürünler ===== */}
         <main className="cp-main" ref={mainRef} data-view={view} onKeyDown={onGridKey}>
+          <AnnouncementBar duyuru={kampanya.duyuru} />
+          <CampaignHero
+            hero={kampanya.hero}
+            products={products}
+            markalar={markalar}
+            activeBrands={brands}
+            activeCatId={activeCatId}
+            searchQuery={q}
+            dealsOn={dealsOn}
+            onAction={(card) => {
+              setSearch('');
+              if (card.hedefTip === 'marka' && card.hedefId) {
+                setCatId(null);
+                setOnlyDeals(false);
+                setBrands([Number(card.hedefId)]);
+              } else if (card.hedefTip === 'kategori' && card.hedefId) {
+                setBrands([]);
+                setOnlyDeals(false);
+                pickCat(Number(card.hedefId));
+              } else if (card.hedefTip === 'firsatlar') {
+                setCatId(null);
+                setBrands([]);
+                setOnlyDeals(true);
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
           <div className="cp-bar">
             <div className="cp-bar-title">
               {crumbs.length > 0 && (

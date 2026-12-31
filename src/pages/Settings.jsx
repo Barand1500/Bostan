@@ -8,6 +8,7 @@ import SettingsNav from './settings/Nav';
 import HelpSheet, { HelpBody } from './settings/help';
 import FirmaSection from './settings/FirmaSection';
 import MusteriSection from './settings/MusteriSection';
+import KampanyaSection from './settings/KampanyaSection';
 import Magaza3DSection from './settings/Magaza3DSection';
 import SiparisSection from './settings/SiparisSection';
 import KartSection from './settings/KartSection';
@@ -41,7 +42,7 @@ const PaneHost = memo(function PaneHost({ Pane }) {
 });
 
 const PANES = {
-  firma: FirmaSection, musteri: MusteriSection, magaza3d: Magaza3DSection, siparis: SiparisSection, kart: KartSection,
+  firma: FirmaSection, musteri: MusteriSection, kampanya: KampanyaSection, magaza3d: Magaza3DSection, siparis: SiparisSection, kart: KartSection,
   para: ParaBirimiSection, fiyat: FiyatSection, iskonto: IskontoSection,
   kategori: KategoriSection, marka: MarkaSection,
   gorsel: GorselSection, yedek: YedekSection, log: LogSection, lisans: LisansSection,

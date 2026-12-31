@@ -230,8 +230,10 @@ const ensurePricingMigration = async (_req, res, next) => {
 // Uploads klasörleri
 const uploadsUrunDir = path.join(__dirname, 'uploads', 'urunler');
 const uploadsMarkaDir = path.join(__dirname, 'uploads', 'markalar');
+const uploadsKampanyaDir = path.join(__dirname, 'uploads', 'kampanyalar');
 if (!fs.existsSync(uploadsUrunDir)) fs.mkdirSync(uploadsUrunDir, { recursive: true });
 if (!fs.existsSync(uploadsMarkaDir)) fs.mkdirSync(uploadsMarkaDir, { recursive: true });
+if (!fs.existsSync(uploadsKampanyaDir)) fs.mkdirSync(uploadsKampanyaDir, { recursive: true });
 
 // Statik dosya sunumu (/api/uploads production'da nginx proxy ile backend'e gider)
 const uploadsStatic = express.static(path.join(__dirname, 'uploads'));
@@ -392,8 +394,23 @@ const markaStorage = multer.diskStorage({
     cb(null, `marka_${Date.now()}${ext}`);
   }
 });
+const kampanyaStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    try {
+      if (!fs.existsSync(uploadsKampanyaDir)) fs.mkdirSync(uploadsKampanyaDir, { recursive: true });
+      cb(null, uploadsKampanyaDir);
+    } catch (err) {
+      cb(err);
+    }
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname) || '.jpg';
+    cb(null, `kampanya_${Date.now()}${ext}`);
+  }
+});
 const uploadUrun = multer({ storage: urunStorage, limits: { fileSize: 5 * 1024 * 1024 } });
 const uploadMarka = multer({ storage: markaStorage, limits: { fileSize: 5 * 1024 * 1024 } });
+const uploadKampanya = multer({ storage: kampanyaStorage, limits: { fileSize: 8 * 1024 * 1024 } });
 
 // Ürün görseli yükleme
 app.post('/api/upload/urun', uploadUrun.single('gorsel'), (req, res) => {
@@ -407,6 +424,13 @@ app.post('/api/upload/marka', uploadMarka.single('gorsel'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Dosya yüklenemedi.' });
   try { fs.chmodSync(req.file.path, 0o644); } catch {}
   res.json({ url: `/uploads/markalar/${req.file.filename}` });
+});
+
+// Kampanya afişi / görseli yükleme
+app.post('/api/upload/kampanya', uploadKampanya.single('gorsel'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Dosya yüklenemedi.' });
+  try { fs.chmodSync(req.file.path, 0o644); } catch {}
+  res.json({ url: `/uploads/kampanyalar/${req.file.filename}` });
 });
 
 // Veritabani Baglantisi
