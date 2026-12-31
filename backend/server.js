@@ -577,7 +577,7 @@ app.get('/api/ayarlar', (req, res) => {
 
 // Çift yanıt gönderme ve çökme hatası düzeltildi (Promise.all yapısına geçildi)
 app.put('/api/ayarlar', async (req, res) => {
-  const { site_adi, logo, favicon, gorsel_kayit_tipi, iskonto_sirasi, varsayilan_urun_resmi, varsayilan_gorsel_tipi, varsayilan_gorsel_url, musteri_gorunum_ayarlari, magaza3d_ayarlari, stok_yok_goster, stok_yok_tipi, stok_yok_mesaj, stok_yok_gorsel, stok_yok_konum, stok_yok_metin_kalin, stok_yok_gorsel_boyut, stok_yok_metin_arkaplan, stok_yok_metin_renk, siparis_eposta, siparis_whatsapp, siparis_notu } = req.body;
+  const { site_adi, logo, favicon, gorsel_kayit_tipi, iskonto_sirasi, varsayilan_urun_resmi, varsayilan_gorsel_tipi, varsayilan_gorsel_url, musteri_gorunum_ayarlari, magaza3d_ayarlari, kampanya_ayarlari, stok_yok_goster, stok_yok_tipi, stok_yok_mesaj, stok_yok_gorsel, stok_yok_konum, stok_yok_metin_kalin, stok_yok_gorsel_boyut, stok_yok_metin_arkaplan, stok_yok_metin_renk, siparis_eposta, siparis_whatsapp, siparis_notu } = req.body;
   const updates = [];
   if (siparis_eposta !== undefined) updates.push(['siparis_eposta', String(siparis_eposta).trim()]);
   if (siparis_whatsapp !== undefined) updates.push(['siparis_whatsapp', String(siparis_whatsapp).trim()]);
@@ -603,6 +603,7 @@ app.put('/api/ayarlar', async (req, res) => {
   if (varsayilan_gorsel_url !== undefined) updates.push(['varsayilan_gorsel_url', varsayilan_gorsel_url]);
   if (musteri_gorunum_ayarlari !== undefined) updates.push(['musteri_gorunum_ayarlari', typeof musteri_gorunum_ayarlari === 'string' ? musteri_gorunum_ayarlari : JSON.stringify(musteri_gorunum_ayarlari)]);
   if (magaza3d_ayarlari !== undefined) updates.push(['magaza3d_ayarlari', typeof magaza3d_ayarlari === 'string' ? magaza3d_ayarlari : JSON.stringify(magaza3d_ayarlari)]);
+  if (kampanya_ayarlari !== undefined) updates.push(['kampanya_ayarlari', typeof kampanya_ayarlari === 'string' ? kampanya_ayarlari : JSON.stringify(kampanya_ayarlari)]);
   if (stok_yok_goster !== undefined) updates.push(['stok_yok_goster', stok_yok_goster]);
   if (stok_yok_tipi !== undefined) updates.push(['stok_yok_tipi', stok_yok_tipi]);
   if (stok_yok_mesaj !== undefined) updates.push(['stok_yok_mesaj', stok_yok_mesaj]);
@@ -623,6 +624,7 @@ app.put('/api/ayarlar', async (req, res) => {
     iskonto_sirasi: 'İndirim Öncelik Sırası',
     varsayilan_urun_resmi: 'Varsayılan Ürün Görseli',
     varsayilan_gorsel_tipi: 'Varsayılan Görsel Tipi',
+    kampanya_ayarlari: 'Duyuru ve Kampanya',
     varsayilan_gorsel_url: 'Varsayılan Görsel',
     musteri_gorunum_ayarlari: 'Müşteri Ekranı Görünümü',
     magaza3d_ayarlari: '3D Mağaza Ayarları',
