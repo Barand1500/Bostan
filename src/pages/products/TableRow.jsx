@@ -303,7 +303,7 @@ function TableRow({ p, r, selected = false, onToggleSelect, flash, editing, onSt
             className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`}
             display={
               <div className="pr-stock-cell">
-                <span>{p.stokMiktari != null ? `Mik: ${p.stokMiktari}` : 'Mik —'}</span>
+                <span>{p.stokMiktari != null ? `Mik: ${p.stokMiktari}` : (p.inStock ? 'Sınırsız' : 'Mik —')}</span>
                 {packCheck && (
                   <small className={`pr-qty-pack${packCheck.exact ? '' : ' is-warn'}`} title={packCheck.warning || packCheck.summary}>
                     {!packCheck.exact && <I.alert size={11} />}
@@ -313,10 +313,10 @@ function TableRow({ p, r, selected = false, onToggleSelect, flash, editing, onSt
               </div>
             }
           >
-            {({ close }) => <StockPanel qty={p.stokMiktari} pack={pack} notify={notify} close={close} onSave={(qty) => up({ stok_miktari: qty })} />}
+            {({ close }) => <StockPanel qty={p.stokMiktari} pack={pack} notify={notify} close={close} onSave={(qty) => up(qty === null && p.stokMiktari != null ? { stok_miktari: null, inStock: true } : { stok_miktari: qty })} />}
           </PopCell>
         ) : (
-          <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok Miktarı" display={`Mik: ${p.stokMiktari}`} empty="Mik —" onCommit={(v) => up({ stok_miktari: v === '' ? null : parseFloat(v) })} />
+          <TextCell r={r} c={COLS.miktar} value={p.stokMiktari} kind="qty" className={`pr-c-qty${p.stokMiktari != null && p.stokMiktari <= 0 ? ' is-zero' : ''}`} title="Stok Miktarı" display={`Mik: ${p.stokMiktari}`} empty={p.inStock ? 'Sınırsız' : 'Mik —'} onCommit={(v) => { const qty = v === '' ? null : parseFloat(v); up(qty === null && p.stokMiktari != null ? { stok_miktari: null, inStock: true } : { stok_miktari: qty }); }} />
         )}
       </td>
 

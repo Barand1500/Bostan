@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
+import { buildUnitCarpanMap, maxQtyForUnit } from './cart';
 import { describeUnits, nameText, pickDefaultUnit, specRows } from './facts';
 import Packshot from './Packshot';
 import QtyControl from './QtyControl';
@@ -133,12 +134,14 @@ function UnitPicker({ ds, d, onSel, top = false }) {
           <p className="cp-umenu-h">Birim seçin</p>
           {ds.map((x) => {
             const on = x.idx === d.idx;
+            const unavail = x.unitFitsStock === false;
             return (
-              <button key={x.idx} type="button" role="option" aria-selected={on} className={`cp-uopt${on ? ' is-on' : ''}`} onClick={(e) => pick(e, x.idx)}>
+              <button key={x.idx} type="button" role="option" aria-selected={on} disabled={unavail} className={`cp-uopt${on ? ' is-on' : ''}${unavail ? ' is-unavail' : ''}`} onClick={(e) => !unavail && pick(e, x.idx)}>
                 <span className="cp-uopt-ico"><UnitIcon pack={x.pr.carpan > 1} size={16} /></span>
                 <span className="cp-uopt-name">
                   <b>{unitLabel(x)}</b>
                   {x.pr.carpan > 1 && <small>{packMark(x)}</small>}
+                  {unavail && <em className="cp-uopt-no">Stok yetersiz</em>}
                 </span>
                 <Money n={x.priceMain.n} sym={x.pr.sembol} />
                 <span className="cp-uopt-tick">{on && <Ico.check size={13} />}</span>
@@ -219,9 +222,9 @@ function Tag({ p, d, ds, ctx, onSel, onOpen }) {
   );
 }
 
-/** Stokta yok: ekle düğmesinin yerinde duran kırmızı etiket */
-export function OutTag({ className = '' }) {
-  return <span className={`cp-out${className ? ` ${className}` : ''}`}><Ico.ban size={13} stroke={2.4} />Stokta Yok</span>;
+/** Stokta yok / yetersiz: ekle düğmesinin yerinde duran kırmızı etiket */
+export function OutTag({ className = '', label = 'Stokta Yok' }) {
+  return <span className={`cp-out${className ? ` ${className}` : ''}`}><Ico.ban size={13} stroke={2.4} />{label}</span>;
 }
 
 function IdChip({ f, hit, icon = false }) {
@@ -240,13 +243,16 @@ function useUnits({ p, ozelList, isCustomList, cartQ, ctx }) {
     () => describeUnits({ p, ozelList, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order, gorunum }),
     [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum],
   );
-  // Sepette olan birim seçili başlar; yoksa panel ayarındaki (Adet / Koli) varsayılan birim
+  // Sepette olan birim seçili başlar; yoksa panel ayarındaki (Adet / Koli) stokun yettiği varsayılan birim
   const [userSel, setUserSel] = useState(null);
   const auto = ds.find(x => cartQ?.[x.unitKey] > 0) || pickDefaultUnit(ds, gorunum?.fiyat_gosterim) || ds[0];
-  const d = (userSel != null ? ds.find(x => x.idx === userSel) : null) || auto;
+  const picked = userSel != null ? ds.find(x => x.idx === userSel && x.unitFitsStock !== false) : null;
+  const d = picked || auto;
   const qty = cartQ?.[d.unitKey] || 0;
   const inCart = !!cartQ && Object.values(cartQ).some(v => v > 0);
-  return { ds, d, setSel: setUserSel, qty, inCart };
+  const unitCarpanMap = useMemo(() => buildUnitCarpanMap(p, ozelList), [p, ozelList]);
+  const maxQty = maxQtyForUnit({ p, unitKey: d.unitKey, carpan: d.pr.carpan, cartUnits: cartQ, unitCarpanMap });
+  return { ds, d, setSel: setUserSel, qty, inCart, maxQty };
 }
 
 /*
@@ -308,7 +314,7 @@ const KUNYE_ICON = {
 const KUNYE_SHORT = { koli: 'Koli Çarpanı' };
 
 /** Kartın arka yüzü: ad, künye (ikonlu satırlar, patronun sırası), barkod çizimi, altta miktar ve ürün sayfası */
-function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
+function Rear({ p, d, ctx, qty, maxQty, flipped, onFlip, out }) {
   const rows = specRows(d);
   const barkod = d.facts.find(f => f.k === 'barkod')?.v;
   const openPage = () => ctx.onOpen(p.id, d.idx, null);
@@ -344,7 +350,9 @@ function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
       <footer className="cp-rear-foot">
         {out
           ? <OutTag />
-          : <QtyControl qty={qty} unit={d.cartUnit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+          : d.unitFitsStock === false && qty === 0
+            ? <OutTag label="Stok Yetersiz" />
+            : <QtyControl qty={qty} max={maxQty} unit={d.cartUnit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         <button type="button" className="cp-rear-open" onClick={openPage} aria-label="Ürün sayfası" title="Ürün sayfası"><Ico.open size={17} /></button>
       </footer>
     </div>
@@ -352,11 +360,12 @@ function Rear({ p, d, ctx, qty, flipped, onFlip, out }) {
 }
 
 export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, cartQ, ctx, index = 0, eager = false, flipped = false }) {
-  const { ds, d, setSel, qty, inCart } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
+  const { ds, d, setSel, qty, inCart, maxQty } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
   const { ref, rearOn } = useCardTurn(flipped);
   const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
   const flip = ctx.onFlip ? () => ctx.onFlip(p.id) : null;
   const out = p.inStock === false;
+  const noUnitStock = !out && d.unitFitsStock === false && qty === 0;
   return (
     <article ref={ref} className={`cp-item${inCart && !out ? ' is-in' : ''}${out ? ' is-out' : ''}${flipped ? ' is-flipped' : ''}`} data-pid={p.id} data-glow="" style={{ '--i': index }}>
       <div className="cp-front" inert={flipped || undefined}>
@@ -371,11 +380,13 @@ export const ShelfItem = memo(function ShelfItem({ p, ozelList, isCustomList, ca
         <div className="cp-clip">
           {out
             ? <OutTag />
-            : <QtyControl qty={qty} unit={d.cartUnit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+            : noUnitStock
+              ? <OutTag label="Stok Yetersiz" />
+              : <QtyControl qty={qty} max={maxQty} unit={d.cartUnit} variant="dot" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         </div>
         <Tag p={p} d={d} ds={ds} ctx={ctx} onSel={setSel} onOpen={open} />
       </div>
-      {flip && rearOn && <Rear p={p} d={d} ctx={ctx} qty={qty} flipped={flipped} onFlip={flip} out={out} />}
+      {flip && rearOn && <Rear p={p} d={d} ctx={ctx} qty={qty} maxQty={maxQty} flipped={flipped} onFlip={flip} out={out} />}
     </article>
   );
 });
@@ -411,7 +422,7 @@ export function ListFrame({ gorunum, children }) {
 }
 
 export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ, ctx, index = 0, eager = false }) {
-  const { ds, d, setSel, qty, inCart } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
+  const { ds, d, setSel, qty, inCart, maxQty } = useUnits({ p, ozelList, isCustomList, cartQ, ctx });
   const open = (e) => ctx.onOpen(p.id, d.idx, e.currentTarget);
   const by = new Map(d.facts.map(f => [f.k, f]));
   const cell = (c) => {
@@ -423,6 +434,7 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
     return <span key={c.k} className={`cp-row-c is-${c.k}${f ? '' : ' is-empty'}`}>{body}</span>;
   };
   const out = p.inStock === false;
+  const noUnitStock = !out && d.unitFitsStock === false && qty === 0;
   return (
     <article className={`cp-row${inCart && !out ? ' is-in' : ''}${out ? ' is-out' : ''}`} data-pid={p.id} style={{ '--i': index }}>
       <button type="button" className="cp-row-img" onClick={open} aria-label={`${p.name}: ürün sayfası`}>
@@ -439,7 +451,9 @@ export const ListRow = memo(function ListRow({ p, ozelList, isCustomList, cartQ,
         <div className="cp-row-buy">
           {out
             ? <OutTag />
-            : <QtyControl qty={qty} unit={d.cartUnit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
+            : noUnitStock
+              ? <OutTag label="Stok Yetersiz" />
+              : <QtyControl qty={qty} max={maxQty} unit={d.cartUnit} variant="pill" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />}
         </div>
       </div>
     </article>

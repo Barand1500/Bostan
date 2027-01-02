@@ -13,7 +13,8 @@ export default function ExcelImportModal({ onClose }) {
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
   const [skipZero, setSkipZero] = useState(false);
-  const [syncStock, setSyncStock] = useState(true);
+  const [zeroStockMode, setZeroStockMode] = useState('out'); // 'out' | 'unlimited'
+  const [negStockMode, setNegStockMode] = useState('out');   // 'out' | 'unlimited'
   const [useKoliAsCarpan, setUseKoliAsCarpan] = useState(true);
   const [overwriteImages, setOverwriteImages] = useState(false);
   const [progress, setProgress] = useState('');
@@ -82,6 +83,18 @@ export default function ExcelImportModal({ onClose }) {
       for (let start = 0; start < effectiveRows.length; start += CHUNK) {
         const chunk = effectiveRows.slice(start, start + CHUNK).map((row) => {
           const item = { ...row };
+          const rq = item.stok_miktari != null ? Number(item.stok_miktari) : null;
+          if (rq !== null && Number.isFinite(rq)) {
+            if (rq === 0) {
+              if (zeroStockMode === 'unlimited') { item.stok_miktari = null; item.stok_durumu = true; }
+              else { item.stok_miktari = 0; item.stok_durumu = false; }
+            } else if (rq < 0) {
+              if (negStockMode === 'unlimited') { item.stok_miktari = null; item.stok_durumu = true; }
+              else { item.stok_miktari = 0; item.stok_durumu = false; }
+            } else {
+              item.stok_durumu = true;
+            }
+          }
           if (item.gorsel_data_url && !overwriteImages && row.existing?.image) {
             delete item.gorsel_data_url;
           }
@@ -92,7 +105,7 @@ export default function ExcelImportModal({ onClose }) {
         const res = await fetch('/api/urunler/toplu-import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, syncStockStatus: syncStock, useKoliAsCarpan, overwriteImages } }),
+          body: JSON.stringify({ items: chunk, options: { skipZeroPrice: skipZero, zeroStockMode, negStockMode, useKoliAsCarpan, overwriteImages } }),
         });
         const rawText = await res.text();
         let data = null;
@@ -157,6 +170,8 @@ export default function ExcelImportModal({ onClose }) {
   if (step === 'preview') {
     const newCount = effectiveRows.filter((r) => !r.existing).length;
     const updCount = effectiveRows.length - newCount;
+    const zeroStockCount = effectiveRows.filter((r) => r.stok_miktari !== null && r.stok_miktari !== undefined && Number(r.stok_miktari) === 0).length;
+    const negStockCount = effectiveRows.filter((r) => r.stok_miktari !== null && r.stok_miktari !== undefined && Number(r.stok_miktari) < 0).length;
     const existingUnitSet = new Set((units || []).map((u) => String(u.name || '').trim().toLocaleLowerCase('tr-TR')));
     const newUnits = [...new Set(effectiveRows.map((r) => r.birim_adi).filter(Boolean))].filter((u) => !existingUnitSet.has(u.trim().toLocaleLowerCase('tr-TR')));
     const fmt = (v) => Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
@@ -180,11 +195,30 @@ export default function ExcelImportModal({ onClose }) {
 
         <div className="pr-xl-opts">
           <label className="pr-check-opt"><input type="checkbox" checked={skipZero} onChange={(e) => setSkipZero(e.target.checked)} /><span className="pr-check" /> <em>Fiyatı 0 olanları atla{meta?.zeroPriceCount ? ` (${meta.zeroPriceCount})` : ''}</em></label>
-          <label className="pr-check-opt"><input type="checkbox" checked={syncStock} onChange={(e) => setSyncStock(e.target.checked)} /><span className="pr-check" /> <em>Stok miktarı 0 veya altı olanları &ldquo;Yok&rdquo; yap</em></label>
           <label className="pr-check-opt"><input type="checkbox" checked={useKoliAsCarpan} onChange={(e) => setUseKoliAsCarpan(e.target.checked)} /><span className="pr-check" /> <em>Adet biriminde koli içi adedi &gt; 1 olanları Koli (çarpanlı) olarak aktar</em></label>
           {meta?.imageCount > 0 && (
             <label className="pr-check-opt"><input type="checkbox" checked={overwriteImages} onChange={(e) => setOverwriteImages(e.target.checked)} /><span className="pr-check" /> <em>Mevcut ürün görsellerinin üzerine yaz (kapalıysa yalnızca görselsiz/yeni ürünlere eklenir)</em></label>
           )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', marginTop: 6, paddingTop: 10, borderTop: '1px solid var(--bx-line)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--bx-ink-2)' }}>
+                Stoku 0 gelenler{zeroStockCount > 0 ? ` (${zeroStockCount})` : ''}:
+              </span>
+              <div className="pr-seg" role="group" aria-label="Stoku 0 gelenler" style={{ height: 34, padding: 3, borderRadius: 11 }}>
+                <button type="button" style={{ height: 28, padding: '0 11px', fontSize: 12.5, borderRadius: 8 }} className={zeroStockMode === 'out' ? 'is-on' : ''} onClick={() => setZeroStockMode('out')}>Stokta Yok (0)</button>
+                <button type="button" style={{ height: 28, padding: '0 11px', fontSize: 12.5, borderRadius: 8 }} className={zeroStockMode === 'unlimited' ? 'is-on' : ''} onClick={() => setZeroStockMode('unlimited')}>Sınırsız (Var)</button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--bx-ink-2)' }}>
+                Stoku eksi (−) gelenler{negStockCount > 0 ? ` (${negStockCount})` : ''}:
+              </span>
+              <div className="pr-seg" role="group" aria-label="Stoku eksi gelenler" style={{ height: 34, padding: 3, borderRadius: 11 }}>
+                <button type="button" style={{ height: 28, padding: '0 11px', fontSize: 12.5, borderRadius: 8 }} className={negStockMode === 'out' ? 'is-on' : ''} onClick={() => setNegStockMode('out')}>Stokta Yok (0)</button>
+                <button type="button" style={{ height: 28, padding: '0 11px', fontSize: 12.5, borderRadius: 8 }} className={negStockMode === 'unlimited' ? 'is-on' : ''} onClick={() => setNegStockMode('unlimited')}>Sınırsız (Var)</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="pr-xl-table">
@@ -194,7 +228,20 @@ export default function ExcelImportModal({ onClose }) {
             </thead>
             <tbody>
               {effectiveRows.slice(0, 100).map((r, i) => {
-                const stokVar = syncStock && r.stok_miktari != null ? r.stok_miktari > 0 : r.stok_durumu;
+                const rawQty = r.stok_miktari != null ? Number(r.stok_miktari) : null;
+                let previewQty = rawQty;
+                let stokVar = r.stok_durumu !== false;
+                if (rawQty !== null && Number.isFinite(rawQty)) {
+                  if (rawQty === 0) {
+                    if (zeroStockMode === 'unlimited') { previewQty = null; stokVar = true; }
+                    else { previewQty = 0; stokVar = false; }
+                  } else if (rawQty < 0) {
+                    if (negStockMode === 'unlimited') { previewQty = null; stokVar = true; }
+                    else { previewQty = 0; stokVar = false; }
+                  } else {
+                    stokVar = true;
+                  }
+                }
                 return (
                   <tr key={i}>
                     <td className="mute">{i + 1}</td>
@@ -214,7 +261,10 @@ export default function ExcelImportModal({ onClose }) {
                     <td className="r nw"><b>{fmt(parseFloat(r.fiyat) || 0)}</b></td>
                     <td className="nw">{r.kdv_orani != null ? `%${r.kdv_orani}` : '—'}{r.iskonto_orani ? ` / %${r.iskonto_orani}` : ''}</td>
                     <td className="mute">{r.marka_adi || '—'}{r.alt_kategori ? ` › ${r.alt_kategori}` : ''}</td>
-                    <td className="nw"><span className={stokVar ? 'pr-tag is-ok' : 'pr-tag is-bad'}>{stokVar ? 'Var' : 'Yok'}</span>{r.stok_miktari != null && <span className="mute"> ({r.stok_miktari})</span>}</td>
+                    <td className="nw">
+                      <span className={stokVar ? 'pr-tag is-ok' : 'pr-tag is-bad'}>{stokVar ? 'Var' : 'Yok'}</span>
+                      <span className="mute"> ({previewQty != null ? previewQty : (stokVar ? 'Sınırsız' : '—')})</span>
+                    </td>
                     <td className="nw">{r.existing ? <span className="pr-tag is-upd">Güncelle</span> : <span className="pr-tag is-new">Yeni</span>}</td>
                   </tr>
                 );

@@ -9,16 +9,20 @@ import { fmtQty, parseQty } from './cart';
  *   variant="line": sepet satırı ve kartın künyesi (hep ayarlayıcı; 1'de eksi çöp kutusu olur)
  *   variant="big":  ürün sayfası (hep ayarlayıcı, 1'in altına inmez)
  */
-export default function QtyControl({ qty, unit, onChange, variant = 'dot', min = 0 }) {
+export default function QtyControl({ qty, unit, onChange, variant = 'dot', min = 0, max = Infinity }) {
   const [draft, setDraft] = useState(null);
   const u = String(unit || 'adet').toLocaleLowerCase('tr-TR');
   const always = variant === 'line' || variant === 'big';
+  const hasMax = Number.isFinite(max);
+  const atMax = hasMax && qty >= max - 1e-9;
 
   if (!qty && !always) {
+    const noRoom = hasMax && max <= 0;
+    const stepAdd = hasMax && max > 0 && max < 1 ? max : 1;
     return (
-      <button type="button" className={`cp-add is-${variant}`} data-act="inc" onClick={(e) => onChange(1, e.currentTarget)} aria-label={`Sepete ekle (1 ${u})`}>
+      <button type="button" className={`cp-add is-${variant}`} data-act="inc" disabled={noRoom} onClick={(e) => onChange(stepAdd, e.currentTarget)} aria-label={noRoom ? 'Stok yetersiz' : `Sepete ekle (${fmtQty(stepAdd)} ${u})`}>
         <Ico.plus size={variant === 'dot' ? 18 : 16} stroke={2.4} />
-        {variant === 'pill' && <span>Ekle</span>}
+        {variant === 'pill' && <span>{noRoom ? 'Stok Sınırı' : 'Ekle'}</span>}
       </button>
     );
   }
@@ -31,6 +35,10 @@ export default function QtyControl({ qty, unit, onChange, variant = 'dot', min =
     if (Number.isFinite(n)) onChange(Math.max(min, n));
   };
   const trash = variant !== 'big' && qty <= 1;
+  const incNext = () => {
+    const target = qty + 1;
+    return hasMax ? Math.min(max, target) : target;
+  };
 
   return (
     <div className={`cp-step is-${variant}`}>
@@ -53,7 +61,7 @@ export default function QtyControl({ qty, unit, onChange, variant = 'dot', min =
         />
         <span>{u}</span>
       </label>
-      <button type="button" data-act="inc" onClick={(e) => onChange(qty + 1, e.currentTarget)} aria-label="Arttır">
+      <button type="button" data-act="inc" disabled={atMax} onClick={(e) => onChange(incNext(), e.currentTarget)} aria-label={atMax ? 'Stok sınırına ulaşıldı' : 'Arttır'} title={atMax ? `En fazla ${fmtQty(max)} ${u}` : undefined}>
         <Ico.plus size={15} stroke={2.4} />
       </button>
     </div>

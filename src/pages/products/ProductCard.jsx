@@ -76,7 +76,9 @@ function ProductCard({ p, index, selected = false, onToggleSelect, catById, sett
           </PopCell>
           <Switch on={p.inStock} onChange={(v) => onToggleStock(p, v)} label={`${p.name} stok durumu`} showLabel={false} />
         </div>
-        {p.stokMiktari != null && <span className={`pr-qty${p.stokMiktari <= 0 ? ' is-zero' : ''}`}>Mik: {p.stokMiktari}</span>}
+        {p.stokMiktari != null
+          ? <span className={`pr-qty${p.stokMiktari <= 0 ? ' is-zero' : ''}`}>Mik: {p.stokMiktari}</span>
+          : p.inStock && <span className="pr-qty">Sınırsız</span>}
         {packCheck && (
           <small className={`pr-qty-pack${packCheck.exact ? '' : ' is-warn'}`} title={packCheck.warning || packCheck.summary}>
             {!packCheck.exact && <I.alert size={11} />}

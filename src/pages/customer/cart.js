@@ -6,6 +6,65 @@ import { computePricing, fmtNum, resolveActivePriceList } from './pricing.js';
  * Fiyatlar sepette saklanmaz; her açılışta güncel ürün verisinden yeniden hesaplanır.
  */
 export const unitKeyOf = (ozelFiyat) => (ozelFiyat && ozelFiyat.id != null ? String(ozelFiyat.id) : 'b');
+export const VIRTUAL_BASE_KEY = '__adet__';
+
+/**
+ * Ürünün sayısal stok sınırı (temel birim cinsinden):
+ * - inStock === false → 0 (satılamaz)
+ * - stokMiktari NULL / boş → Infinity (sınırsız)
+ * - sayısal değer → max(0, stokMiktari)
+ */
+export function productStockLimit(p) {
+  if (!p || p.inStock === false) return 0;
+  if (p.stokMiktari === null || p.stokMiktari === undefined || p.stokMiktari === '') return Infinity;
+  const n = Number(p.stokMiktari);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n * 1000) / 1000) : Infinity;
+}
+
+/** Verilen çarpanlı birim (ör. Koli ×20) mevcut stoka en az 1 adet sığıyor mu? */
+export function unitFitsStock(p, carpan = 1) {
+  const limit = productStockLimit(p);
+  if (!Number.isFinite(limit)) return true;
+  const c = Number(carpan) > 0 ? Number(carpan) : 1;
+  return c > 1 ? limit + 1e-9 >= c : limit > 0;
+}
+
+export function buildUnitCarpanMap(p, ozelList) {
+  const map = new Map();
+  const list = Array.isArray(ozelList) && ozelList.length > 0 ? ozelList : null;
+  if (list) {
+    list.forEach((f) => {
+      const c = parseFloat(f.carpan) > 0 ? parseFloat(f.carpan) : 1;
+      map.set(unitKeyOf(f), c);
+    });
+  }
+  map.set('b', parseFloat(p?.carpan) > 0 ? parseFloat(p.carpan) : 1);
+  map.set(VIRTUAL_BASE_KEY, 1);
+  return map;
+}
+
+/**
+ * Belirli bir birim satırı için sepete konulabilecek en fazla miktar (diğer birimlerdeki mevcut sepet miktarını düşerek).
+ * Çarpan > 1 (Koli/Paket/Teneke vb.) ise tam sayıya aşağı yuvarlanır; çarpan <= 1 ise ondalıklı (Kg) desteklenir.
+ */
+export function maxQtyForUnit({ p, unitKey, carpan = 1, cartUnits = null, unitCarpanMap = null }) {
+  const limit = productStockLimit(p);
+  if (!Number.isFinite(limit)) return Infinity;
+  const c = Number(carpan) > 0 ? Number(carpan) : 1;
+  let usedByOthers = 0;
+  if (cartUnits && typeof cartUnits === 'object') {
+    for (const [k, q] of Object.entries(cartUnits)) {
+      if (k === unitKey) continue;
+      const n = Number(q) || 0;
+      if (n <= 0) continue;
+      const oc = unitCarpanMap ? (unitCarpanMap.get(k) || 1) : 1;
+      usedByOthers += n * oc;
+    }
+  }
+  const rem = Math.max(0, Math.round((limit - usedByOthers) * 1000) / 1000);
+  if (c > 1) return Math.floor((rem + 1e-9) / c);
+  return rem;
+}
 
 export const cartStorageKey = (customerId) => `cp2_cart_${customerId}`;
 
@@ -57,18 +116,34 @@ export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = f
   const lines = [];
   Object.entries(cart).forEach(([pid, units]) => {
     const p = productById.get(Number(pid));
+    const { list, isCustomList } = p ? resolveActivePriceList(p, ozelFiyatlar, hasFiyatTanimi) : { list: null, isCustomList: false };
+    const unitCarpanMap = p ? buildUnitCarpanMap(p, list) : null;
+    const stockLimit = p ? productStockLimit(p) : 0;
+    let totalUsedBase = 0;
+    if (p && units) {
+      Object.entries(units).forEach(([uk, q]) => {
+        const n = Number(q) || 0;
+        if (n > 0) totalUsedBase += n * (unitCarpanMap?.get(uk) || 1);
+      });
+    }
+    const prodOverStock = Number.isFinite(stockLimit) && totalUsedBase > stockLimit + 1e-9;
+
     Object.entries(units).forEach(([unitKey, qty]) => {
       if (!p) { lines.push({ key: `${pid}|${unitKey}`, pid: Number(pid), unitKey, qty, missing: true }); return; }
-      const { list, isCustomList } = resolveActivePriceList(p, ozelFiyatlar, hasFiyatTanimi);
-      const ozelFiyat = list ? (list.find(f => String(f.id) === unitKey) || list[0]) : null;
+      const isVirtualBase = unitKey === VIRTUAL_BASE_KEY;
+      const rawRow = list ? (isVirtualBase ? list[0] : (list.find(f => String(f.id) === unitKey) || list[0])) : null;
+      const ozelFiyat = isVirtualBase
+        ? (rawRow ? { ...rawRow, carpan: 1, birim_adi: 'Adet' } : { id: VIRTUAL_BASE_KEY, carpan: 1, birim_adi: 'Adet', fiyat: p.price })
+        : rawRow;
       const pr = computePricing({ p, ozelFiyat, isCustomList, defaultList: p.fiyatlar, discount, categories, markalar, order });
-      const unit = (ozelFiyat?.birim_adi || pr.unit || 'Kg');
+      const unit = isVirtualBase ? 'Adet' : (ozelFiyat?.birim_adi || pr.unit || 'Kg');
       const listPrice = pr.showCrossed ? pr.crossed : pr.finalPrice;
       const total = qty * pr.finalPrice;
       const listTotal = qty * listPrice;
       const kdv = lineKdv(pr);
       const toKdvli = kdv && !kdv.dahil ? 1 + kdv.rate / 100 : 1;
       const toHaric = kdv && kdv.dahil ? 1 / (1 + kdv.rate / 100) : 1;
+      const maxQty = maxQtyForUnit({ p, unitKey, carpan: pr.carpan, cartUnits: units, unitCarpanMap });
       lines.push({
         key: `${pid}|${unitKey}`, pid: p.id, unitKey, qty, p, pr, unit,
         price: pr.finalPrice, listPrice,
@@ -78,6 +153,9 @@ export function buildLines({ cart, productById, ozelFiyatlar, hasFiyatTanimi = f
         totalKdvli: total * toKdvli, listKdvli: listTotal * toKdvli, totalHaric: total * toHaric,
         kur: pr.isTRY ? 1 : (pr.kur || 1),
         missing: !p.inStock,
+        maxQty,
+        overStock: prodOverStock,
+        stockLimit: Number.isFinite(stockLimit) ? stockLimit : null,
       });
     });
   });

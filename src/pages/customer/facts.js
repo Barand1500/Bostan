@@ -1,6 +1,6 @@
-import { computePricing, fmtNum, foldUnitKey, isBaseUnitMode, shouldShowUnitAsMain, timeAgo } from './pricing';
-import { unitKeyOf } from './cart';
-import { resolveGorselUrl } from '../../utils/gorselUrl';
+import { computePricing, fmtNum, foldUnitKey, isBaseUnitMode, shouldShowUnitAsMain, timeAgo } from './pricing.js';
+import { productStockLimit, unitFitsStock, unitKeyOf, VIRTUAL_BASE_KEY } from './cart.js';
+import { resolveGorselUrl } from '../../utils/gorselUrl.js';
 
 /*
  * Ürün künyesi yardımcıları: bilgi kalemleri, fiyat satırları, KDV metni.
@@ -155,9 +155,13 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
   // Her indirim rozetiyle görünür; müşterinin bütün ürünlerdeki hesap indirimi de (kullanıcı, 2026-12-23:
   // "ürün kutularında görünsün"). Eksi işareti yok: etiketin önünde yeni fiyatı gösteren bir ok durur (bkz. Items → Off)
   const dealLabel = pr.showCrossed && pr.badgeLabel ? pr.badgeLabel : '';
+  const stockLimit = productStockLimit(p);
+  const fitsStock = unitFitsStock(p, pr.carpan);
   return {
     list, ozelFiyat, multi, pr, barkod, gramaj, updated, tl, dealLabel, unitName,
     cartUnit, priceMain, packInfo,
+    stockLimit,
+    unitFitsStock: fitsStock,
     unitKey: unitKeyOf(ozelFiyat),
     facts: buildFacts({ p, gorunum, barkod, gramaj, updated, selected: ozelFiyat, list }),
     kdv: kdvInfo(pr, gorunum.kdv, displayAmt),
@@ -173,16 +177,19 @@ export function describeProduct({ p, ozelList, unitIdx = 0, isCustomList = false
 export function pickDefaultUnit(ds, mode = 'birim') {
   if (!Array.isArray(ds) || ds.length === 0) return null;
   if (ds.length === 1) return ds[0];
+  // Mevcut stoğa sığan birimler arasından seç (ör. Koli ×20 stoğu yetmiyorsa Adet/Poşet/Teneke gibi alt birime düş)
+  const pool = ds.filter(x => x.unitFitsStock !== false);
+  const cand = pool.length > 0 ? pool : ds;
   if (!isBaseUnitMode(mode)) {
     const target = foldUnitKey(mode);
-    const exactPack = ds.find(x => foldUnitKey(x.unitName) === target && x.pr.carpan > 1);
+    const exactPack = cand.find(x => foldUnitKey(x.unitName) === target && x.pr.carpan > 1);
     if (exactPack) return exactPack;
-    const exactAny = ds.find(x => foldUnitKey(x.unitName) === target);
+    const exactAny = cand.find(x => foldUnitKey(x.unitName) === target);
     if (exactAny) return exactAny;
   }
-  return ds.find(x => x.pr.carpan <= 1 && foldUnitKey(x.unitName) === 'adet')
-    || ds.find(x => x.pr.carpan <= 1)
-    || ds[0];
+  return cand.find(x => x.pr.carpan <= 1 && foldUnitKey(x.unitName) === 'adet')
+    || cand.find(x => x.pr.carpan <= 1)
+    || cand[0];
 }
 
 /**
@@ -191,10 +198,31 @@ export function pickDefaultUnit(ds, mode = 'birim') {
  */
 export function describeUnits(args) {
   const list = Array.isArray(args.ozelList) && args.ozelList.length > 0 ? args.ozelList : null;
-  if (!list || list.length < 2) return [{ ...describeProduct({ ...args, unitIdx: 0 }), idx: 0 }];
-  return list
-    .map((_, i) => ({ ...describeProduct({ ...args, unitIdx: i }), idx: i }))
-    .sort((a, b) => a.pr.carpan - b.pr.carpan || a.idx - b.idx);
+  let units;
+  if (!list || list.length < 2) {
+    units = [{ ...describeProduct({ ...args, unitIdx: 0 }), idx: 0 }];
+  } else {
+    units = list
+      .map((_, i) => ({ ...describeProduct({ ...args, unitIdx: i }), idx: i }))
+      .sort((a, b) => a.pr.carpan - b.pr.carpan || a.idx - b.idx);
+  }
+  // Üründe sadece çarpanlı birim(ler) (ör. Koli ×120) varsa ve 0 < stok < çarpan ise otomatik Adet (×1) satılabilir olsun
+  const limit = productStockLimit(args.p);
+  if (args.p?.inStock !== false && limit > 0 && units.every(u => u.unitFitsStock === false)) {
+    const src = units[0];
+    const baseRow = src.ozelFiyat
+      ? { ...src.ozelFiyat, carpan: 1, birim_adi: 'Adet' }
+      : { id: VIRTUAL_BASE_KEY, carpan: 1, birim_adi: 'Adet', fiyat: args.p.price };
+    const virtualAdet = {
+      ...describeProduct({ ...args, ozelList: [baseRow], unitIdx: 0 }),
+      idx: -1,
+      unitKey: VIRTUAL_BASE_KEY,
+      unitFitsStock: true,
+      isVirtualBase: true,
+    };
+    return [virtualAdet, ...units];
+  }
+  return units;
 }
 
 /**

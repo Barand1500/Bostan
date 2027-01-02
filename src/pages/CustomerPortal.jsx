@@ -16,7 +16,7 @@ import OrderTicket from './customer/OrderTicket';
 import BarcodeScanner from './customer/BarcodeScanner';
 import ProfilePanel from './customer/ProfilePanel';
 import Barcode from './customer/Barcode';
-import { buildLines, fmtQty, readCart, setQty, summarize, unitKeyOf, writeCart } from './customer/cart';
+import { buildLines, buildUnitCarpanMap, fmtQty, maxQtyForUnit, readCart, setQty, summarize, unitKeyOf, VIRTUAL_BASE_KEY, writeCart } from './customer/cart';
 import { defaultVisual } from './customer/facts';
 import { Ico } from './customer/icons';
 import { fmtNum, parseDiscount, resolveActivePriceList, resolveIskontoOrder } from './customer/pricing';
@@ -393,10 +393,43 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     anim.onfinish = () => { dot.remove(); bumpCart(); };
   }, [bumpCart]);
 
+  const clampQtyForCart = useCallback((pid, unitKey, wanted, currentCart) => {
+    const p = productById.get(pid);
+    if (!p || p.inStock === false) return { qty: 0, max: 0, capped: wanted > 0, unit: p?.unit || 'adet' };
+    const { list } = resolveActivePriceList(p, ozelFiyatlar, listOn);
+    const unitCarpanMap = buildUnitCarpanMap(p, list);
+    const row = list ? (list.find(f => String(f.id) === unitKey) || list[0]) : null;
+    const carpan = unitCarpanMap.get(unitKey) || 1;
+    const unit = unitKey === VIRTUAL_BASE_KEY ? 'adet' : String(row?.birim_adi || p.unit || 'adet').toLocaleLowerCase('tr-TR');
+    const max = maxQtyForUnit({ p, unitKey, carpan, cartUnits: currentCart?.[pid], unitCarpanMap });
+    if (Number.isFinite(max) && wanted > max + 1e-9) {
+      return { qty: Math.max(0, max), max, capped: true, unit };
+    }
+    return { qty: Math.max(0, wanted), max, capped: false, unit };
+  }, [productById, ozelFiyatlar, listOn]);
+
   const onQty = useCallback((pid, unitKey, n, el) => {
     const prev = cartRef.current[pid]?.[unitKey] || 0;
-    if (n > prev && productById.get(pid)?.inStock === false) return; // stokta olmayan artırılamaz
+    const p = productById.get(pid);
+    if (n > prev && p?.inStock === false) return; // stokta olmayan artırılamaz
+    let finalQty = n;
     if (n > prev) {
+      const check = clampQtyForCart(pid, unitKey, n, cartRef.current);
+      finalQty = check.qty;
+      if (check.capped) {
+        notify(
+          'err',
+          check.max > 0
+            ? `Stok sınırı: ${p?.name || 'Bu ürün'} için en fazla ${fmtQty(check.max)} ${check.unit} ekleyebilirsiniz`
+            : `${p?.name || 'Bu ürün'} için mevcut stok bu birime yetmiyor`,
+        );
+      }
+      if (finalQty <= prev) {
+        if (finalQty !== prev) setCart(c => setQty(c, pid, unitKey, finalQty));
+        return;
+      }
+    }
+    if (finalQty > prev) {
       navigator.vibrate?.(8);
       if (el) {
         const from = el.getBoundingClientRect();
@@ -412,8 +445,8 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
         }
       }
     }
-    setCart(c => setQty(c, pid, unitKey, n));
-  }, [flyToCart, productById]);
+    setCart(c => setQty(c, pid, unitKey, finalQty));
+  }, [flyToCart, productById, clampQtyForCart, notify]);
   const onRemove = useCallback((pid, unitKey) => setCart(c => setQty(c, pid, unitKey, 0)), []);
 
   /* ---------- Ürün sayfası: raftaki ürün yerinden kalkıp sayfaya uçar, kapanınca aynı yere döner ---------- */
@@ -553,11 +586,16 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     }
     if (hit) {
       const prev = cartRef.current[hit.p.id]?.[hit.unitKey] || 0;
-      setCart(c => setQty(c, hit.p.id, hit.unitKey, prev + 1));
+      const check = clampQtyForCart(hit.p.id, hit.unitKey, prev + 1, cartRef.current);
+      if (check.capped && check.qty <= prev) {
+        notify('err', `${hit.p.name} için stok sınırına ulaşıldı`);
+        return;
+      }
+      setCart(c => setQty(c, hit.p.id, hit.unitKey, check.qty));
       navigator.vibrate?.(14);
       bumpCart();
       const u = String(hit.unit || 'adet').toLocaleLowerCase('tr-TR');
-      notify('ok', `${hit.p.name} · sepette ${fmtQty(prev + 1)} ${u}`, { label: 'Geri al', fn: () => setCart(c => setQty(c, hit.p.id, hit.unitKey, prev)) });
+      notify('ok', `${hit.p.name} · sepette ${fmtQty(check.qty)} ${u}`, { label: 'Geri al', fn: () => setCart(c => setQty(c, hit.p.id, hit.unitKey, prev)) });
       if (source === 'search') searchRef.current?.select();
       return;
     }
@@ -566,7 +604,7 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     setOnlyDeals(false);
     setSearch(code);
     notify('err', 'Bu barkodla ürün bulunamadı');
-  }, [findBarcode, bumpCart, notify, setCatId]);
+  }, [findBarcode, bumpCart, notify, setCatId, clampQtyForCart]);
 
   // El terminali: bir kutuya yazılmadan gelen hızlı rakam dizisi + Enter → barkod. "/" aramaya odaklar.
   useEffect(() => {
@@ -739,15 +777,30 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
   const voiceAdd = useCallback((items) => {
     if (!items.length) return;
     const before = items.map(it => ({ ...it, prev: cartRef.current[it.pid]?.[it.unitKey] || 0 }));
-    setCart(c => items.reduce((next, it) => setQty(next, it.pid, it.unitKey, (next[it.pid]?.[it.unitKey] || 0) + it.qty), c));
+    let cappedCount = 0;
+    let addedCount = 0;
+    let next = cartRef.current;
+    for (const it of items) {
+      const cur = next[it.pid]?.[it.unitKey] || 0;
+      const check = clampQtyForCart(it.pid, it.unitKey, cur + it.qty, next);
+      if (check.capped) cappedCount++;
+      if (check.qty > cur) addedCount++;
+      next = setQty(next, it.pid, it.unitKey, check.qty);
+    }
+    if (addedCount === 0) {
+      notify('err', 'İstenen ürünler için mevcut stok yetersiz');
+      return;
+    }
+    setCart(next);
     navigator.vibrate?.(14);
     bumpCart();
     const one = items.length === 1 ? items[0] : null;
-    const text = one
+    const baseText = one
       ? `${one.name} · ${fmtQty(one.qty)} ${String(one.unit || 'adet').toLocaleLowerCase('tr-TR')} sepete eklendi`
-      : `${items.length} kalem sepete eklendi`;
-    notify('ok', text, { label: 'Geri al', fn: () => setCart(c => before.reduce((next, it) => setQty(next, it.pid, it.unitKey, it.prev), c)) });
-  }, [bumpCart, notify]);
+      : `${addedCount} kalem sepete eklendi`;
+    const text = cappedCount > 0 ? `${baseText} (stok sınırına göre ayarlandı)` : baseText;
+    notify('ok', text, { label: 'Geri al', fn: () => setCart(c => before.reduce((acc, it) => setQty(acc, it.pid, it.unitKey, it.prev), c)) });
+  }, [bumpCart, notify, clampQtyForCart]);
   const voiceSearch = useCallback((phrase) => {
     setCatId(null);
     setBrands([]);
@@ -768,10 +821,21 @@ export default function CustomerPortal({ customer, onLogout, onSessionUpdate }) 
     if (!lastOrder?.items?.length) return;
     const items = lastOrder.items.filter(it => { const p = productById.get(it.pid); return p && p.inStock !== false; });
     if (!items.length) { notify('err', 'Son siparişteki ürünler şu an stokta yok'); return; }
-    setCart(c => items.reduce((next, it) => setQty(next, it.pid, it.unitKey, (next[it.pid]?.[it.unitKey] || 0) + it.qty), c));
+    let capped = 0;
+    let added = 0;
+    let next = cartRef.current;
+    for (const it of items) {
+      const cur = next[it.pid]?.[it.unitKey] || 0;
+      const check = clampQtyForCart(it.pid, it.unitKey, cur + it.qty, next);
+      if (check.capped) capped++;
+      if (check.qty > cur) added++;
+      next = setQty(next, it.pid, it.unitKey, check.qty);
+    }
+    if (added === 0) { notify('err', 'Son siparişteki ürünler için yeterli stok yok'); return; }
+    setCart(next);
     bumpCart();
-    notify('ok', `Son sipariş sepete kondu · ${items.length} kalem`);
-  }, [lastOrder, productById, bumpCart, notify]);
+    notify('ok', capped > 0 ? `Son sipariş stoğa göre sepete kondu · ${added} kalem` : `Son sipariş sepete kondu · ${added} kalem`);
+  }, [lastOrder, productById, bumpCart, notify, clampQtyForCart]);
 
   /* ---------- Görünüm hesapları ---------- */
   const currencies = paraBirimleri.filter(pb => pb.id !== 1);

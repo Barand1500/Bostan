@@ -121,7 +121,7 @@ export default function EditRow({ p, r, paraBirimleri, catIndex, onSave, onCance
         birim_id: birimId,
         unit: units.find((u) => u.id === birimId)?.name,
         categoryIds: d.categoryIds,
-        inStock: d.inStock,
+        inStock: (effectiveQty === null && p.stokMiktari != null) ? true : d.inStock,
         para_birimi_id: d.para_birimi_id || 1,
         pbSembol: pb?.sembol || '₺',
         pbKisaAd: pb?.kisa_ad || 'TRY',

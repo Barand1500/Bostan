@@ -59,7 +59,7 @@ const jwt = require('jsonwebtoken');
 const { createLicenseService } = require('./services/licenseService');
 const { kdvAl, kalemKdvli, siparisToplamlari, oranYaz } = require('./services/siparisKdv');
 const { createCanliMagaza } = require('./services/canliMagaza');
-const { calcOrderStockDeductions } = require('./services/orderStock');
+const { calcOrderStockDeductions, validateOrderStock } = require('./services/orderStock');
 
 const JWT_ADMIN_SECRET = process.env.JWT_SECRET || 'bostan_local_admin_secret_fallback';
 const ADMIN_COOKIE_NAME = 'bostan_admin_token';
@@ -833,6 +833,22 @@ app.post('/api/siparis', async (req, res) => {
       temiz.push(kalem);
     }
     if (temiz.length === 0) return res.status(400).json({ error: 'Sepetteki ürünler bulunamadı.' });
+
+    // Zorunlu stok kontrolü: sayısal stok girili ürünlerde mevcut stoktan fazla sipariş engellenir (NULL sınırsız)
+    const stokIhlalleri = validateOrderStock(temiz, uRows);
+    if (stokIhlalleri.length > 0) {
+      const fmtS = (v) => Number(v).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+      const mesajlar = stokIhlalleri.slice(0, 3).map((x) => (
+        x.sebep === 'stok_yok'
+          ? `${x.ad} (stokta yok)`
+          : `${x.ad} (mevcut stok: ${fmtS(x.mevcut)}, istenen: ${fmtS(x.istenen)})`
+      ));
+      const ek = stokIhlalleri.length > 3 ? ` ve +${stokIhlalleri.length - 3} ürün` : '';
+      return res.status(409).json({
+        error: `Yetersiz stok: ${mesajlar.join(', ')}${ek}. Lütfen sepet miktarlarını güncelleyin.`,
+        yetersizStok: stokIhlalleri,
+      });
+    }
 
     // Toplam ve kazanç KDV dahil: KDV hariç fiyatlı kalemlere KDV eklenir (müşteri ekranındaki sepetle aynı hesap)
     const { toplam, kazanc, kdvVar, haric, kdv } = siparisToplamlari(temiz);
@@ -3016,12 +3032,23 @@ app.post('/api/urunler/toplu-import', async (req, res) => {
       if (options.skipZeroPrice && fiyat <= 0) { skipped++; continue; }
 
       const rawStokMiktari = parseOptNum(item.stok_miktari);
-      const stokMiktari = (rawStokMiktari !== null && Number.isFinite(rawStokMiktari) && Math.abs(rawStokMiktari) <= 999999999.999)
+      let stokMiktari = (rawStokMiktari !== null && Number.isFinite(rawStokMiktari) && Math.abs(rawStokMiktari) <= 999999999.999)
         ? rawStokMiktari
         : null;
-      const stokDurumu = (options.syncStockStatus && stokMiktari !== null)
-        ? (stokMiktari > 0 ? 1 : 0)
-        : (item.stok_durumu !== undefined ? (item.stok_durumu ? 1 : 0) : 1);
+      const zeroMode = options.zeroStockMode || (options.syncStockStatus === false ? 'keep' : 'out');
+      const negMode = options.negStockMode || (options.syncStockStatus === false ? 'keep' : 'out');
+      let stokDurumu = item.stok_durumu !== undefined ? (item.stok_durumu ? 1 : 0) : 1;
+      if (stokMiktari !== null) {
+        if (stokMiktari === 0) {
+          if (zeroMode === 'unlimited') { stokMiktari = null; stokDurumu = 1; }
+          else if (zeroMode === 'out') { stokMiktari = 0; stokDurumu = 0; }
+        } else if (stokMiktari < 0) {
+          if (negMode === 'unlimited') { stokMiktari = null; stokDurumu = 1; }
+          else if (negMode === 'out') { stokMiktari = 0; stokDurumu = 0; }
+        } else {
+          stokDurumu = 1;
+        }
+      }
 
       const stokKodu = clip(item.stok_kodu, 100);
       const barkodVal = clip(item.barkod, 100);

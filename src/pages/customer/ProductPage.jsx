@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ico } from './icons';
 import { fmtNum } from './pricing';
-import { fmtQty } from './cart';
+import { buildUnitCarpanMap, fmtQty, maxQtyForUnit } from './cart';
 import { describeUnits, nameText, pickDefaultUnit, specRows } from './facts';
 import { Money, Off, OutTag } from './Items';
 import Packshot from './Packshot';
@@ -120,10 +120,12 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
     [p, ozelList, isCustomList, discount, categories, markalar, order, gorunum],
   );
   const [userSel, setUserSel] = useState(null);
-  const initial = unitIdx != null ? ds.find(x => x.idx === unitIdx) : null;
+  const initial = unitIdx != null ? ds.find(x => x.idx === unitIdx && x.unitFitsStock !== false) : null;
   const auto = initial || ds.find(x => cartQ?.[x.unitKey] > 0) || pickDefaultUnit(ds, gorunum?.fiyat_gosterim) || ds[0];
-  const d = (userSel != null ? ds.find(x => x.idx === userSel) : null) || auto;
+  const d = (userSel != null ? ds.find(x => x.idx === userSel && x.unitFitsStock !== false) : null) || auto;
   const inCart = cartQ?.[d.unitKey] || 0;
+  const unitCarpanMap = useMemo(() => buildUnitCarpanMap(p, ozelList), [p, ozelList]);
+  const maxQty = maxQtyForUnit({ p, unitKey: d.unitKey, carpan: d.pr.carpan, cartUnits: cartQ, unitCarpanMap });
   const [draft, setDraft] = useState(1);
   const [added, setAdded] = useState(0);
   const reduced = useReduced();
@@ -131,6 +133,8 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
   const packed = d.pr.carpan > 1;
   const unit = d.cartUnit;
   const out = p.inStock === false;
+  const noUnitStock = !out && (d.unitFitsStock === false || (Number.isFinite(maxQty) && maxQty <= 0)) && inCart === 0;
+  const safeDraft = Number.isFinite(maxQty) && maxQty > 0 ? Math.min(draft, maxQty) : draft;
 
   useEffect(() => {
     if (!added) return undefined;
@@ -143,7 +147,7 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
   const barkod = d.facts.find(f => f.k === 'barkod')?.v;
 
   const add = (el) => {
-    ctx.onQty(p.id, d.unitKey, draft, el);
+    ctx.onQty(p.id, d.unitKey, safeDraft, el);
     setAdded(Date.now());
   };
 
@@ -167,12 +171,15 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
 
         {ds.length > 1 && (
           <div className="cp-units" role="radiogroup" aria-label="Birim">
-            {ds.map(x => (
-              <button key={x.idx} type="button" role="radio" aria-checked={x.idx === d.idx} className={`cp-unit${x.idx === d.idx ? ' is-on' : ''}`} onClick={() => setUserSel(x.idx)}>
-                <b>{x.unitName}{x.pr.carpan > 1 && <small> ×{fmtQty(x.pr.carpan)}</small>}</b>
-                <Money n={x.priceMain.n} sym={x.pr.sembol} />
-              </button>
-            ))}
+            {ds.map(x => {
+              const unavail = x.unitFitsStock === false;
+              return (
+                <button key={x.idx} type="button" role="radio" aria-checked={x.idx === d.idx} disabled={unavail} className={`cp-unit${x.idx === d.idx ? ' is-on' : ''}${unavail ? ' is-unavail' : ''}`} onClick={() => !unavail && setUserSel(x.idx)}>
+                  <b>{x.unitName}{x.pr.carpan > 1 && <small> ×{fmtQty(x.pr.carpan)}</small>}</b>
+                  {unavail ? <em className="cp-unit-no">Stok yetersiz</em> : <Money n={x.priceMain.n} sym={x.pr.sembol} />}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -192,11 +199,18 @@ function ProductBody({ p, unitIdx = null, ozelList, isCustomList, cartQ, ctx, tr
               <span><b>Bu ürün şu an stokta yok</b><small>Stoğa girdiğinde buradan sepete ekleyebilirsiniz.</small></span>
             </p>
           </div>
+        ) : noUnitStock ? (
+          <div className="cp-buy">
+            <p className="cp-buy-out" role="status">
+              <Ico.ban size={22} stroke={2.1} />
+              <span><b>Bu birim için stok yetersiz</b><small>Mevcut stok bu birim için yeterli değil.</small></span>
+            </p>
+          </div>
         ) : (
         <div className="cp-buy">
           {inCart > 0
-            ? <QtyControl qty={inCart} unit={unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
-            : <QtyControl qty={draft} unit={unit} variant="big" min={1} onChange={(n) => setDraft(Math.max(1, n))} />}
+            ? <QtyControl qty={inCart} max={maxQty} unit={unit} variant="line" onChange={(n, el) => ctx.onQty(p.id, d.unitKey, n, el)} />
+            : <QtyControl qty={safeDraft} max={maxQty} unit={unit} variant="big" min={Number.isFinite(maxQty) && maxQty > 0 && maxQty < 1 ? maxQty : 1} onChange={(n) => setDraft(Number.isFinite(maxQty) ? Math.min(maxQty, Math.max(0.001, n)) : Math.max(1, n))} />}
           {inCart > 0 && !inline
             ? <button type="button" className={`cp-cta is-soft${added ? ' is-done' : ''}`} onClick={onCart}>{added ? <><Ico.check size={16} /> Eklendi</> : <>Sepete git <Ico.chev size={16} /></>}</button>
             : <button type="button" className="cp-cta" onClick={(e) => add(e.currentTarget)}>Sepete ekle</button>}

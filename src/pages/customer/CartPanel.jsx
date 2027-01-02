@@ -28,6 +28,7 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
   const { wa, mail } = orderChannels(siteSettings);
   const okLines = lines.filter(l => !l.missing);
   const gone = lines.filter(l => l.missing);
+  const overLines = okLines.filter(l => l.overStock);
   // Siparişe girmeyenler: stokta olmayanlar ve satıştan kaldırılmış (silinmiş) ürünler
   const goneOut = gone.filter(l => l.p).length;
   const goneDel = gone.length - goneOut;
@@ -48,7 +49,7 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
   }, [dock, onClose]);
 
   const send = async (kanal) => {
-    if (!okLines.length || busy) return;
+    if (!okLines.length || overLines.length > 0 || busy) return;
     setErr('');
     setBusy(kanal);
     const r = await sendOrder({ kanal, customer, siteName, siteSettings, lines: okLines, sum, note });
@@ -119,7 +120,10 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
                     <b className="cp-line-name">{nameText(l.p.name)}</b>
                     <span className="cp-line-unit">{cap(u)} · <Money n={l.price} sym={l.pr.sembol} /></span>
                     {pack && <span className="cp-line-pack">{pack}</span>}
-                    <QtyControl qty={l.qty} unit={u} variant="line" onChange={(n, el) => onQty(l.pid, l.unitKey, n, el)} />
+                    <QtyControl qty={l.qty} max={l.maxQty} unit={u} variant="line" onChange={(n, el) => onQty(l.pid, l.unitKey, n, el)} />
+                    {l.overStock && l.stockLimit != null && (
+                      <span className="cp-line-warn"><Ico.alert size={12} /> Mevcut stok: {fmtQty(l.stockLimit)}</span>
+                    )}
                   </div>
                   <div className="cp-line-sum">
                     {l.saving > 0.004 && <s><Money n={l.listTotal} sym={l.pr.sembol} /></s>}
@@ -129,6 +133,19 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
               );
             })}
           </ul>
+
+          {overLines.length > 0 && (
+            <div className="cp-gone">
+              <p><Ico.alert size={15} /> {overLines.length} üründe sepet miktarı mevcut stoğu aşıyor</p>
+              <button
+                type="button"
+                className="cp-link"
+                onClick={() => overLines.forEach(l => onQty(l.pid, l.unitKey, Math.max(0, l.maxQty)))}
+              >
+                Stoğa göre düzelt
+              </button>
+            </div>
+          )}
 
           {gone.length > 0 && (
             <div className="cp-gone">
@@ -175,13 +192,13 @@ export default function CartPanel({ dock, customer, siteName, siteSettings, dv, 
           ) : (
             <div className={`cp-send${wa && mail ? ' is-two' : ''}`}>
               {wa && (
-                <button type="button" className="cp-cta is-wa" disabled={!!busy || !okLines.length} onClick={() => send('whatsapp')}>
+                <button type="button" className="cp-cta is-wa" disabled={!!busy || !okLines.length || overLines.length > 0} onClick={() => send('whatsapp')}>
                   {busy === 'whatsapp' ? <span className="cp-spin" /> : <Ico.whatsapp size={19} />}
                   <span>{mail ? 'WhatsApp' : `WhatsApp ile gönder · ${fmtNum(sum.total)} ₺`}</span>
                 </button>
               )}
               {mail && (
-                <button type="button" className={`cp-cta${wa ? ' is-soft' : ''}`} disabled={!!busy || !okLines.length} onClick={() => send('eposta')}>
+                <button type="button" className={`cp-cta${wa ? ' is-soft' : ''}`} disabled={!!busy || !okLines.length || overLines.length > 0} onClick={() => send('eposta')}>
                   {busy === 'eposta' ? <span className="cp-spin" /> : <Ico.mail size={18} />}
                   <span>{wa ? 'E-posta' : `E-posta ile gönder · ${fmtNum(sum.total)} ₺`}</span>
                 </button>

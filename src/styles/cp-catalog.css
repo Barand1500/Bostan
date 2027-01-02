@@ -353,6 +353,10 @@ button.cp-twist:hover { color: var(--ink); }
 .cp-uopt.is-on .cp-uopt-ico { background: #fff; color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-ring); }
 .cp-uopt.is-on .cp-uopt-name b { color: var(--acc-deep); }
 .cp-uopt.is-on .cp-m { color: var(--ink); }
+.cp-uopt.is-unavail { opacity: .52; cursor: not-allowed; }
+.cp-uopt.is-unavail:hover { background: transparent; }
+.cp-uopt-no { font-style: normal; font-size: 11px; font-weight: 700; color: var(--danger, #c62828); }
+.cp-add:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .cp-umenu { animation: none; } }
 .cp-kdv { display: flex; justify-content: flex-end; gap: 8px; padding: 1px 6px 0; font-size: 11.5px; font-weight: 600; color: var(--mute-2); }
 .cp-kdv span { color: var(--mute); }
